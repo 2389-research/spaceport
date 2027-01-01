@@ -831,14 +831,13 @@ fn the_primitive_bound_covers_every_plate() {
 
 #[test]
 fn professional_is_style_forty_one_and_pins_the_sibling_fallbacks() {
-    // Treatment 41 is Professional; 35 is Raster Rush, 36 is WindowShade, 40 and
-    // 42 fall back to Callsign until their studies land, and 46 keeps Callsign
-    // until D5.
+    // Treatment 41 is Professional; 35 is Raster Rush, 36 is WindowShade, 40 is
+    // Pinstripe, 42 is Workplace, and 46 keeps Callsign until D5.
     assert_eq!(Style::of(Treatment::new(41).unwrap()), Style::Professional);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
-    assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Callsign);
-    assert_eq!(Style::of(Treatment::new(42).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
+    assert_eq!(Style::of(Treatment::new(42).unwrap()), Style::Workplace);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

@@ -78,6 +78,10 @@ mod herbarium;
 mod herbarium_cases;
 mod herbarium_colours;
 mod herbarium_painting;
+mod inspector;
+mod inspector_cases;
+mod inspector_colours;
+mod inspector_painting;
 mod interchange;
 mod interchange_cases;
 mod interchange_colours;
@@ -105,6 +109,10 @@ mod phaseportrait_cases;
 mod phaseportrait_colours;
 mod phaseportrait_painting;
 mod pilot;
+mod pinstripe;
+mod pinstripe_cases;
+mod pinstripe_colours;
+mod pinstripe_painting;
 mod primary;
 mod primary_painting;
 mod professional;
@@ -149,6 +157,10 @@ mod windowshade;
 mod windowshade_cases;
 mod windowshade_colours;
 mod windowshade_painting;
+mod workplace;
+mod workplace_cases;
+mod workplace_colours;
+mod workplace_painting;
 
 /// The assignment the PRD's §12 table states for row `index` of the golden
 /// fixtures, counted from zero in the table's order.

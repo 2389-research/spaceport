@@ -151,7 +151,9 @@ pub(super) fn fit_oversized_host(
 /// host is capped at its 190-unit maximum, which bounds the glyph run alone:
 /// the bidi isolate pair the shared list wraps a host in measures 0.6 em in
 /// the app's fallback face but paints as nothing, and at 200% text counting it
-/// would leave room for one glyph and its ellipsis.
+/// would leave room for one glyph and its ellipsis. Workplace's 30/14 host is
+/// capped at its 186-unit maximum, which keeps it clear of its desktop icon,
+/// and Inspector's 28/13 host at its 171-unit maximum.
 pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, f32)> {
     match style {
         Style::Afterimage => Some((
@@ -176,9 +178,21 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             windowshade::host_size(inputs.text_size),
             windowshade::HOST_MAX_WIDTH,
         )),
+        Style::Pinstripe => Some((
+            pinstripe::host_size(inputs.text_size),
+            pinstripe::HOST_MAX_WIDTH,
+        )),
         Style::Professional => Some((
             professional::host_size(inputs.text_size),
             professional::HOST_MAX_WIDTH,
+        )),
+        Style::Workplace => Some((
+            workplace::host_size(inputs.text_size),
+            workplace::HOST_MAX_WIDTH,
+        )),
+        Style::Inspector => Some((
+            inspector::host_size(inputs.text_size),
+            inspector::HOST_MAX_WIDTH,
         )),
         _ => None,
     }
@@ -187,10 +201,13 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// The room a folded tab leaves its line, and the extra trailing reservation
 /// past `2 · inset + mark + mark_gap`: WindowShade reserves its trailing shade
 /// square (17 px plus a 5 px gap) and caps its centred title at the Atlas 107
-/// units, Professional reserves its trailing control bevel (18 px plus a 5 px
-/// gap) and caps its centred title at the Atlas 111 units, so neither line ever
-/// touches either control; every other style keeps the full room and no extra
-/// reservation.
+/// units, Pinstripe reserves its 7-unit Atlas right margin and caps the title
+/// at the Atlas 119 units, Professional reserves its trailing control bevel
+/// (18 px plus a 5 px gap) and caps its centred title at the Atlas 111 units,
+/// Workplace reserves its right title button (21 px) and caps its centred title
+/// at the Atlas 115 units, and Inspector reserves its 16 px close box and caps
+/// its centred title at the Atlas 123 units, so a line never touches either
+/// control; every other style keeps the full room and no extra reservation.
 pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
     match style {
@@ -198,9 +215,21 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
             base.clamp(0., windowshade::TAB_TITLE_MAX),
             windowshade::TAB_TRAIL,
         ),
+        Style::Pinstripe => (
+            base.clamp(0., pinstripe::TAB_TITLE_MAX),
+            pinstripe::TAB_TRAIL,
+        ),
         Style::Professional => (
             base.clamp(0., professional::TAB_TITLE_MAX),
             professional::TAB_TRAIL,
+        ),
+        Style::Workplace => (
+            base.clamp(0., workplace::TAB_TITLE_MAX),
+            workplace::TAB_TRAIL,
+        ),
+        Style::Inspector => (
+            base.clamp(0., inspector::TAB_TITLE_MAX),
+            inspector::TAB_TRAIL,
         ),
         _ => (base, 0.),
     }

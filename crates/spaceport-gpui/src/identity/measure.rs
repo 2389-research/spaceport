@@ -51,6 +51,7 @@ use super::flyback;
 use super::goldseam;
 use super::gridline;
 use super::herbarium;
+use super::inspector;
 use super::interchange;
 use super::international;
 use super::orrery;
@@ -58,6 +59,7 @@ use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
+use super::pinstripe;
 use super::primary;
 use super::professional;
 use super::punchcard;
@@ -72,6 +74,7 @@ use super::twopass;
 use super::waterfall;
 use super::waybill;
 use super::windowshade;
+use super::workplace;
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
 pub(crate) const INSET: f32 = 12.;
@@ -550,7 +553,9 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// measures its 47/13 host above the body-size project and ordinal line the
 /// same way, so it grows once those outgrow its 117 px plate, as Raster Rush (AX-02).
 /// Professional grows its title rail, white document and status rail with the
-/// title, host and body lines they carry (AX-02).
+/// title, host and body lines they carry (AX-02). Inspector measures its 15/13
+/// project, 28/13 host and 22/13 ordinal lines so its recess, white host plate
+/// and 98 px plate grow with them (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -568,8 +573,17 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::WindowShade {
         return windowshade::plate_height(text_size);
     }
+    if style == Style::Pinstripe {
+        return pinstripe::plate_height(text_size);
+    }
     if style == Style::Professional {
         return professional::plate_height(text_size);
+    }
+    if style == Style::Workplace {
+        return workplace::plate_height(text_size);
+    }
+    if style == Style::Inspector {
+        return inspector::plate_height(text_size);
     }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
@@ -669,8 +683,9 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// oscilloscope plate and its tab's 26 px scope box, Herbarium's botanical
 /// plate and its tab's 26 px botanical box, Breakwater's woodblock plate and
 /// its tab's 26 px canvas box, Bower's Arts and Crafts plate and its tab's
-/// 26 px flower box, or Fair Isle's knitted plate and its tab's 26 px canvas
-/// box, which stay on the physical left in every locale (PRD §27–§55).
+/// 26 px flower box, Fair Isle's knitted plate and its tab's 26 px canvas box,
+/// or Inspector's 345 × 98 plate and 25 × 26 tile box, which stay on the
+/// physical left in every locale (PRD §27–§55).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -742,8 +757,14 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::WindowShade, Density::Expanded) => windowshade::art_box(rect),
         (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
+        (Style::Pinstripe, Density::Expanded) => pinstripe::art_box(rect),
+        (Style::Pinstripe, Density::Tab) => pinstripe::tab_box(rect, metrics),
         (Style::Professional, Density::Expanded) => professional::art_box(rect),
         (Style::Professional, Density::Tab) => professional::tab_box(rect, metrics),
+        (Style::Workplace, Density::Expanded) => workplace::art_box(rect),
+        (Style::Workplace, Density::Tab) => workplace::tab_box(rect, metrics),
+        (Style::Inspector, Density::Expanded) => inspector::art_box(rect),
+        (Style::Inspector, Density::Tab) => inspector::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),

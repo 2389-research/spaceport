@@ -228,6 +228,13 @@
 //!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
 //!   with a leading icon, a centred title capped at 107 units and a trailing
 //!   shade square.
+//! - [`pinstripe`] is treatment 40's drawing (D3.40, Atlas `vintageArt`
+//!   `i = 4`): a 370 × 113 px Mac OS X 10.0 pinstriped sheet with a three-stop
+//!   title ramp and its white rules, three glass lamps, a polished glass tab
+//!   button, a centred 186-unit project, the session's glass beads at (45, 65)
+//!   in `C`'s housing and `F`'s arrangement, the oversized host and ordinal and
+//!   a barber pole scrolling at 19 units a second; its folded tab is a silent
+//!   strip with the same beads at 1.24 and a title capped at 119 units.
 //! - [`professional`] is treatment 41's drawing (PRD §66, Atlas `vintageArt`
 //!   `i = 5`): a 373 × 111 px Windows 2000 plate with a warm gray chassis, a
 //!   graduated title rail holding the primary machine in its icon well, the
@@ -237,6 +244,20 @@
 //!   three-part status rail and a corner grip; its folded tab is a rolled-up
 //!   strip with an icon well, a centred title capped at 111 units and one
 //!   control bevel.
+//! - [`workplace`] is treatment 42's drawing (D4.42, Atlas `vintageArt`
+//!   `i = 6`): a 370 × 118 px OS/2 Warp 3 notebook with a violet title bar and
+//!   system button, a sunken notebook page carrying the host and ordinal, three
+//!   labelled side index tabs, a binding of punched holes and rings, a desktop
+//!   icon selected by `C` and `F` and a violet pointer that bobs at 2 rad/s;
+//!   its folded tab is the shared strip with the raised system button, a mini
+//!   icon, a right title button and the compact line capped at 115 units.
+//! - [`inspector`] is treatment 44's drawing (Atlas `vintageArt` `i = 8`): a
+//!   345 × 98 px NeXTSTEP inspector with a black panel, an 80 × 80 application
+//!   tile carrying the desktop icon, a close box, a grey right recess, a white
+//!   host plate, a 6 × 3 yellow status light stepping along the tile's base,
+//!   the centred project, oversized host and fitted ordinal; its folded tab is
+//!   a 25 × 26 tile bevel with a close box and a title column capped at 123
+//!   units.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -331,6 +352,10 @@ pub(crate) mod hash;
 /// Treatment 26's herbarium: the 1150 speckles, the fan of fronds, the swaying
 /// sprig and the folded tab's stems (#1990).
 pub(crate) mod herbarium;
+/// Treatment 44's Inspector: the 345 × 98 black panel, application tile,
+/// desktop icon, close box, recess, white host plate, status light and folded
+/// tile strip (#2027).
+pub(crate) mod inspector;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;
@@ -374,6 +399,10 @@ pub(crate) mod permutation;
 /// Treatment 25's phase portrait: the scope, graticule, phase curve and moving
 /// point, and the folded tab's curve (#1953).
 pub(crate) mod phaseportrait;
+/// Treatment 40's Pinstripe: the pinstriped sheet, the title ramp, the glass
+/// lamps, the bead housing and arrangements, and the moving barber pole
+/// (#2023).
+pub(crate) mod pinstripe;
 pub(crate) mod primary;
 /// Treatment 41's Professional: the warm gray chassis, graduated title rail,
 /// primary machine, separator rules, signal bars and three-part status rail
@@ -434,3 +463,7 @@ pub(crate) mod waybill;
 /// raised sheet, desktop icon, folder panel and blinking activity light
 /// (#2019).
 pub(crate) mod windowshade;
+/// Treatment 42's Workplace: the OS/2 Warp 3 notebook page, its violet title
+/// bar, index tabs, binding and desktop icon, and the folded tab's raised
+/// system button (#2025).
+pub(crate) mod workplace;

@@ -90,11 +90,11 @@ impl SpaceportWindow {
     /// Herbarium's sprig, Breakwater's foreground sea, Bower's medallions,
     /// Gold Seam's diagonal glint, Fair Isle's bright stitch, Cut & Paste's
     /// underline, Palace's chasing bulbs, Raster Rush's scrolling grid lines
-    /// and glint, WindowShade's activity light and Professional's signal bars
-    /// do so only on the expanded plate, their folded tabs drawing no motion.
-    /// They ask for the corner's frames as a travel does (ID-05, MT-02,
-    /// PRD §28–§35, §38–§40, §43–§54, §55, §57, §58, §60, §66). Ex Libris holds
-    /// its engraving still and Gridline its livery: neither asks for frames
+    /// and glint, WindowShade's activity light, Pinstripe's barber pole,
+    /// Professional's signal bars, Workplace's pointer and Inspector's status
+    /// light do so only on the expanded plate, their folded tabs drawing no
+    /// motion. They ask for the corner's frames as a travel does
+    /// (ID-05, MT-02,
     /// (PRD §36, §37).
     pub(crate) fn identity_spinning(
         &self,
@@ -135,7 +135,10 @@ impl SpaceportWindow {
             | Style::TwoPass
             | Style::RasterRush
             | Style::WindowShade
-            | Style::Professional => density == Density::Expanded,
+            | Style::Pinstripe
+            | Style::Professional
+            | Style::Workplace
+            | Style::Inspector => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves
