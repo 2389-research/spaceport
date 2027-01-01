@@ -552,14 +552,15 @@ fn the_tab_polarity_follows_the_cut_parity() {
 #[test]
 fn rosewindow_is_style_fourteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 14 is Rose Window; 13 is Truss, 15 is Cassette, 16 is Primary,
-    // 20 is Afterimage, 22 is Flyback, 24 is Patchbay, and 17–19, 21 and 23 are
-    // not drawn by this build yet.
+    // 20 is Afterimage, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
+    // 17–19 and 21 are not drawn by this build yet.
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
     assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
+    assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(
         Style::RoseWindow.metrics(Density::Expanded),

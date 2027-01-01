@@ -147,6 +147,7 @@ fn the_silk_plate_pins_the_405_by_118_frosted_plate_with_its_65_px_corner() {
             Style::of(Treatment::new(16).unwrap()),
             Style::of(Treatment::new(20).unwrap()),
             Style::of(Treatment::new(22).unwrap()),
+            Style::of(Treatment::new(23).unwrap()),
             Style::of(Treatment::new(24).unwrap()),
         ],
         [
@@ -162,6 +163,7 @@ fn the_silk_plate_pins_the_405_by_118_frosted_plate_with_its_65_px_corner() {
             Style::Primary,
             Style::Afterimage,
             Style::Flyback,
+            Style::ContactSheet,
             Style::Patchbay,
         ]
     );
