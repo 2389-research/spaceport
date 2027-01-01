@@ -1,8 +1,8 @@
-// ABOUTME: Pins Afterimage's inks (PRD §45): the lightly dyed paper, the deep checks and the contrast floors.
+// ABOUTME: Pins Afterimage's Atlas volumeInk k = 19 inks: the light study's paper, volume ink and contrast floors.
 // ABOUTME: Headless: the readings are the shared model's and the ratios are the real painted pairs.
 use super::*;
 
-use super::afterimage::{TEXT_SIZE, afterimage_identity, placed, reading_of};
+use super::afterimage::{TEXT_SIZE, afterimage_identity, hue_of, placed, reading_of};
 use crate::identity::afterimage;
 use display::Density;
 use palette::{Field, Reading, Wash};
@@ -16,11 +16,17 @@ fn spread(colour: u32) -> u32 {
 }
 
 #[test]
-fn the_paper_and_inks_take_the_lightly_dyed_stock() {
+fn the_paper_takes_the_atlas_volume_ink() {
     let dark = Theme::builtin("Default").expect("the default dark theme");
     let light = Theme::builtin("Catppuccin Latte").expect("the light theme");
-    // Afterimage is forced pale in both themes: the lightly dyed paper backs
-    // the high-contrast checks and the opaque nameplate.
+    // The Atlas `volumeInk` row for k = 19 is `#fcfaf4 #141418 #fc4a21
+    // #3422e8 #fbed38` with dark = false: a light study in both themes.
+    assert_eq!(afterimage::PAPER, 0xFCFAF4);
+    assert!(luminance(afterimage::PAPER) > 0.5);
+    assert_eq!(afterimage::STUDY_INK, 0x141418);
+    assert_eq!(afterimage::PAPER_DYE_SHARE, 0.18);
+    assert_eq!(afterimage::INK_DYE_SHARE, 0.11);
+    assert_eq!(afterimage::MODE_STOCK_SHARE, 0.86);
     for theme in [&dark, &light] {
         let wash = Wash::of(
             0,
@@ -31,16 +37,14 @@ fn the_paper_and_inks_take_the_lightly_dyed_stock() {
         )
         .expect("a dye");
         let stocked = afterimage::stock(wash, ColorMode::Full);
-        assert_eq!(afterimage::PAPER, 0xF7F2E8);
-        assert_eq!(afterimage::STOCK_SHARE, 0.16);
         assert_eq!(
             stocked.ground,
-            palette::blend(afterimage::PAPER, wash.mark, 0.16)
+            palette::blend(afterimage::PAPER, wash.mark, 0.18)
         );
-        assert_eq!(stocked.ground, 0xF5D7C6);
+        assert_eq!(stocked.ground, 0xF9DACC);
         assert_eq!(
             stocked.stock, stocked.ground,
-            "the opaque nameplate is the same paper"
+            "the opaque pill is the same paper"
         );
         assert!(luminance(stocked.ground) > 0.5);
     }
@@ -48,29 +52,50 @@ fn the_paper_and_inks_take_the_lightly_dyed_stock() {
     for mode in [ColorMode::Monochrome, ColorMode::Tinted] {
         let wash = Wash::of(0, mode, Field::Pale, Tint::Theme, light.primary()).expect("a dye");
         let stocked = afterimage::stock(wash, mode);
-        assert_eq!(afterimage::MODE_STOCK_SHARE, 0.86);
         assert_eq!(stocked.ground, palette::blend(wash.mark, 0xffffff, 0.86));
     }
-    // The pinned fixture 01 in Full: dye #ED4816, the deep check ink 68%
-    // toward black from the contrasted dye, on the lightly dyed paper.
+}
+
+#[test]
+fn the_inks_take_the_volume_ink_and_follow_the_colour_mode() {
+    let dark = Theme::builtin("Default").expect("the default dark theme");
+    let light = Theme::builtin("Catppuccin Latte").expect("the light theme");
+    // The pinned fixture 01 in Full: dye #ED4816, the Atlas ink
+    // mix(#141418, dye, .11) on the lightly dyed paper.
     let reading = reading_of(0, ColorMode::Full, Tint::Theme, &light);
     assert_eq!(reading.mark, 0xED4816);
-    assert_eq!(afterimage::DEEP_SHARE, 0.68);
-    // AX-02's backing nudge lifts the paper until the dye clears its floor on
-    // it: the lightly dyed paper paints at 0xF7E1D4 in Full colour.
-    assert_eq!(reading.ground, 0xF7E1D4);
-    assert_eq!(afterimage::deep(reading), 0x4C1707);
+    // AX-02's backing nudge lifts the paper until the dye and the text clear
+    // their floors on it: the paper paints at 0xFAE0D4 in Full colour.
+    assert_eq!(reading.ground, 0xFAE0D4);
+    assert_eq!(afterimage::check_ink(reading, ColorMode::Full, 0), 0x2C1A18);
     assert_eq!(
-        afterimage::deep(reading),
-        palette::blend(reading.mark, 0x000000, 0.68)
+        afterimage::check_ink(reading, ColorMode::Full, 0),
+        palette::blend(afterimage::STUDY_INK, reading.mark, 0.11)
     );
-    assert_ne!(afterimage::deep(reading), reading.ground);
-    // The lightly dyed paper is the same whichever theme's words sit on it,
-    // while the words answer each theme.
+    assert_ne!(
+        afterimage::check_ink(reading, ColorMode::Full, 0),
+        reading.ground
+    );
+    // Mono and Tinted map the fixed ink stop before mixing, so a monochrome
+    // plate carries no hue and a tinted one keeps the tint's ramp.
+    let hue = hue_of(Tint::Theme, &light);
+    assert_eq!(
+        afterimage::mode_stop(afterimage::STUDY_INK, ColorMode::Monochrome, hue),
+        palette::neutral(afterimage::STUDY_INK)
+    );
+    assert_eq!(
+        afterimage::mode_stop(afterimage::STUDY_INK, ColorMode::Tinted, hue),
+        palette::tinted(afterimage::STUDY_INK, hue)
+    );
+    // k = 19 is not in the Atlas theme-nudge list [15, 16, 20, 24, 30], so the
+    // paper and the check ink are the same whichever theme's words sit on it.
     let dark_reading = reading_of(0, ColorMode::Full, Tint::Theme, &dark);
     assert_eq!(dark_reading.ground, reading.ground);
     assert_eq!(dark_reading.mark, reading.mark);
-    assert_eq!(afterimage::deep(dark_reading), afterimage::deep(reading));
+    assert_eq!(
+        afterimage::check_ink(dark_reading, ColorMode::Full, 0),
+        afterimage::check_ink(reading, ColorMode::Full, 0)
+    );
     assert_ne!(dark_reading.text, reading.text);
     assert!(
         ratio(dark_reading.text, dark_reading.ground) >= palette::TEXT_CONTRAST,
@@ -80,11 +105,11 @@ fn the_paper_and_inks_take_the_lightly_dyed_stock() {
 }
 
 /// The contrast floors one reading must clear on its lightly dyed paper: the
-/// words, the dye and the second ink over the paper, the deep check ink over
+/// words, the dye and the second ink over the paper, the Atlas check ink over
 /// the paper, the edge against both the plate and the page, the pale polarity,
 /// and — in Mono — that every ink the dye derives is a neutral value.
-fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) {
-    let deep = afterimage::deep(reading);
+fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, hue: u32, label: &str) {
+    let check = afterimage::check_ink(reading, mode, hue);
     assert!(
         ratio(reading.text, reading.ground) >= palette::TEXT_CONTRAST,
         "{label}: text on the paper"
@@ -105,15 +130,15 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         reading.contour,
         ratio(reading.contour, reading.ground)
     );
-    // The dark checks stand in the deep ink over the lightly dyed paper, and
-    // the nameplate is the same paper they stand against.
+    // The dark checks stand in the Atlas ink over the lightly dyed paper, and
+    // the pill is the same paper they stand against.
     assert!(
-        ratio(deep, reading.ground) >= palette::GRAPHIC_CONTRAST,
-        "{label}: the deep check ink ({deep:06x}) on the paper ({:.2})",
-        ratio(deep, reading.ground)
+        ratio(check, reading.ground) >= palette::GRAPHIC_CONTRAST,
+        "{label}: the Atlas check ink ({check:06x}) on the paper ({:.2})",
+        ratio(check, reading.ground)
     );
     assert_ne!(
-        deep, reading.ground,
+        check, reading.ground,
         "{label}: the dark checks differ from the paper"
     );
     // The plate's edge is the boundary between the paper and the page behind
@@ -148,7 +173,7 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         reading.mark,
         reading.edge,
         reading.contour,
-        deep,
+        check,
     ] {
         assert!(spread(colour) <= 1, "{label}: {colour:06x} carries a hue");
     }
@@ -181,10 +206,11 @@ fn afterimage_inks_hold_their_contrast_in_every_mode_on_both_themes() {
                 _ => &[Tint::Theme],
             };
             for tint in tints {
+                let hue = hue_of(*tint, theme);
                 for dye in 0..20u8 {
                     let reading = reading_of(dye, mode, *tint, theme);
                     let label = format!("{mode:?} {tint:?} dye {dye}");
-                    check_reading(reading, mode, theme, &label);
+                    check_reading(reading, mode, theme, hue, &label);
                 }
             }
         }
@@ -204,6 +230,7 @@ fn the_production_reading_keeps_afterimage_on_its_lightly_dyed_paper() {
         .dye;
     for name in ["Default", "Catppuccin Latte"] {
         let theme = Theme::builtin(name).expect(name);
+        let hue = hue_of(Tint::Theme, &theme);
         for mode in [ColorMode::Full, ColorMode::Monochrome, ColorMode::Tinted] {
             let ink = paint::Ink {
                 color_mode: mode,
@@ -222,8 +249,9 @@ fn the_production_reading_keeps_afterimage_on_its_lightly_dyed_paper() {
                 "{name} {mode:?}: the production reading is the lightly dyed paper"
             );
             assert!(
-                ratio(afterimage::deep(reading), reading.ground) >= palette::GRAPHIC_CONTRAST,
-                "{name} {mode:?}: the deep check ink reads on the paper"
+                ratio(afterimage::check_ink(reading, mode, hue), reading.ground)
+                    >= palette::GRAPHIC_CONTRAST,
+                "{name} {mode:?}: the Atlas check ink reads on the paper"
             );
             assert!(
                 ratio(reading.mark, reading.ground) >= palette::GRAPHIC_CONTRAST,

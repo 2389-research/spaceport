@@ -199,7 +199,8 @@ pub(crate) enum Style {
     /// the far end's zigzag and cropped companion disc.
     Confetti,
     /// Treatment 20, Afterimage: the op-art plate with its warped checker field
-    /// under an opaque rounded nameplate, and the folded tab's rotated checker.
+    /// under an opaque pill nameplate, the oversized host above the project and
+    /// ordinal, and the folded tab's rotated checker.
     Afterimage,
     /// Treatment 21, Interchange: the wayfinding plate with its station sign, a
     /// six-stop route and marker, and the folded tab's sign alone.
@@ -307,7 +308,7 @@ impl Style {
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Primary draws it at 2.0588× (PRD §41),
     /// Broadside draws it at 1.8× (PRD §43), Confetti draws it at 1.9375×
-    /// (PRD §44, Atlas `31 / 16`), Afterimage draws it at 0.75× (PRD §45),
+    /// (PRD §44, Atlas `31 / 16`), Afterimage draws it at 1.0× (PRD §45),
     /// Interchange draws it
     /// at the body size (Atlas `mono(proj, 87, 67, 14)`), Flyback draws it at
     /// 1.8824× (PRD §47), Contact Sheet draws it at 1.875× (PRD §48), Patchbay
@@ -393,12 +394,12 @@ impl Style {
     /// 386 px plate (PRD §40), Primary's 119 px past the framed study (PRD
     /// §41), Broadside's 67.74 px past the 52 px disc and its clearance (PRD
     /// §43), Confetti's 68.5 px lead of its 219 px centred text column at
-    /// x = 178 (PRD §44), Afterimage's 79.5 px nameplate margin and pad
-    /// (PRD §45), Interchange's 85 px, the Atlas's host origin on the 399 px
-    /// plate (`type(host, 85, 47, 41, …)`), Flyback's 128 px text lead
-    /// (PRD §47),
-    /// Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's 142 px
-    /// (PRD §49) or Phase Portrait's 144 px text lead (PRD §50).
+    /// x = 178 (PRD §44), Afterimage's 37 px lead of its 190 px centred text
+    /// column at x = 132 (PRD §45), Interchange's 85 px, the Atlas's host
+    /// origin on the 399 px plate (`type(host, 85, 47, 41, …)`), Flyback's
+    /// 128 px text lead
+    /// (PRD §47), Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's
+    /// 142 px (PRD §49) or Phase Portrait's 144 px text lead (PRD §50).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -439,9 +440,9 @@ impl Style {
     /// §40), Primary's 12 px (PRD §41), Broadside's 92.37 px kept clear of the
     /// shard group and the tilted title's rise (PRD §43), Confetti's 78.5 px
     /// trailing margin beside its centred text column (PRD §44), Afterimage's
-    /// 79.5 px nameplate margin and pad (PRD §45), Interchange's 86 px, the
-    /// ordinal's own box at x = 313 (`type('#' + num, 313, 54, 24, …)`),
-    /// Flyback's 32 px past the rule's end
+    /// 152 px trailing margin beside its centred text column (PRD §45),
+    /// Interchange's 86 px, the ordinal's own box at x = 313
+    /// (`type('#' + num, 313, 54, 24, …)`), Flyback's 32 px past the rule's end
     /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49)
     /// or Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
     pub(crate) fn trail(self) -> f32 {

@@ -2,11 +2,12 @@
 // ABOUTME: Draws in a dark and a light theme without writing the file or moving the source window.
 use super::*;
 
-/// Stepping the treatment to 20 previews Afterimage's 379 × 108 op-art plate
-/// with its warped checker field under the 240 × 84 opaque paper nameplate at
-/// the expanded size, and its 28 px rotated checker in the folded tab, in both
-/// a dark and a light theme, without writing the file or changing the source
-/// window's own treatment.
+/// Stepping the treatment to 20 previews Afterimage's Atlas `volumeArt` plate:
+/// the 379 × 108 op-art board with its warped checker field under the 240 × 84
+/// opaque paper pill at (14, 12), the oversized host above the project/ordinal
+/// line, and its 28 px rotated checker in the folded tab, in both a dark and a
+/// light theme, without writing the file or changing the source window's own
+/// treatment.
 #[gpui::test]
 fn stepping_the_treatment_previews_afterimage_in_both_themes(cx: &mut TestAppContext) {
     let mut expanded = Vec::new();
@@ -46,6 +47,14 @@ fn stepping_the_treatment_previews_afterimage_in_both_themes(cx: &mut TestAppCon
         assert!(
             cx.debug_bounds("identity-project").is_some(),
             "{name}: the preview draws the project line"
+        );
+        assert!(
+            cx.debug_bounds("identity-host").is_some(),
+            "{name}: the preview draws the oversized host"
+        );
+        assert!(
+            cx.debug_bounds("identity-ordinal").is_some(),
+            "{name}: the preview draws the ordinal beside the project"
         );
         let tab = cx
             .debug_bounds("identity-preview-tab")
