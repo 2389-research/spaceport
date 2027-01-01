@@ -462,7 +462,13 @@ fn daemon_completion_status_live() {
     let pane = initial.focused_pane_id.clone().unwrap();
     let mut previous_sequence = None;
     let mut idle = spaceport_client::agent_idle::IdleTracker::default();
-    for (seq, wire_status) in [(1, "working"), (2, "blocked"), (3, "idle")] {
+    for (seq, wire_status) in [
+        (1, "working"),
+        (2, "blocked"),
+        (3, "idle"),
+        (4, "working"),
+        (5, "idle"),
+    ] {
         // Agent hooks use the JSON API, not the shell's UI-only command allowlist.
         let mut api = UnixStream::connect(daemon.sandbox.dir.join("a.sock")).unwrap();
         api.set_read_timeout(Some(TIMEOUT)).unwrap();
@@ -480,6 +486,12 @@ fn daemon_completion_status_live() {
         BufReader::new(api).read_line(&mut response).unwrap();
         let response: Value = serde_json::from_str(&response).unwrap();
         assert!(response.get("error").is_none(), "{response}");
+        if seq == 4 {
+            // A fresh client sees the same daemon's new work in its first snapshot.
+            session.detach();
+            idle.interrupt();
+            session = Session::open(&daemon);
+        }
         let matches = |snapshot: &ClientShellSnapshot| {
             snapshot.agents.iter().any(|agent| {
                 agent.pane_id == pane

@@ -4,7 +4,9 @@ use super::{ConnectTarget, LiveState};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use spaceport_client::{
-    agent_idle::IdleObservation, protocol::ClientShellSnapshot, text::agent_name,
+    agent_idle::{IdleObservation, IdleTracker},
+    protocol::ClientShellSnapshot,
+    text::agent_name,
 };
 use spaceport_state_file::Writer;
 use std::{
@@ -26,8 +28,30 @@ type Saved = BTreeMap<String, Spells>;
 struct Reading {
     at_ms: u64,
     boot: String,
-    revision: u64,
     session: u64,
+    tracker: IdleTracker,
+}
+
+impl Reading {
+    fn is_stale(&self, snapshot: &ClientShellSnapshot, at_ms: u64, session: u64) -> bool {
+        if self.boot != snapshot.boot_id {
+            // A retired connection may drain queued frames long after a restart.
+            return session < self.session;
+        }
+        // Snapshot revisions belong to each client. Compare daemon sequences for shared panes.
+        let mut advanced = false;
+        for agent in &snapshot.agents {
+            if let Some(previous) = self.tracker.sequence(&agent.pane_id)
+                && agent.state_change_seq != 0
+            {
+                if agent.state_change_seq < previous {
+                    return true;
+                }
+                advanced |= agent.state_change_seq > previous;
+            }
+        }
+        !advanced && at_ms < self.at_ms
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -205,18 +229,10 @@ impl Spells {
     fn observe(
         &mut self,
         snapshot: &ClientShellSnapshot,
-        tracker: &mut spaceport_client::agent_idle::IdleTracker,
+        tracker: &mut IdleTracker,
         at_ms: u64,
         session: u64,
     ) -> bool {
-        let stale = self.latest.as_ref().is_some_and(|last| {
-            if last.boot == snapshot.boot_id {
-                (snapshot.revision, at_ms) < (last.revision, last.at_ms)
-            } else {
-                // A retired connection may drain queued frames long after a restart.
-                session < last.session
-            }
-        });
         let mut rows = BTreeMap::new();
         for agent in &snapshot.agents {
             if rows.len() == MAX_AGENTS {
@@ -245,18 +261,23 @@ impl Spells {
                 rows.insert(id, age);
             }
         }
-        if stale {
+        if self
+            .latest
+            .as_ref()
+            .is_some_and(|last| last.is_stale(snapshot, at_ms, session))
+        {
             return false;
         }
         // Even a working snapshot with no idle rows fences older observations.
         self.latest = Some(Reading {
             at_ms,
             boot: snapshot.boot_id.clone(),
-            revision: snapshot.revision,
             session: self
                 .latest
                 .as_ref()
                 .map_or(session, |last| last.session.max(session)),
+            // Share the live roster. The disk limit applies only to saved idle rows.
+            tracker: tracker.clone(),
         });
         if self.rows == rows
             && (rows.is_empty() || at_ms.saturating_sub(self.confirmed_ms) < 3_600_000)

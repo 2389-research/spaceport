@@ -172,6 +172,50 @@ fn reconnects_need_a_sequence_and_new_work_always_ends_the_streak() {
 }
 
 #[test]
+fn a_reused_revision_only_keeps_agents_still_present() {
+    let mut tracker = IdleTracker::default();
+    let mut s = fixture();
+    report(&mut tracker, &mut s, AgentStatus::Idle, 8, 100);
+    let idle = tracker.get("w1:p1").unwrap();
+    let mut gone = s.agents[0].clone();
+    gone.pane_id = "gone".into();
+    s.agents.push(gone);
+    s.revision += 1;
+    tracker.observe(&s, 200);
+    tracker.interrupt();
+    s.agents.pop();
+    tracker.observe(&s, 300);
+    assert_eq!(tracker.get("w1:p1"), Some(idle));
+    assert_eq!(tracker.get("gone"), None);
+}
+
+#[test]
+fn reconnect_starts_a_new_revision_stream_on_the_same_boot() {
+    let mut tracker = IdleTracker::default();
+    let mut s = fixture();
+    let pane = "w1:p1";
+    s.revision = 50;
+    report(&mut tracker, &mut s, AgentStatus::Working, 7, 100);
+    tracker.interrupt();
+    s.revision = 0;
+    report(&mut tracker, &mut s, AgentStatus::Idle, 8, 200);
+    let idle = IdleObservation {
+        first_observed_ms: 200,
+        onset_observed: false,
+    };
+    assert_eq!(tracker.get(pane), Some(idle));
+    assert!(tracker.change(pane).unwrap().previous.unwrap().across_gap);
+
+    report(&mut tracker, &mut s, AgentStatus::Idle, 8, 300);
+    s.revision = 0;
+    report(&mut tracker, &mut s, AgentStatus::Working, 9, 400);
+    assert_eq!(tracker.get(pane), Some(idle));
+    tracker.interrupt();
+    tracker.observe(&s, 500);
+    assert_eq!(tracker.get(pane), None);
+}
+
+#[test]
 fn history_only_extends_a_live_unwitnessed_spell() {
     let mut tracker = IdleTracker::default();
     let mut snapshot = fixture();
