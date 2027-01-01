@@ -625,6 +625,7 @@ internal fun HostProfile.sshHost(pin: String?) = SshHost(hostname, port.toUShort
 
 private fun diagnostic(error: Exception): String = when (error) {
     is HardwareKeyUnavailable -> error.message.orEmpty()
+    is PhoneKeyReadFailed -> error.message.orEmpty()
     is SshException.Authentication -> "SSH authentication failed."
     is SshException.Timeout -> "The SSH host did not answer in time."
     is SshException.Cancelled -> "This SSH operation ended. Reconnect to try again."

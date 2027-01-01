@@ -168,6 +168,7 @@ async fn verified_link(link: Arc<Link>, session: Arc<client::Handle<HostKey>>) {
             Proof::Refused | Proof::TimedOut => {
                 // The path is dead, so the app's next handshake started here.
                 link.suspect(ReconnectCause::KeepaliveExpired);
+                link.mark_lost();
                 let _ = session
                     .disconnect(
                         russh::Disconnect::ByApplication,

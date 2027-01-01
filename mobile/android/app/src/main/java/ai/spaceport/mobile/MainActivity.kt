@@ -390,10 +390,7 @@ class MainActivity : ComponentActivity(), Pages {
         phone.nextWaiting = false
         when (HomeLeavePolicy.decide(controller?.phase, controller?.draft)) {
             HomeExit.None, HomeExit.Keep -> {}
-            HomeExit.Park -> {
-                controller?.foreground(false)
-                controller?.park()
-            }
+            HomeExit.Park -> controller?.park()
             is HomeExit.Close -> if (host != null && controller != null) {
                 controller.changed = null
                 phone.sessions.remove(host)

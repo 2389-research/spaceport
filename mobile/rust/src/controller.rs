@@ -131,6 +131,7 @@ impl Drop for MobileSession {
         // A session the app let go of was given up on, not failed: the loser of
         // a race between two attempts most often leaves this way.
         reconnect::attempt_discarded(self.attempt);
+        self.finish_link();
         self.routes.preview.cancel();
         self.routes.cancel();
         self.handle.disconnect();
@@ -164,7 +165,11 @@ impl MobileSession {
         let worker_routes = routes.clone();
         let path_routes = routes.clone();
         let named_session = session.clone();
-        let attempt = Some(reconnect::begin_attempt());
+        let endpoint = reconnect::EndpointKey::new(&host, &session);
+        let attempt = Some(reconnect::begin_endpoint_attempt(
+            endpoint,
+            routes.link.id(),
+        ));
         let client = spaceport_client::connect_embedded_bridge_with_path(
             &session,
             options,
@@ -226,6 +231,7 @@ impl MobileSession {
     /// Leave the bridge attached while refusing input from the old presentation.
     pub fn park(&self) {
         self.routes.cancel();
+        self.routes.link.set_parked(true);
         let mut state = lock(&self.projection);
         state.park();
         let release = state
@@ -264,6 +270,7 @@ impl MobileSession {
             // A retained link that cannot answer the barrier has stopped
             // answering, so name it for the handshake the app starts next.
             self.routes.link.suspect(ReconnectCause::KeepaliveExpired);
+            self.routes.link.mark_lost();
         }
         if !finished? {
             return Ok(false);
@@ -276,6 +283,7 @@ impl MobileSession {
             }
             state.reported_focus = true;
         }
+        self.routes.link.set_parked(false);
         Ok(true)
     }
 
@@ -330,6 +338,7 @@ impl MobileSession {
 
     pub fn disconnect(&self) {
         reconnect::attempt_discarded(self.attempt);
+        self.finish_link();
         self.routes.preview.cancel();
         self.routes.cancel();
         self.handle.disconnect();
@@ -508,6 +517,14 @@ impl MobileSession {
 }
 
 impl MobileSession {
+    fn finish_link(&self) {
+        if self.handle.transport_lost() || self.routes.link.is_lost() {
+            self.routes.link.mark_lost();
+        } else {
+            self.routes.link.close();
+        }
+    }
+
     fn check_draft_target(&self, target: &InputTarget) -> Result<(), MobileError> {
         {
             let state = self.current(&target.boot_id)?;
@@ -934,6 +951,9 @@ fn drain(
             frames.notify_all();
         }
         if state.disconnected {
+            if client.handle.transport_lost() {
+                routes.link.mark_lost();
+            }
             client.handle.disconnect();
             reconnect::attempt_failed(attempt, ReconnectFailure::Bridge);
             return;

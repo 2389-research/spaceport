@@ -31,11 +31,35 @@ pub(crate) struct LinkId(u64);
 
 impl LinkId {
     #[cfg(test)]
-    const DEFAULT: Self = Self(0);
+    pub(crate) const DEFAULT: Self = Self(0);
 
     pub(crate) fn next() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+/// Identifies one saved endpoint so a replacement connection takes only the
+/// standing cause of the link it replaced, never another host's link.
+/// Never formatted into any diagnostic report.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct EndpointKey {
+    hostname: String,
+    port: u16,
+    username: String,
+    session: String,
+    fingerprint: Option<String>,
+}
+
+impl EndpointKey {
+    pub(crate) fn new(host: &crate::ssh::SshHost, session: &str) -> Self {
+        Self {
+            hostname: host.hostname.clone(),
+            port: host.port,
+            username: host.username.clone(),
+            session: session.to_owned(),
+            fingerprint: host.fingerprint.clone(),
+        }
     }
 }
 
@@ -298,8 +322,10 @@ pub(crate) struct ReconnectTimeline {
     issued: u64,
     /// How many causes were named, which tells one note from another.
     noted: u64,
-    /// Standing causes per link, consumed FIFO by replacement attempts.
+    /// Standing causes per link, consumed only by a replacement for that link.
     pending: VecDeque<PendingCause>,
+    /// Most recent link per endpoint so a replacement takes only its own cause.
+    endpoints: VecDeque<(EndpointKey, LinkId)>,
 }
 
 impl ReconnectTimeline {
@@ -312,6 +338,7 @@ impl ReconnectTimeline {
             issued: 0,
             noted: 0,
             pending: VecDeque::new(),
+            endpoints: VecDeque::new(),
         }
     }
 
@@ -346,14 +373,37 @@ impl ReconnectTimeline {
         self.pending.retain(|pending| pending.note != note.0);
     }
 
+    /// Retires every standing cause and endpoint binding for a closed link.
+    pub(crate) fn withdraw_link(&mut self, link: LinkId) {
+        self.pending.retain(|pending| pending.link != link);
+        self.endpoints.retain(|(_, id)| *id != link);
+    }
+
+    /// Records `next` as the current link for `endpoint` and starts an attempt
+    /// bound to the link it replaced, if any.
+    pub(crate) fn begin_for_endpoint(&mut self, endpoint: EndpointKey, next: LinkId) -> AttemptId {
+        let replaced = self
+            .endpoints
+            .iter()
+            .position(|(key, _)| key == &endpoint)
+            .and_then(|index| self.endpoints.remove(index))
+            .map(|(_, id)| id);
+        while self.endpoints.len() >= PENDING_CAPACITY {
+            self.endpoints.pop_front();
+        }
+        self.endpoints.push_back((endpoint, next));
+        self.begin(replaced)
+    }
+
     /// Starts an attempt without abandoning concurrent attempts from other sessions.
-    pub(crate) fn begin(&mut self) -> AttemptId {
+    /// Only a pending cause recorded for `replaced` is consumed.
+    pub(crate) fn begin(&mut self, replaced: Option<LinkId>) -> AttemptId {
         if self.active.len() >= ACTIVE_CAPACITY
             && let Some((&oldest, _)) = self.active.iter().next()
         {
             self.finish(oldest, ReconnectOutcome::Abandoned);
         }
-        let trigger = self.taken_trigger();
+        let trigger = self.taken_trigger(replaced);
         let started = self.clock.now();
         self.issued += 1;
         let id = AttemptId(self.issued);
@@ -438,11 +488,18 @@ impl ReconnectTimeline {
         lines.join("\n")
     }
 
-    /// A named cause wins over anything the timeline can infer. A first attempt
-    /// is the only one that is not a reconnect.
-    fn taken_trigger(&mut self) -> ReconnectTrigger {
-        match self.pending.pop_front() {
-            Some(pending) => ReconnectTrigger::Reported(pending.cause),
+    /// A named cause on the replaced link wins over anything the timeline can
+    /// infer. A first attempt is the only one that is not a reconnect.
+    fn taken_trigger(&mut self, replaced: Option<LinkId>) -> ReconnectTrigger {
+        let reported = replaced.and_then(|link| {
+            let index = self
+                .pending
+                .iter()
+                .position(|pending| pending.link == link)?;
+            self.pending.remove(index).map(|pending| pending.cause)
+        });
+        match reported {
+            Some(cause) => ReconnectTrigger::Reported(cause),
             None if self.records.is_empty() => ReconnectTrigger::InitialConnect,
             None => ReconnectTrigger::TransportError,
         }
@@ -485,8 +542,17 @@ fn timeline() -> MutexGuard<'static, ReconnectTimeline> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(crate) fn begin_attempt() -> AttemptId {
-    timeline().begin()
+#[cfg(test)]
+pub(crate) fn begin_attempt(replaced: Option<LinkId>) -> AttemptId {
+    timeline().begin(replaced)
+}
+
+pub(crate) fn begin_endpoint_attempt(endpoint: EndpointKey, next: LinkId) -> AttemptId {
+    timeline().begin_for_endpoint(endpoint, next)
+}
+
+pub(crate) fn withdraw_link(link: LinkId) {
+    timeline().withdraw_link(link);
 }
 
 pub(crate) fn stage_complete(attempt: Option<AttemptId>, stage: ReconnectStage) {

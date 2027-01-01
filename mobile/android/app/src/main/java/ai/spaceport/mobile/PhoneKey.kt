@@ -24,6 +24,12 @@ internal class HardwareKeyUnavailable(
     cause: Throwable? = null,
 ) : GeneralSecurityException(message, cause)
 
+/** Transient or locked-device Keystore read failure; does not mean secure hardware is absent. */
+internal class PhoneKeyReadFailed(
+    message: String = "Keystore could not read the phone key. Unlock your phone and try again, or use password sign-in.",
+    cause: Throwable? = null,
+) : GeneralSecurityException(message, cause)
+
 internal class PhoneKey private constructor(
     val point: ByteArray,
     private val privateKey: PrivateKey,
@@ -70,12 +76,12 @@ internal class PhoneKey private constructor(
             val entry = try {
                 store.getEntry(alias, null) as? KeyStore.PrivateKeyEntry
             } catch (e: ProviderException) {
-                throw HardwareKeyUnavailable("Keystore could not open the phone key. Use password sign-in.", e)
+                throw PhoneKeyReadFailed("Keystore could not open the phone key. Unlock your phone and try again, or use password sign-in.", e)
             } catch (e: GeneralSecurityException) {
-                throw HardwareKeyUnavailable("Keystore could not open the phone key. Use password sign-in.", e)
-            } ?: throw HardwareKeyUnavailable("The enrolled phone key is unavailable.")
+                throw PhoneKeyReadFailed("Keystore could not open the phone key. Unlock your phone and try again, or use password sign-in.", e)
+            } ?: throw PhoneKeyReadFailed("The enrolled phone key could not be read. Try again or use password sign-in.")
             val public = entry.certificate?.publicKey as? ECPublicKey
-                ?: throw HardwareKeyUnavailable("The enrolled phone key is unavailable.")
+                ?: throw PhoneKeyReadFailed("The enrolled phone key could not be read. Try again or use password sign-in.")
             val point = ByteArray(65)
             point[0] = 4
             for ((index, coordinate) in listOf(public.w.affineX, public.w.affineY).withIndex()) {
@@ -88,9 +94,9 @@ internal class PhoneKey private constructor(
                 KeyFactory.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
                     .getKeySpec(entry.privateKey, KeyInfo::class.java)
             } catch (e: ProviderException) {
-                throw HardwareKeyUnavailable("Keystore could not inspect the phone key. Use password sign-in.", e)
+                throw PhoneKeyReadFailed("Keystore could not inspect the phone key. Unlock your phone and try again, or use password sign-in.", e)
             } catch (e: GeneralSecurityException) {
-                throw HardwareKeyUnavailable("Keystore could not inspect the phone key. Use password sign-in.", e)
+                throw PhoneKeyReadFailed("Keystore could not inspect the phone key. Unlock your phone and try again, or use password sign-in.", e)
             }
             @Suppress("DEPRECATION")
             val hardware = if (Build.VERSION.SDK_INT >= 31) {
