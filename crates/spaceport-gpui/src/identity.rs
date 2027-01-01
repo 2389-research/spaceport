@@ -163,7 +163,7 @@
 //!   sky, sun, three terrain bands, `1 + F` trees and 680 fixed grain
 //!   particles, a 26-unit glint sweeping the aperture at 41 units a second, and
 //!   the folded tab's mountain, sun and `C` knockout bands.
-
+//!
 //! - [`phaseportrait`] is treatment 25's drawing (PRD §50): a 386 × 108 px
 //!   analog oscilloscope with a 119 × 94 scope, a ten-by-eight graticule and
 //!   crossed axes, a 401-point phase curve of `F`'s frequency pair shaped by
@@ -179,6 +179,11 @@
 //!   `(263 + 22F, 34 + 4F)`, six crests in the deep ink with four paper arcs
 //!   each, a two-row foreground sea sliding at 0.9 rad/s, and the folded tab's
 //!   sun and `1 + C` sine lines.
+//! - [`bower`] is treatment 28's drawing (PRD §53, Atlas `volumeArt`
+//!   `ix = 12`): a 393 × 116 px Arts and Crafts plate with a 60-tile botanical
+//!   field, a paper label of solid ground behind the centred project and host
+//!   lines with a double gold border, two medallions whose blossoms swing, and
+//!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -203,6 +208,11 @@ pub(crate) mod allocator;
 /// Treatment 27's breakwater: the dyed sun, six paper-arc crests, sliding
 /// foreground sea and folded sun with sine lines (#1991).
 pub(crate) mod breakwater;
+
+/// Treatment 28's bower: the 60-tile botanical field, the paper label, its
+/// double gold border, the two swinging medallions and the folded flower
+/// (#1992).
+pub(crate) mod bower;
 /// Treatment 18's broadside: the dyed disc, the cross diagonal wedges, the
 /// shard group and the folded shards (#1946).
 pub(crate) mod broadside;
