@@ -875,6 +875,7 @@ fn page_written(tool: &Tool) -> Option<std::path::PathBuf> {
             .is_some_and(|extension| {
                 extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm")
             });
-        (html && path.is_absolute()).then(|| path.to_owned())
+        (html && path.is_absolute() && !crate::window::file_links::remote(path))
+            .then(|| path.to_owned())
     })
 }

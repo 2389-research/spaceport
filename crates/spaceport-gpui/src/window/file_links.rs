@@ -50,7 +50,7 @@ pub(crate) struct FileLink {
 
 /// Why a path has no real one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Unresolved {
+pub(crate) enum Unresolved {
     /// A step of the path is not there.
     Missing,
     /// A step could not be read, or is not a file name at all.
@@ -92,8 +92,13 @@ const MAX_SYMLINKS: usize = 40;
 /// would reach out to, credentials and all, merely to look at. On Windows
 /// only a drive letter is known to be local: a UNC path, a device path, or
 /// a verbatim one such as `\\?\GLOBALROOT\Device\Mup\…` can reach the
-/// network. Elsewhere it is the automounter's `/net` host map.
-fn remote(path: &Path) -> bool {
+/// network. Elsewhere it is the automounter's `/net` host map or a share
+/// prefix (`//` or `\\`).
+pub(crate) fn remote(path: &Path) -> bool {
+    let raw = path.as_os_str().to_string_lossy();
+    if raw.starts_with("//") || raw.starts_with("\\\\") {
+        return true;
+    }
     match path.components().next() {
         Some(Component::Prefix(prefix)) => {
             !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
@@ -105,13 +110,24 @@ fn remote(path: &Path) -> bool {
 /// `path` with every symlink resolved, one step at a time, so a link that
 /// leads to another machine is refused before anything follows it, unlike
 /// `canonicalize`.
-fn real_path(path: &Path) -> Result<PathBuf, Unresolved> {
+pub(crate) fn real_path(path: &Path) -> Result<PathBuf, Unresolved> {
     let unread = |error: std::io::Error| match error.kind() {
         std::io::ErrorKind::NotFound => Unresolved::Missing,
         _ => Unresolved::Unreadable,
     };
+    if remote(path) {
+        return Err(Unresolved::Remote);
+    }
+    let start = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().map_err(unread)?.join(path)
+    };
+    if remote(&start) {
+        return Err(Unresolved::Remote);
+    }
     let mut resolved = PathBuf::new();
-    let mut pending: Vec<_> = path
+    let mut pending: Vec<_> = start
         .components()
         .map(|c| c.as_os_str().to_owned())
         .collect();
@@ -151,6 +167,9 @@ fn real_path(path: &Path) -> Result<PathBuf, Unresolved> {
             return Err(Unresolved::Loop);
         }
         let target = std::fs::read_link(&resolved).map_err(unread)?;
+        if remote(&target) {
+            return Err(Unresolved::Remote);
+        }
         resolved.pop();
         pending.extend(target.components().rev().map(|c| c.as_os_str().to_owned()));
     }

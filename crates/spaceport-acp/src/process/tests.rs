@@ -112,3 +112,44 @@ fn stopping_after_the_agent_exited_still_cleans_up_a_surviving_tool() {
     let mut eof = Vec::new();
     death.read_to_end(&mut eof).unwrap();
 }
+
+#[test]
+fn stderr_keeps_reading_past_invalid_utf8_and_bounds_long_lines() {
+    let mut input = Vec::new();
+    input.extend_from_slice(b"before \xff\xfe bad\r\n");
+    input.extend(std::iter::repeat_n(b'a', 50_000));
+    input.push(b'\n');
+    input.extend_from_slice(b"after\n");
+
+    let tail = Mutex::new(VecDeque::new());
+    collect_stderr(std::io::Cursor::new(input), &tail);
+    let lines: Vec<String> = tail.lock().unwrap().iter().cloned().collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0], "before \u{fffd}\u{fffd} bad");
+    assert_eq!(lines[1].len(), STDERR_LINE);
+    assert!(lines[1].bytes().all(|byte| byte == b'a'));
+    assert_eq!(lines[2], "after");
+}
+
+#[test]
+fn stopping_twice_marks_the_process_stopped_and_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let spawned = spawn(
+        &OsString::from("/bin/sh"),
+        &[OsString::from("-c"), OsString::from("exec true")],
+        &[],
+        dir.path(),
+    )
+    .unwrap();
+    let status = spawned.process.wait().unwrap();
+    assert!(status.success());
+    assert!(
+        !spawned.process.is_stopped(),
+        "reaping the agent alone leaves cleanup pending for any surviving tool"
+    );
+    spawned.process.stop();
+    assert!(spawned.process.is_stopped());
+    // A second stop returns immediately without re-signalling any PGID.
+    spawned.process.stop();
+    assert!(spawned.process.is_stopped());
+}

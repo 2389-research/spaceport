@@ -53,3 +53,43 @@ fn a_line_that_is_not_json_is_skipped() {
     assert!(read(&mut b"npm warn deprecated".as_slice()).is_none());
     assert!(read(&mut br#"{"type":"agent_end","messages":[{"role":"#.as_slice()).is_none());
 }
+
+#[test]
+fn an_oversized_long_line_is_refused() {
+    struct Huge {
+        prefix: &'static [u8],
+        fill_remaining: usize,
+        suffix: &'static [u8],
+    }
+
+    impl Read for Huge {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            if !self.prefix.is_empty() {
+                let take = self.prefix.len().min(out.len());
+                out[..take].copy_from_slice(&self.prefix[..take]);
+                self.prefix = &self.prefix[take..];
+                return Ok(take);
+            }
+            if self.fill_remaining > 0 {
+                let take = self.fill_remaining.min(out.len());
+                out[..take].fill(b'A');
+                self.fill_remaining -= take;
+                return Ok(take);
+            }
+            if !self.suffix.is_empty() {
+                let take = self.suffix.len().min(out.len());
+                out[..take].copy_from_slice(&self.suffix[..take]);
+                self.suffix = &self.suffix[take..];
+                return Ok(take);
+            }
+            Ok(0)
+        }
+    }
+
+    let mut line = Huge {
+        prefix: br#"{"type":"agent_end","extra":""#,
+        fill_remaining: crate::rpc::MAX_LONG_LINE + 1024,
+        suffix: br#""}"#,
+    };
+    assert!(read(&mut line).is_none());
+}

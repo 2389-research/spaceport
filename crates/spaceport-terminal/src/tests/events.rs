@@ -73,3 +73,24 @@ fn modes_follow_the_program() {
     );
     assert_eq!(emulator(5, 1).modes().mouse, MouseReporting::Off);
 }
+
+#[test]
+fn mouse_encodings_1016_1006_and_1005_are_mutually_exclusive() {
+    // Switching from DECSET 1016 (SGR-Pixels) to 1006 (SGR) must clear 1016.
+    let mut term = fed(5, 1, b"\x1b[?1000h\x1b[?1016h");
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::SgrPixels);
+    term.feed(b"\x1b[?1006h");
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::Sgr);
+
+    // Switching from 1016 to 1005 (UTF-8) must clear 1016.
+    term.feed(b"\x1b[?1016h");
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::SgrPixels);
+    term.feed(b"\x1b[?1005h");
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::Utf8);
+
+    // Enabling 1016 must clear prior 1006/1005 so disabling 1016 returns to X10.
+    let term = fed(5, 1, b"\x1b[?1000h\x1b[?1006h\x1b[?1016h\x1b[?1016l");
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::X10);
+    let term = fed(5, 1, b"\x1b[?1000h\x1b[?1005h\x1b[?1016h\x1b[?1016l");
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::X10);
+}

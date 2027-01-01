@@ -201,3 +201,67 @@ fn a_refused_change_leaves_the_totals_alone() {
         Totals::of(&harness.session.transcript.entries)
     );
 }
+
+#[test]
+fn tool_detail_counts_toward_the_text_budget_and_fits_in_one_frame() {
+    use spaceport_chat_protocol::{ToolDetail, ToolPayload};
+    const MAX_PAYLOAD: usize = 8 * 1024;
+
+    let detail_card = |index: u64| Entry {
+        id: EntryId(index),
+        kind: EntryKind::Tool(Tool {
+            call_id: format!("d{index}"),
+            content: Vec::new(),
+            detail: Some(Box::new(ToolDetail {
+                command: Some("cargo test --locked".into()),
+                exit_code: Some(0),
+                input: Some(ToolPayload {
+                    cut: true,
+                    text: "i".repeat(MAX_PAYLOAD),
+                }),
+                name: Some("bash".into()),
+                output: Some(ToolPayload {
+                    cut: true,
+                    text: "o".repeat(MAX_PAYLOAD),
+                }),
+            })),
+            kind: ToolKind::Execute,
+            locations: Vec::new(),
+            parent: None,
+            started_ms: None,
+            status: ToolStatus::Completed,
+            title: "Run".into(),
+        }),
+    };
+
+    let entries: Vec<_> = (0..MAX_ENTRIES as u64).map(detail_card).collect();
+    assert!(
+        entry_size(&entries[0]) >= 2 * MAX_PAYLOAD,
+        "detail payloads must be counted in entry_size"
+    );
+    assert!(
+        change_size(&Change::Push {
+            entry: entries[0].clone()
+        }) >= 2 * MAX_PAYLOAD,
+        "detail payloads must be counted in change_size"
+    );
+    let keep = keep_from(&entries);
+    assert!(keep > 0, "2000 full detail cards must be trimmed");
+    let kept: usize = entries[keep..].iter().map(entry_size).sum();
+    assert!(kept <= MAX_TRANSCRIPT_TEXT, "{kept}");
+    assert!(kept + entry_size(&entries[keep - 1]) > MAX_TRANSCRIPT_TEXT);
+    assert!(
+        encode_frame(&ServerMessage::Snapshot {
+            cursor: Cursor {
+                epoch: Uuid::new_v4(),
+                seq: 0,
+            },
+            transcript: Box::new(Transcript {
+                entries: entries[keep..].to_vec(),
+                ..Transcript::default()
+            }),
+        })
+        .is_ok(),
+        "the kept detail cards must fit in one MAX_FRAME_SIZE snapshot"
+    );
+}

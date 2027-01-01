@@ -35,14 +35,15 @@ struct Event {
     rest: Map<String, Value>,
 }
 
-/// One long line as the bridge needs it; `None` when it is not JSON.
+/// One long line as the bridge needs it; `None` when it is not JSON or
+/// exceeds [`crate::rpc::MAX_LONG_LINE`].
 pub(super) fn read(line: &mut dyn Read) -> Option<Value> {
     let Event {
         message,
         messages,
         _tool_results: _,
         mut rest,
-    } = serde_json::from_reader(line).ok()?;
+    } = crate::rpc::read_long_json(line)?;
     for (key, kept) in [("message", message), ("messages", messages)] {
         if let Some(Kept(value)) = kept {
             rest.insert(key.to_owned(), value);

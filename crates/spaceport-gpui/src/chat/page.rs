@@ -92,18 +92,25 @@ impl SpaceportWindow {
 /// Bytes of an HTML file shown; a larger one is refused.
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 
-/// The HTML file at `path`, when it is a bounded regular file. A symlink is
-/// judged by its target, and a FIFO, device, socket or directory is refused
-/// before a byte is read.
+/// The HTML file at `path`, when it is a local bounded regular file. Symlinks
+/// are resolved step by step so links to network shares are refused before
+/// opening, and a FIFO, device, socket or directory is refused before a byte
+/// is read.
 fn read_page(path: &Path) -> Result<Vec<u8>, Error> {
+    use crate::window::file_links::{Unresolved, real_path};
     use std::io::Read as _;
-    if !std::fs::metadata(path)?.is_file() {
+    let real = real_path(path).map_err(|reason| match reason {
+        Unresolved::Remote => Error::Remote,
+        Unresolved::Missing => Error::Io(std::io::ErrorKind::NotFound.into()),
+        Unresolved::Unreadable | Unresolved::Loop => Error::NotRegularFile,
+    })?;
+    if !std::fs::metadata(&real)?.is_file() {
         return Err(Error::NotRegularFile);
     }
     // The path may change between the check and the open, so the opened file
     // is checked again; opening without blocking keeps a FIFO swapped in
     // from waiting for a writer.
-    let file = open_without_blocking(path)?;
+    let file = open_without_blocking(&real)?;
     if !file.metadata()?.is_file() {
         return Err(Error::NotRegularFile);
     }
@@ -118,7 +125,8 @@ fn read_page(path: &Path) -> Result<Vec<u8>, Error> {
 #[cfg(unix)]
 fn open_without_blocking(path: &Path) -> std::io::Result<std::fs::File> {
     use rustix::fs::{Mode, OFlags};
-    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOCTTY;
+    let flags =
+        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NOFOLLOW;
     Ok(rustix::fs::open(path, flags, Mode::empty())?.into())
 }
 

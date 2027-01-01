@@ -25,6 +25,10 @@ pub const MAX_RUNNING: usize = 2;
 pub const MAX_RICH_VISUALS: usize = 128;
 /// Retained formula textures per pane; images/diagrams keep their own limits.
 pub const MAX_MATH_TEXTURE_BYTES: usize = 64 * 1024 * 1024;
+/// Image, diagram, and remote picture visuals admitted per pane.
+pub const MAX_OTHER_VISUALS: usize = 128;
+/// Retained image, diagram, and remote picture texture bytes per pane.
+pub const MAX_OTHER_TEXTURE_BYTES: usize = 128 * 1024 * 1024;
 
 /// How a formula is typeset: within a line, or set apart as its own display.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

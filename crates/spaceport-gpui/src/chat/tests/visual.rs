@@ -435,3 +435,108 @@ fn rich_cache_admission_and_retained_math_bytes_are_bounded(cx: &mut TestAppCont
             .any(|job| job.id == fresh)
     );
 }
+
+#[gpui::test]
+fn other_visual_admission_and_texture_budget_evict_lru_textures(cx: &mut TestAppContext) {
+    use visual::{Drawn, MAX_OTHER_TEXTURE_BYTES, MAX_OTHER_VISUALS, Output};
+    let renderer = cx.update(|cx| cx.svg_renderer());
+    let mut visuals = Visuals::default();
+    let sample = png(1, 1);
+    for n in 0..=MAX_OTHER_VISUALS {
+        visuals.want(
+            VisualId::of(("other-cap", n)),
+            Source::Image(sample.clone()),
+        );
+    }
+    assert_eq!(visuals.other_budget(), (MAX_OTHER_VISUALS, 0));
+    assert!(!visuals.wants(VisualId::of(("other-cap", MAX_OTHER_VISUALS))));
+    visuals.clear();
+    assert_eq!(visuals.other_budget(), (0, 0));
+
+    let texture = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
+        image::RgbaImage::new(1024, 1024),
+    )]));
+    let bytes = texture.as_bytes(0).unwrap().len();
+    let capacity = MAX_OTHER_TEXTURE_BYTES / bytes;
+    assert!(capacity >= 2);
+    let drawn = Drawn {
+        texture,
+        width: 512.,
+        height: 512.,
+        baseline: None,
+    };
+    let ids: Vec<_> = (0..=capacity)
+        .map(|n| VisualId::of(("other-budget", n)))
+        .collect();
+    // Admit and finish the first `capacity` images in order so `ids[0]` is oldest.
+    for id in &ids[..capacity] {
+        visuals.want(*id, Source::Image(sample.clone()));
+        let jobs = visuals.jobs(&styled(0xffffff), &renderer);
+        assert_eq!(jobs.len(), 1);
+        assert!(visuals.finish(jobs[0].id, jobs[0].ticket, Ok(Output::Image(drawn.clone()))));
+    }
+    assert_eq!(visuals.other_budget(), (capacity, MAX_OTHER_TEXTURE_BYTES));
+    assert!(visuals.take_released().is_empty());
+
+    // Touch `ids[0]` so `ids[1]` becomes the least-recently-used texture.
+    visuals.want(ids[0], Source::Image(sample.clone()));
+
+    // Finishing one more image evicts `ids[1]` and queues its texture for release.
+    let newest = ids[capacity];
+    visuals.want(newest, Source::Image(sample));
+    let jobs = visuals.jobs(&styled(0xffffff), &renderer);
+    assert_eq!(jobs.len(), 1);
+    assert!(visuals.finish(jobs[0].id, jobs[0].ticket, Ok(Output::Image(drawn))));
+    assert_eq!(
+        visuals.other_budget(),
+        (capacity + 1, MAX_OTHER_TEXTURE_BYTES)
+    );
+    assert_eq!(visuals.take_released().len(), 1);
+    assert!(matches!(
+        visuals.shown(ids[1]),
+        Shown::Failed(Error::TextureLimit)
+    ));
+    assert!(matches!(visuals.shown(ids[0]), Shown::Ready(_)));
+    assert!(matches!(visuals.shown(newest), Shown::Ready(_)));
+
+    visuals.clear();
+    assert_eq!(visuals.other_budget(), (0, 0));
+    assert_eq!(visuals.take_released().len(), capacity);
+}
+
+#[gpui::test]
+fn non_finite_and_oversized_diagrams_are_rejected(cx: &mut TestAppContext) {
+    for (width, height) in [
+        (f32::NAN, 10.),
+        (10., f32::INFINITY),
+        (f32::NEG_INFINITY, 10.),
+        (0., 10.),
+        (10., -1.),
+    ] {
+        assert!(matches!(
+            visual::valid_diagram_dimensions(width, height),
+            Err(Error::DiagramLimit)
+        ));
+    }
+    assert_eq!(
+        visual::valid_diagram_dimensions(10., 20.).unwrap(),
+        (10., 20.)
+    );
+
+    let renderer = cx.update(|cx| cx.svg_renderer());
+    let mut visuals = Visuals::default();
+    let mut huge = String::from("flowchart LR\n");
+    for n in 0..205 {
+        huge.push_str(&format!("  n{n}[{n}]\n"));
+    }
+    let id = VisualId::of(&huge);
+    visuals.want(id, Source::Diagram(huge.into()));
+    let jobs = visuals.jobs(&styled(0xffffff), &renderer);
+    assert_eq!(jobs.len(), 1);
+    let (job_id, ticket, result) = jobs.into_iter().next().unwrap().run();
+    assert!(visuals.finish(job_id, ticket, result));
+    assert!(matches!(
+        visuals.shown(id),
+        Shown::Failed(Error::DiagramLimit)
+    ));
+}

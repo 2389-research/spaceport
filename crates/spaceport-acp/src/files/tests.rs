@@ -198,3 +198,65 @@ fn what_did_not_go_as_attached_is_named_with_the_reason() {
         "Not sent as attached: a.png (past the pictures one request carries)."
     );
 }
+
+#[test]
+fn a_directory_or_network_path_is_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(read(dir.path(), MAX_TEXT), Err(Loss::Unreadable));
+    for share in [
+        r"\\server\share\a.png",
+        "//server/share/a.png",
+        r"\\?\UNC\server\share\a.png",
+    ] {
+        assert!(is_network(Path::new(share)), "{share}");
+        assert_eq!(read(Path::new(share), MAX_IMAGE), Err(Loss::Unreadable));
+    }
+    #[cfg(unix)]
+    {
+        assert!(is_network(Path::new("/net/host/share/a.png")));
+        assert_eq!(
+            read(Path::new("/net/host/share/a.png"), MAX_IMAGE),
+            Err(Loss::Unreadable)
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_attachment_is_rejected_without_blocking() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("shot.png");
+    let made = spaceport_client::new_command("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let fifo_for_thread = fifo.clone();
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sent.send(read(&fifo_for_thread, MAX_IMAGE));
+    });
+    let result = received
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("opening a FIFO must not block");
+    assert_eq!(result, Err(Loss::Unreadable));
+    assert!(!readable(&attachment(&fifo)));
+    let prepared = prepare(&attachment(&fifo), ALL);
+    assert_eq!(prepared.loss, Some(Loss::Unreadable));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_to_a_network_path_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, target) in [
+        ("autofs.png", "/net/elsewhere/share/a.png"),
+        ("double.png", "//server/share/a.png"),
+        ("unc.png", r"\\server\share\a.png"),
+    ] {
+        let link = dir.path().join(name);
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        assert_eq!(read(&link, MAX_IMAGE), Err(Loss::Unreadable), "{target}");
+        assert!(!readable(&attachment(&link)), "{target}");
+    }
+}

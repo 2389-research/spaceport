@@ -114,3 +114,21 @@ fn spaced_inline_delimiters_still_become_math() {
             .any(|part| matches!(part, Inline::Math { .. }))
     );
 }
+
+#[test]
+fn oversized_low_space_and_high_event_inputs_fall_back_to_plain_lines() {
+    use crate::rich::parse::{MAX_EVENTS, MAX_RICH_BYTES};
+    // One single word exceeding MAX_RICH_BYTES must bypass rich parsing.
+    let huge_word = "x".repeat(MAX_RICH_BYTES + 1);
+    assert!(parse_with(&huge_word).0.is_none());
+
+    // Under both MAX_RICH_BYTES and MAX_WORDS, but exceeding MAX_EVENTS in
+    // protected_ranges: each escaped `\(` emits one pulldown-cmark Text event.
+    let many_events = r"\(".repeat(MAX_EVENTS + 100);
+    assert!(many_events.len() <= MAX_RICH_BYTES);
+    assert!(
+        math_input::protected_ranges(&many_events, MAX_EVENTS).is_none(),
+        "protected_ranges must stop once MAX_EVENTS is exceeded"
+    );
+    assert!(parse_with(&many_events).0.is_none());
+}

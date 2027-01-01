@@ -93,10 +93,18 @@ fn formula_source(source: &str, prefix: &str) -> String {
         .collect()
 }
 
-pub(super) fn protected_ranges(text: &str) -> Vec<Range<usize>> {
+pub(super) fn protected_ranges(text: &str, max_events: usize) -> Option<Vec<Range<usize>>> {
     let mut protected = Vec::new();
     let mut code_start = None;
-    for (event, range) in Parser::new(text).into_offset_iter() {
+    let mut seen = 0;
+    for (event, range) in Parser::new(text)
+        .into_offset_iter()
+        .take(max_events.saturating_add(1))
+    {
+        seen += 1;
+        if seen > max_events {
+            return None;
+        }
         match event {
             Event::Start(Tag::CodeBlock(_)) => code_start = Some(range.start),
             Event::End(TagEnd::CodeBlock) => {
@@ -122,5 +130,5 @@ pub(super) fn protected_ranges(text: &str) -> Vec<Range<usize>> {
             merged.push(region);
         }
     }
-    merged
+    Some(merged)
 }

@@ -20,6 +20,9 @@ use crate::{Error, Result};
 /// it streams, so a line of any length costs only what is kept of it, never
 /// its raw bytes besides.
 pub(crate) const BUFFERED_LINE: usize = 1024 * 1024;
+/// The most bytes deserialized from one streaming long line; a longer line is
+/// skipped and its remainder drained without allocating.
+pub(crate) const MAX_LONG_LINE: usize = 32 * 1024 * 1024;
 /// Lines waiting to be written to the agent.
 const OUTBOX: usize = 1024;
 
@@ -76,6 +79,14 @@ fn classify_value(message: Value) -> Option<Inbound> {
     })
 }
 
+/// Deserializes one streaming long line up to [`MAX_LONG_LINE`] bytes,
+/// returning `None` when it is not valid JSON or exceeds the limit.
+pub(crate) fn read_long_json<T: serde::de::DeserializeOwned>(line: &mut dyn Read) -> Option<T> {
+    let mut limited = line.take(MAX_LONG_LINE as u64 + 1);
+    let value = serde_json::from_reader(&mut limited).ok()?;
+    (limited.limit() > 0).then_some(value)
+}
+
 /// Reads the agent's output on its own thread until it ends or `deliver`
 /// reports nobody is listening.
 pub(crate) fn spawn_reader(
@@ -84,8 +95,7 @@ pub(crate) fn spawn_reader(
 ) -> std::io::Result<thread::JoinHandle<()>> {
     spawn_lines(output, "acp-reader", move |read| match read {
         Lines::Line(line) => classify(line).is_none_or(&mut deliver),
-        Lines::Long(line) => serde_json::from_reader(line)
-            .ok()
+        Lines::Long(line) => read_long_json(line)
             .and_then(classify_value)
             .is_none_or(&mut deliver),
         Lines::End(error) => deliver(Inbound::Closed(error)),

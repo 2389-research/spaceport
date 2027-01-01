@@ -19,7 +19,7 @@ mod copy_mode;
 mod device_themes;
 mod double_shift;
 pub(crate) mod file_drop;
-mod file_links;
+pub(crate) mod file_links;
 mod find;
 mod flash;
 pub(crate) use commands::Refusal;

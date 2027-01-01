@@ -10,6 +10,8 @@ pub enum Error {
     NotFile,
     #[error("not a regular file")]
     NotRegularFile,
+    #[error("network paths cannot be opened")]
+    Remote,
     #[error("the page is too large")]
     TooLarge,
     // keep-sorted end

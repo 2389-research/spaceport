@@ -21,7 +21,8 @@ mod remote;
 // The visual model below the app's views, at the paths the rest of the chat
 // reads it at.
 pub(crate) use spaceport_chat_core::visual::{
-    DiagramStyle, MAX_MATH_TEXTURE_BYTES, MAX_RICH_VISUALS, Source, VisualId,
+    DiagramStyle, MAX_MATH_TEXTURE_BYTES, MAX_OTHER_TEXTURE_BYTES, MAX_OTHER_VISUALS,
+    MAX_RICH_VISUALS, Source, VisualId,
 };
 use spaceport_chat_core::visual::{Kind, MAX_RUNNING, MathMode};
 
@@ -40,6 +41,12 @@ const MAX_IMAGE_SIDE: u32 = 8_192;
 const MAX_TEXTURE_SIDE: f32 = 4_096.;
 /// Device pixels per diagram point, so labels stay sharp on dense screens.
 const DIAGRAM_SCALE: f32 = 2.;
+/// Most nodes (or equivalent items) a Mermaid diagram may lay out.
+const MAX_DIAGRAM_NODES: usize = 200;
+/// Most edges (or equivalent relations) a Mermaid diagram may lay out.
+const MAX_DIAGRAM_EDGES: usize = 400;
+/// Most bytes of generated SVG passed to the rasterizer.
+const MAX_DIAGRAM_SVG_BYTES: usize = 2 * 1024 * 1024;
 
 pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -52,6 +59,8 @@ pub(crate) enum Error {
     Decode(#[source] image::ImageError),
     #[error("the diagram could not be read")]
     Diagram(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("the diagram exceeds the rendering limits")]
+    DiagramLimit,
     #[error("the picture could not be fetched")]
     Fetch(#[source] Box<ureq::Error>),
     #[error("the formula could not be drawn: {0}")]
@@ -66,6 +75,8 @@ pub(crate) enum Error {
     Panicked,
     #[error("the diagram could not be drawn")]
     Raster(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("the picture exceeds the texture budget")]
+    TextureLimit,
     // keep-sorted end
 }
 
@@ -232,23 +243,66 @@ fn decode_bytes(bytes: Vec<u8>, format: ImageFormat) -> Result<Drawn> {
     })
 }
 
+/// Whether a parsed Mermaid graph stays within layout node and edge bounds.
+fn diagram_within_limits(graph: &mermaid_rs_renderer::ir::Graph) -> bool {
+    let nodes = graph.nodes.len()
+        + graph.sequence_participants.len()
+        + graph.gantt_tasks.len()
+        + graph.gitgraph.commits.len()
+        + graph.c4.shapes.len()
+        + graph.mindmap.nodes.len()
+        + graph.pie_slices.len()
+        + graph.quadrant.points.len()
+        + graph.timeline.events.len()
+        + graph.block.as_ref().map_or(0, |block| block.nodes.len());
+    let edges = graph.edges.len()
+        + graph.c4.rels.len()
+        + graph.sequence_notes.len()
+        + graph.sequence_frames.len()
+        + graph.sequence_activations.len()
+        + graph
+            .xychart
+            .series
+            .iter()
+            .map(|series| series.values.len())
+            .sum::<usize>();
+    nodes <= MAX_DIAGRAM_NODES
+        && edges <= MAX_DIAGRAM_EDGES
+        && graph.subgraphs.len() <= MAX_DIAGRAM_NODES
+}
+
+/// Validates that measured diagram dimensions are finite and positive before
+/// computing raster scale.
+pub(crate) fn valid_diagram_dimensions(width: f32, height: f32) -> Result<(f32, f32)> {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return Err(Error::DiagramLimit);
+    }
+    Ok((width.max(1.), height.max(1.)))
+}
+
 /// Lays out a Mermaid diagram and rasterizes its SVG at [`DIAGRAM_SCALE`].
 fn diagram(source: &str, style: &DiagramStyle, renderer: &SvgRenderer) -> Result<Drawn> {
     use mermaid_rs_renderer as mermaid;
     // The lenient parser, as Mermaid itself accepts participants and nodes
     // a diagram never declared.
     let parsed = mermaid::parse_mermaid(source).map_err(|error| Error::Diagram(error.into()))?;
+    if !diagram_within_limits(&parsed.graph) {
+        return Err(Error::DiagramLimit);
+    }
     let theme = mermaid_theme(style);
     let config = mermaid::LayoutConfig::default();
     let layout = mermaid::compute_layout(&parsed.graph, &theme, &config);
     let size = mermaid::measure_svg_dimensions(&layout, &config, None);
-    let (width, height) = (size.width.max(1.), size.height.max(1.));
+    let (width, height) = valid_diagram_dimensions(size.width, size.height)?;
     let svg = mermaid::render::render_svg_with_dimensions(
         &layout,
         &theme,
         &config,
         Some((width, height)),
     );
+    if svg.len() > MAX_DIAGRAM_SVG_BYTES {
+        return Err(Error::DiagramLimit);
+    }
     let scale = DIAGRAM_SCALE.min(MAX_TEXTURE_SIDE / width.max(height));
     let texture = renderer
         .render_single_frame(svg.as_bytes(), scale)
@@ -275,6 +329,9 @@ struct Item {
     /// Kept for a diagram, which redraws with the theme; an image's bytes
     /// leave with its job.
     source: Option<Source>,
+    /// Monotonic admission/finish order for LRU eviction of `Kind::Other`
+    /// textures when [`MAX_OTHER_TEXTURE_BYTES`] is reached.
+    order: u64,
 }
 
 /// The visuals of one chat, by identity.
@@ -284,7 +341,11 @@ pub(crate) struct Visuals {
     /// A preparation pass requests new visuals before it knows which old
     /// ones remain. Stage bounded overflow until retain frees those slots.
     deferred: HashMap<VisualId, Source>,
+    other_deferred: HashMap<VisualId, Source>,
     math_bytes: usize,
+    other_bytes: usize,
+    other_count: usize,
+    next_order: u64,
     /// Textures no longer drawn, for the window to drop from the atlas.
     released: Vec<Arc<RenderImage>>,
     // Keep tickets even when a streamed revision forgets its old item: the
@@ -298,11 +359,23 @@ pub(crate) struct Visuals {
 impl Visuals {
     /// Asks for a visual; one already known is left as it is.
     pub(crate) fn want(&mut self, id: VisualId, source: Source) {
-        if self.items.contains_key(&id) {
+        if let Some(item) = self.items.get_mut(&id) {
+            if item.kind == Kind::Other {
+                self.next_order += 1;
+                item.order = self.next_order;
+            }
             return;
         }
         let kind = source.kind();
-        if kind != Kind::Other {
+        if kind == Kind::Other {
+            if self.other_count >= MAX_OTHER_VISUALS {
+                if self.other_deferred.len() < MAX_OTHER_VISUALS {
+                    self.other_deferred.entry(id).or_insert(source);
+                }
+                return;
+            }
+            self.other_count += 1;
+        } else {
             if self.rich_count >= MAX_RICH_VISUALS {
                 if self.deferred.len() < MAX_RICH_VISUALS {
                     self.deferred.entry(id).or_insert(source);
@@ -311,11 +384,13 @@ impl Visuals {
             }
             self.rich_count += 1;
         }
+        self.next_order += 1;
         self.items.entry(id).or_insert(Item {
             kind,
             phase: Phase::Queued,
             shown: None,
             source: Some(source),
+            order: self.next_order,
         });
     }
 
@@ -323,16 +398,26 @@ impl Visuals {
     pub(crate) fn retain(&mut self, live: &HashSet<VisualId>) {
         let released = &mut self.released;
         let math_bytes = &mut self.math_bytes;
+        let other_bytes = &mut self.other_bytes;
+        let other_count = &mut self.other_count;
         let rich_count = &mut self.rich_count;
         self.items.retain(|id, item| {
             let keep = live.contains(id);
             if !keep {
-                if item.kind != Kind::Other {
+                if item.kind == Kind::Other {
+                    *other_count -= 1;
+                } else {
                     *rich_count -= 1;
                 }
                 if let Some(Ok(drawn)) = item.shown.take() {
-                    if item.kind == Kind::Math {
-                        *math_bytes = math_bytes.saturating_sub(drawn.texture_bytes());
+                    match item.kind {
+                        Kind::Math => {
+                            *math_bytes = math_bytes.saturating_sub(drawn.texture_bytes())
+                        }
+                        Kind::Other => {
+                            *other_bytes = other_bytes.saturating_sub(drawn.texture_bytes());
+                        }
+                        Kind::Code => {}
                     }
                     released.extend(drawn.texture());
                 }
@@ -343,6 +428,11 @@ impl Visuals {
         // budget stays source; do not retain an unbounded retry backlog.
         for (id, source) in std::mem::take(&mut self.deferred) {
             if live.contains(&id) && self.rich_count < MAX_RICH_VISUALS {
+                self.want(id, source);
+            }
+        }
+        for (id, source) in std::mem::take(&mut self.other_deferred) {
+            if live.contains(&id) && self.other_count < MAX_OTHER_VISUALS {
                 self.want(id, source);
             }
         }
@@ -428,43 +518,114 @@ impl Visuals {
     /// visual is dropped. Whether the view changed.
     pub(crate) fn finish(&mut self, id: VisualId, ticket: u64, mut drawn: Result<Output>) -> bool {
         self.running.remove(&ticket);
-        let Some(item) = self.items.get_mut(&id) else {
+        let Some((kind, old_bytes)) = self.items.get(&id).and_then(|item| {
+            matches!(item.phase, Phase::Running(running) if running == ticket).then(|| {
+                let old_bytes = item
+                    .shown
+                    .as_ref()
+                    .and_then(|shown| shown.as_ref().ok())
+                    .map_or(0, Output::texture_bytes);
+                (item.kind, old_bytes)
+            })
+        }) else {
             if let Ok(drawn) = drawn {
                 self.released.extend(drawn.texture());
             }
             return false;
         };
-        if !matches!(item.phase, Phase::Running(running) if running == ticket) {
-            if let Ok(drawn) = drawn {
-                self.released.extend(drawn.texture());
+        let mut drop_source = false;
+        match kind {
+            Kind::Math => {
+                self.math_bytes = self.math_bytes.saturating_sub(old_bytes);
+                let new_bytes = drawn.as_ref().map_or(0, Output::texture_bytes);
+                if new_bytes > MAX_MATH_TEXTURE_BYTES.saturating_sub(self.math_bytes) {
+                    if let Ok(output) = drawn {
+                        self.released.extend(output.texture());
+                    }
+                    drawn = Err(Error::MathLimit);
+                    // A cached failure stays source; a theme change must not
+                    // restart work that cannot fit and starve other queued jobs.
+                    drop_source = true;
+                } else {
+                    self.math_bytes += new_bytes;
+                }
             }
-            return false;
+            Kind::Other => {
+                self.other_bytes = self.other_bytes.saturating_sub(old_bytes);
+                drawn = self.admit_other_texture(id, drawn, &mut drop_source);
+            }
+            Kind::Code => {}
         }
-        if item.kind == Kind::Math {
-            let old_bytes = item
-                .shown
-                .as_ref()
-                .and_then(|shown| shown.as_ref().ok())
-                .map_or(0, Output::texture_bytes);
-            self.math_bytes = self.math_bytes.saturating_sub(old_bytes);
-            let new_bytes = drawn.as_ref().map_or(0, Output::texture_bytes);
-            if new_bytes > MAX_MATH_TEXTURE_BYTES.saturating_sub(self.math_bytes) {
+        self.next_order += 1;
+        let order = self.next_order;
+        if let Some(item) = self.items.get_mut(&id) {
+            if drop_source {
+                item.source = None;
+            }
+            item.phase = Phase::Done;
+            item.order = order;
+            if let Some(Ok(old)) = item.shown.replace(drawn) {
+                self.released.extend(old.texture());
+            }
+        }
+        true
+    }
+
+    /// Fits a finished `Kind::Other` texture into [`MAX_OTHER_TEXTURE_BYTES`],
+    /// evicting the least-recently-used retained `Kind::Other` textures first
+    /// and releasing them to the atlas queue.
+    fn admit_other_texture(
+        &mut self,
+        id: VisualId,
+        drawn: Result<Output>,
+        drop_source: &mut bool,
+    ) -> Result<Output> {
+        let new_bytes = drawn.as_ref().map_or(0, Output::texture_bytes);
+        if new_bytes > MAX_OTHER_TEXTURE_BYTES {
+            if let Ok(output) = drawn {
+                self.released.extend(output.texture());
+            }
+            *drop_source = true;
+            return Err(Error::TextureLimit);
+        }
+        while self.other_bytes.saturating_add(new_bytes) > MAX_OTHER_TEXTURE_BYTES {
+            if !self.evict_lru_other(id) {
                 if let Ok(output) = drawn {
                     self.released.extend(output.texture());
                 }
-                drawn = Err(Error::MathLimit);
-                // A cached failure stays source; a theme change must not
-                // restart work that cannot fit and starve other queued jobs.
-                item.source = None;
-            } else {
-                self.math_bytes += new_bytes;
+                *drop_source = true;
+                return Err(Error::TextureLimit);
             }
         }
-        item.phase = Phase::Done;
-        if let Some(Ok(old)) = item.shown.replace(drawn) {
-            self.released.extend(old.texture());
+        self.other_bytes += new_bytes;
+        drawn
+    }
+
+    /// Evicts the least-recently-used retained `Kind::Other` texture other than
+    /// `keep`, pushing its GPU texture to `self.released`.
+    fn evict_lru_other(&mut self, keep: VisualId) -> bool {
+        let victim = self
+            .items
+            .iter()
+            .filter(|(id, item)| {
+                **id != keep
+                    && item.kind == Kind::Other
+                    && matches!(item.shown, Some(Ok(Output::Image(_))))
+            })
+            .min_by_key(|(_, item)| item.order)
+            .map(|(id, _)| *id);
+        let Some(victim) = victim else {
+            return false;
+        };
+        if let Some(item) = self.items.get_mut(&victim)
+            && let Some(Ok(output)) = item.shown.replace(Err(Error::TextureLimit))
+        {
+            self.other_bytes = self.other_bytes.saturating_sub(output.texture_bytes());
+            self.released.extend(output.texture());
+            item.source = None;
+            return true;
         }
-        true
+        false
     }
 
     /// Textures to drop from the atlas.
@@ -475,5 +636,10 @@ impl Visuals {
     #[cfg(test)]
     pub(crate) fn rich_budget(&self) -> (usize, usize) {
         (self.rich_count, self.math_bytes)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn other_budget(&self) -> (usize, usize) {
+        (self.other_count, self.other_bytes)
     }
 }
