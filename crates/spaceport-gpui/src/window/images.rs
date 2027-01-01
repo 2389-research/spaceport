@@ -108,9 +108,9 @@ impl SpaceportWindow {
             now,
         )
         .with_snapshot(self.live.snapshot.as_deref(), crate::state::describe);
-        self.endpoints[self.selected_endpoint]
-            .toasts
-            .receive([notice]);
+        if let Some(endpoint) = self.endpoints.get_mut(self.selected_endpoint) {
+            endpoint.toasts.receive([notice]);
+        }
         self.tick_toasts(self.menu.page.is_some() || self.toasts_hidden, now, cx);
         cx.notify();
     }
@@ -137,10 +137,8 @@ impl SpaceportWindow {
     }
 
     pub(crate) fn selected_is_remote(&self) -> bool {
-        self.endpoints[self.selected_endpoint]
-            .connection
-            .target
-            .is_remote()
+        self.selected_endpoint()
+            .is_some_and(|e| e.connection.target.is_remote())
     }
 
     pub(crate) fn focused_input_target(&self) -> Option<InputTarget> {
@@ -400,7 +398,9 @@ impl SpaceportWindow {
             cx.notify();
             return Delivery::Refused;
         }
-        let endpoint = &self.endpoints[self.selected_endpoint];
+        let Some(endpoint) = self.selected_endpoint() else {
+            return Delivery::Refused;
+        };
         let (Some(handle), Some(fence)) = (&endpoint.connection.handle, self.input_fence()) else {
             return Delivery::Refused;
         };

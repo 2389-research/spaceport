@@ -150,10 +150,7 @@ impl SpaceportWindow {
             return None;
         }
         Some(InsertionTarget {
-            connection: (
-                self.selection_epoch,
-                self.endpoints[self.selected_endpoint].generation,
-            ),
+            connection: (self.selection_epoch, self.selected_endpoint_generation()),
             boot: self.live.snapshot.as_ref()?.boot_id.clone(),
             input: self.focused_input_target()?,
         })

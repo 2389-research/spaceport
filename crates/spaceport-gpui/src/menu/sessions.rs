@@ -64,7 +64,7 @@ impl SpaceportWindow {
     /// The socket this window's local endpoint would dial. `Local` resolves
     /// through the environment, so no session name can say which one is current.
     fn local_socket(&self) -> Option<std::path::PathBuf> {
-        self.endpoints[0].connection.target.socket_path().ok()
+        self.endpoints.first()?.connection.target.socket_path().ok()
     }
 
     /// The lines device `index` unfolds: its sessions, the notes that explain
@@ -355,7 +355,9 @@ impl SpaceportWindow {
                 self.select_local_session(&name, cx);
                 // The picker's own follow-up: the sidebar follows the host that
                 // was just chosen, and another session's tree is not this one's.
-                self.set_device_scope(DeviceScope::only(self.endpoints[0].id.clone()));
+                if let Some(id) = self.endpoints.first().map(|endpoint| endpoint.id.clone()) {
+                    self.set_device_scope(DeviceScope::only(id));
+                }
             }
             // A device row is one of that device's sessions, so it retargets the
             // device rather than adding an endpoint for every session it runs.

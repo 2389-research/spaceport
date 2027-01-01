@@ -33,9 +33,10 @@ pub(crate) struct Target {
     pub(super) space_label: String,
 }
 
-/// A Rex tab's own menu: the tab a right-click named, where its keys stand in
-/// that menu, and the move the window is waiting on.
+/// A Rex tab's own menu: the device and tab a right-click named, where its
+/// keys stand in that menu, and the move the window is waiting on.
 pub(crate) struct TabMenu {
+    pub(super) device: Option<String>,
     pub(super) target: Target,
     /// The row the keys walk, on the menu or on the workspace picker.
     pub(super) selected: Option<usize>,
@@ -188,8 +189,14 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(target) = Monitor::try_current(cx).and_then(|monitor| monitor.tab_target(key))
-        else {
+        let Some((device, target)) = Monitor::try_current(cx).and_then(|monitor| {
+            let target = monitor.tab_target(key)?;
+            let device = monitor
+                .device
+                .as_ref()
+                .map(|device| device.as_str().to_owned());
+            Some((device, target))
+        }) else {
             return;
         };
         if !self.rex_visible(cx) || !self.open_menu(window, cx) {
@@ -197,6 +204,7 @@ impl SpaceportWindow {
         }
         self.menu.anchor = anchor;
         self.menu.rex_tab = Some(TabMenu {
+            device,
             target,
             selected: None,
             moving: None,
@@ -239,7 +247,7 @@ impl SpaceportWindow {
         match action {
             // The picker replaces the rows in place, and keeps the tab it is
             // about: dismissing the menu first would drop it.
-            Action::TabToWorkspace => self.open_rex_move_picker(cx),
+            Action::TabToWorkspace => self.open_rex_move_picker(window, cx),
             Action::WorkspaceToNewWindow => {
                 self.dismiss_menu(window, cx);
                 self.move_rex_workspace_to_new_window(window, cx);
@@ -250,18 +258,27 @@ impl SpaceportWindow {
             }
             // The page replaces the rows in place, and keeps the workspace it
             // lists: dismissing the menu first would drop it.
-            Action::PaneDetails => self.open_pane_details(cx),
+            Action::PaneDetails => self.open_pane_details(window, cx),
         }
     }
 
     /// Shows the pane details of the workspace this tab belongs to. The page
     /// reads what the window already holds: it joins no session, takes no
     /// focus and asks Rex for no new size.
-    fn open_pane_details(&mut self, cx: &mut Context<Self>) {
-        let Some(target) = self.menu.rex_tab.as_ref().map(|tab| tab.target.clone()) else {
+    fn open_pane_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((device, target)) = self
+            .menu
+            .rex_tab
+            .as_ref()
+            .map(|tab| (tab.device.clone(), tab.target.clone()))
+        else {
             return;
         };
-        Monitor::current_mut(cx).resume_page = Some(target.space.clone());
+        let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
+            self.dismiss_menu(window, cx);
+            return;
+        };
+        monitor.resume_page = Some(target.space.clone());
         self.menu.pane_details = Some(crate::pane_menu::PaneDetails::new(
             target.space,
             target.space_label,
@@ -272,16 +289,20 @@ impl SpaceportWindow {
 
     /// Shows the workspaces this tab can move to, with the keys on the first
     /// one that can take it.
-    fn open_rex_move_picker(&mut self, cx: &mut Context<Self>) {
-        let Some(space) = self
+    fn open_rex_move_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((device, space)) = self
             .menu
             .rex_tab
             .as_ref()
-            .map(|tab| tab.target.space.clone())
+            .map(|tab| (tab.device.clone(), tab.target.space.clone()))
         else {
             return;
         };
-        let destinations = Monitor::current(cx).move_destinations(&space);
+        let Some(monitor) = Monitor::find(device.as_deref(), cx) else {
+            self.dismiss_menu(window, cx);
+            return;
+        };
+        let destinations = monitor.move_destinations(&space);
         let first = destinations
             .iter()
             .position(|destination| !destination.current);
@@ -352,15 +373,19 @@ impl SpaceportWindow {
     }
 
     fn rex_move_picker_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(space) = self
+        let Some((device, space)) = self
             .menu
             .rex_tab
             .as_ref()
-            .map(|tab| tab.target.space.clone())
+            .map(|tab| (tab.device.clone(), tab.target.space.clone()))
         else {
             return;
         };
-        let destinations = Monitor::current(cx).move_destinations(&space);
+        let Some(monitor) = Monitor::find(device.as_deref(), cx) else {
+            self.dismiss_menu(window, cx);
+            return;
+        };
+        let destinations = monitor.move_destinations(&space);
         if key == "enter" {
             let Some(destination) = self
                 .selected_rex_row()
@@ -373,7 +398,7 @@ impl SpaceportWindow {
             let Some(target) = self.menu.rex_tab.as_ref().map(|tab| tab.target.clone()) else {
                 return;
             };
-            dispatch_move(self, &target, &to, window, cx);
+            dispatch_move(self, device.as_deref(), &target, &to, window, cx);
             return;
         }
         let selected = walked(destinations.len(), self.selected_rex_row(), key)
@@ -458,9 +483,12 @@ impl SpaceportWindow {
                     .child(fl!("tab-menu-moving")),
             );
         }
-        let destinations = Monitor::current(cx).move_destinations(&tab.target.space);
+        let Some(monitor) = Monitor::find(tab.device.as_deref(), cx) else {
+            return div();
+        };
+        let destinations = monitor.move_destinations(&tab.target.space);
         let current = tab.target.space.clone();
-        let only_tab = Monitor::current(cx).holds_one_tab(&current);
+        let only_tab = monitor.holds_one_tab(&current);
         let selected = tab.selected;
         let source = tab.target.space_label.clone();
         // The warning names the row the keys are on, which is the move this
@@ -513,9 +541,13 @@ impl SpaceportWindow {
                         }
                     }))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        let target = this.menu.rex_tab.as_ref().map(|tab| tab.target.clone());
-                        if let Some(target) = target {
-                            dispatch_move(this, &target, &to, window, cx);
+                        let move_info = this
+                            .menu
+                            .rex_tab
+                            .as_ref()
+                            .map(|tab| (tab.device.clone(), tab.target.clone()));
+                        if let Some((device, target)) = move_info {
+                            dispatch_move(this, device.as_deref(), &target, &to, window, cx);
                         }
                     }))
                 },
@@ -541,18 +573,20 @@ impl SpaceportWindow {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn dispatch_move(
     this: &mut SpaceportWindow,
+    device: Option<&str>,
     target: &Target,
     to: &Arc<str>,
     window: &mut Window,
     cx: &mut Context<SpaceportWindow>,
 ) {
-    let _ = this.send_rex_move(target, to, window, cx);
+    let _ = this.send_rex_move(device, target, to, window, cx);
 }
 
 /// Windows holds no Rex runtime, so the picker moves nothing there.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn dispatch_move(
     _this: &mut SpaceportWindow,
+    _device: Option<&str>,
     _target: &Target,
     _to: &Arc<str>,
     _window: &mut Window,

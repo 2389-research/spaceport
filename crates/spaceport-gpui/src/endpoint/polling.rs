@@ -38,6 +38,21 @@ fn awaiting_surface(activation: &crate::state::activation::Fence) -> bool {
     )
 }
 
+/// Whether an inbox fence is an active state that a deferred `fence_focus_change`
+/// retry (parked in `self.live` while the reader held the inbox lock) must
+/// supersede once the lock is free.
+fn allows_deferred_focus_retry(activation: &crate::state::activation::Fence) -> bool {
+    match activation {
+        crate::state::activation::Fence::Open => true,
+        crate::state::activation::Fence::Sent { request, .. }
+        | crate::state::activation::Fence::Acknowledged { request, .. }
+        | crate::state::activation::Fence::Ready { request, .. } => request.active,
+        crate::state::activation::Fence::Releasing { .. }
+        | crate::state::activation::Fence::Retry { .. }
+        | crate::state::activation::Fence::Failed { .. } => false,
+    }
+}
+
 impl Endpoint {
     /// The connection this endpoint's records name, as the log stamps them:
     /// `None` until the endpoint's first attempt, and no daemon boot until that
@@ -64,9 +79,9 @@ impl SpaceportWindow {
     /// keep copying it.
     pub(crate) fn take_answer(&mut self, answer: Answer, request: &str) -> Option<DialogResponse> {
         let result = self.live.take_answer(answer, request)?;
-        self.endpoints[self.selected_endpoint]
-            .connection
-            .retire_answer(answer, request);
+        if let Some(endpoint) = self.selected_endpoint() {
+            endpoint.connection.retire_answer(answer, request);
+        }
         Some(result)
     }
 
@@ -324,11 +339,34 @@ impl SpaceportWindow {
                 .activation
                 .deadline()
                 .filter(|_| !endpoint.initial_surface);
+            // A focus-change fence deferred while the reader held the inbox
+            // still needs `queue_retry_activation` to send its barrier once
+            // this pre-fence update lands.
+            let deferred_retry = match &self.live.activation {
+                crate::state::activation::Fence::Retry { boot, focus }
+                    if allows_deferred_focus_retry(&endpoint.live().activation) =>
+                {
+                    Some((boot.clone(), focus.clone()))
+                }
+                _ => None,
+            };
             self.live = endpoint.live().clone();
             if let Some(deadline) = budget {
                 self.live
                     .activation
                     .transition(crate::state::activation::Transition::Select(deadline));
+            }
+            if let Some((boot, focus)) = deferred_retry {
+                self.live
+                    .activation
+                    .transition(crate::state::activation::Transition::Queued {
+                        result: Err(spaceport_client::Error::Full),
+                        boot,
+                        focus,
+                        active: true,
+                        now: Instant::now(),
+                    });
+                self.live.invalidate_surface();
             }
             if !self.live.status.is_connected() {
                 self.notices.clear();
@@ -414,8 +452,15 @@ impl SpaceportWindow {
             && let Ok(mut state) = endpoint.connection.inbox.try_lock()
         {
             // A newer inbox transition can supersede this window's retry.
+            // Any active inbox fence here means `fence_focus_change` deferred
+            // while the reader held the inbox, so this retry must send.
             let current_retry = retry.as_ref().is_none_or(|(boot, focus)| {
-                matches!(&state.activation, crate::state::activation::Fence::Retry { boot: current, focus: target, .. } if current == boot && target == focus)
+                allows_deferred_focus_retry(&state.activation)
+                    || matches!(
+                        &state.activation,
+                        crate::state::activation::Fence::Retry { boot: current, focus: target, .. }
+                            if current == boot && target == focus
+                    )
             });
             if current_retry
                 && retry

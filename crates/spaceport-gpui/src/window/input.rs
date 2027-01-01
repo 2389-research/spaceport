@@ -248,7 +248,9 @@ impl SpaceportWindow {
             return;
         }
         let (Some(handle), Some(snapshot), Some(surface)) = (
-            &self.endpoints[self.selected_endpoint].connection.handle,
+            self.endpoints
+                .get(self.selected_endpoint)
+                .and_then(|endpoint| endpoint.connection.handle.as_ref()),
             &self.live.snapshot,
             &self.live.surface,
         ) else {

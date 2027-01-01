@@ -10,14 +10,12 @@ use gpui::Context;
 use spaceport_client::{
     ClientHandle, ConnectOptions, ConnectTarget, VersionMismatch, agent_idle::now_ms,
 };
-use std::{
-    collections::HashSet,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Instant,
+#[cfg(test)]
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
 };
+use std::{collections::HashSet, sync::Arc, time::Instant};
 
 mod briefing;
 mod briefing_open;
@@ -34,12 +32,15 @@ mod list;
 mod order;
 pub(crate) mod origin;
 mod polling;
+mod release;
 mod status;
 mod visit;
 pub(crate) mod visit_controller;
 mod wake;
 
 pub use error::Error;
+pub(super) use release::Release;
+use release::ReleasePhase;
 // What only the socket-driving fixtures below name: the daemon's status and SSH
 // refusal they install, and the link curve's own bounds they time against.
 #[cfg(test)]
@@ -67,86 +68,6 @@ pub(super) enum Redraw {
     /// Only the terminal surface: the sidebar keeps its last layout.
     Terminal,
     Window,
-}
-
-pub(super) struct Release {
-    inbox: Arc<Mutex<LiveState>>,
-    drained: Arc<AtomicBool>,
-    phase: ReleasePhase,
-    boot: String,
-}
-
-enum ReleasePhase {
-    Deferred(ClientHandle),
-    Sent(String),
-    Disconnecting,
-}
-
-impl Release {
-    fn resolved(&mut self) -> bool {
-        // Disconnect() requests shutdown; only the event receiver closing proves
-        // that this generation's transport is gone. Catalog removal alone is not
-        // sufficient evidence to let another surface take ownership.
-        if self.drained.load(Ordering::Acquire) {
-            return true;
-        }
-        let Ok(mut state) = self.inbox.try_lock() else {
-            return false;
-        };
-        if let ReleasePhase::Deferred(handle) = &self.phase {
-            // Queue and register under the same lock, but never wait for that lock
-            // on the UI thread. The destination stays fenced until acknowledgement.
-            if !state.status.is_connected()
-                || state
-                    .snapshot
-                    .as_ref()
-                    .is_none_or(|s| s.boot_id != self.boot)
-            {
-                handle.disconnect();
-                self.phase = ReleasePhase::Disconnecting;
-                return false;
-            }
-            state.set_outer_focus(false);
-            state.invalidate_surface();
-            state.dirty = true;
-            let result = handle
-                .set_focus(&self.boot, false)
-                .and_then(|()| handle.set_surface_active(&self.boot, false));
-            match result {
-                Ok(request) => {
-                    state
-                        .activation
-                        .transition(crate::state::activation::Transition::Queued {
-                            result: Ok(request.clone()),
-                            boot: self.boot.clone(),
-                            focus: None,
-                            active: false,
-                            now: Instant::now(),
-                        });
-                    self.phase = ReleasePhase::Sent(request);
-                }
-                // A full queue proves neither request entered the ordered queue,
-                // which is transient backpressure rather than a dead transport:
-                // the release keeps its destination fenced and retries next poll,
-                // exactly as an active barrier does.
-                Err(spaceport_client::Error::Full) => {}
-                Err(_) => {
-                    handle.disconnect();
-                    self.phase = ReleasePhase::Disconnecting;
-                }
-            }
-        }
-        match &self.phase {
-            ReleasePhase::Sent(request) => state.activation.request().is_some_and(|a| {
-                a.request == *request
-                    && a.boot == self.boot
-                    && !a.active
-                    && !state.activation.failed()
-                    && state.activation.revision().is_some()
-            }),
-            _ => false,
-        }
-    }
 }
 
 pub(super) struct Endpoint {
@@ -635,18 +556,23 @@ impl SpaceportWindow {
 
     pub(super) fn reconnect(&mut self, cx: &mut Context<Self>) {
         let index = self.selected_endpoint;
-        if !self.endpoints[index].enabled() {
+        let Some(endpoint) = self.endpoints.get_mut(index) else {
+            return;
+        };
+        if !endpoint.enabled() {
             return;
         }
         self.version_notice_shown = false;
-        self.endpoints[index].enter(Transition::ResetAttempts);
-        self.endpoints[index].connection.remember_idle(cx);
-        self.endpoints[index].connect(self.options, index == 0);
+        endpoint.enter(Transition::ResetAttempts);
+        endpoint.connection.remember_idle(cx);
+        endpoint.connect(self.options, index == 0);
         self.reset_after_retry(cx);
     }
 
     pub(super) fn detach_endpoint(&mut self, cx: &mut Context<Self>) {
-        let endpoint = &mut self.endpoints[self.selected_endpoint];
+        let Some(endpoint) = self.selected_endpoint_mut() else {
+            return;
+        };
         endpoint.enter(Transition::Detach);
         endpoint.sync_live_projection(now_ms());
         self.reset_selected(cx);
@@ -695,7 +621,9 @@ impl SpaceportWindow {
         self.clear_flash(false);
         self.selection_epoch += 1;
         self.discard_composition(cx);
-        let endpoint = &self.endpoints[self.selected_endpoint];
+        let Some(endpoint) = self.endpoints.get(self.selected_endpoint) else {
+            return;
+        };
         self.selected_generation = endpoint.generation;
         self.live = endpoint.live().clone();
         if !endpoint.initial_surface {
@@ -756,31 +684,37 @@ impl SpaceportWindow {
     /// The installation this window's local endpoint belongs to. A development
     /// target lists the development catalog's sessions, not the release ones.
     pub(super) fn local_development(&self) -> bool {
-        matches!(
-            self.endpoints[0].connection.target,
-            ConnectTarget::Session {
-                development: true,
-                ..
-            }
-        )
+        self.endpoints.first().is_some_and(|endpoint| {
+            matches!(
+                endpoint.connection.target,
+                ConnectTarget::Session {
+                    development: true,
+                    ..
+                }
+            )
+        })
     }
 
     /// Attach this window to another named local session. The local endpoint
     /// keeps its identity, so the session changes its target rather than adding
     /// an endpoint for every session on the machine.
     pub(super) fn select_local_session(&mut self, name: &str, cx: &mut Context<Self>) {
+        let development = self.local_development();
+        let Some(first) = self.endpoints.first_mut() else {
+            return;
+        };
         let target = ConnectTarget::Session {
             name: name.to_owned(),
-            development: self.local_development(),
+            development,
         };
-        if self.selected_endpoint == 0 && self.endpoints[0].connection.target == target {
+        if self.selected_endpoint == 0 && first.connection.target == target {
             return;
         }
         // Retarget before selecting: the poll loop reconnects endpoint zero, so
         // it must never still name the session it is leaving.
-        if self.endpoints[0].connection.target != target {
-            let enabled = self.endpoints[0].enabled();
-            self.endpoints[0].retarget(target, enabled);
+        if first.connection.target != target {
+            let enabled = first.enabled();
+            first.retarget(target, enabled);
         }
         if self.selected_endpoint != 0 && self.switch_endpoint(LOCAL, cx).is_err() {
             return;
@@ -865,13 +799,9 @@ impl SpaceportWindow {
             return Ok(());
         }
         if index != 0
-            && self.endpoints[self.selected_endpoint]
-                .live()
-                .status
-                .is_connected()
-            && !self.endpoints[self.selected_endpoint]
-                .live()
-                .supports_surface
+            && self
+                .selected_endpoint()
+                .is_some_and(|e| e.live().status.is_connected() && !e.live().supports_surface)
         {
             let error = Error::SurfaceSwitchingUnsupported;
             self.notices
@@ -901,7 +831,9 @@ impl SpaceportWindow {
     }
 
     fn release_selected(&mut self) {
-        let endpoint = &mut self.endpoints[self.selected_endpoint];
+        let Some(endpoint) = self.endpoints.get_mut(self.selected_endpoint) else {
+            return;
+        };
         // A handshake started with an active surface cannot be demoted without
         // its boot ID. Retire that attempt rather than let it finish in background.
         if endpoint.initial_surface

@@ -42,7 +42,7 @@ impl SpaceportWindow {
         if !self.reconnecting() {
             return None;
         }
-        let endpoint = &self.endpoints[self.selected_endpoint];
+        let endpoint = self.selected_endpoint()?;
         // A device going away drops on purpose: say so, and offer no retry.
         let kind = if self.device_removing(endpoint) {
             Card::Removing

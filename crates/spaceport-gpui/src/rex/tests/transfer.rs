@@ -337,6 +337,7 @@ fn a_confirmed_move_leaves_the_tab_in_the_destination_with_its_block_ids(cx: &mu
     view.update_in(&mut cx, |view, window, cx| {
         let asked = asked(&target, emptied, "demo-branch");
         view.finish_rex_move(
+            Some("-fixture"),
             1,
             &asked,
             &ticket,
@@ -406,6 +407,7 @@ fn moving_the_only_tab_leaves_the_workspace_empty_but_listed(cx: &mut TestAppCon
     view.update_in(&mut cx, |view, window, cx| {
         let asked = asked(&target, emptied, "demo-branch");
         view.finish_rex_move(
+            Some("-fixture"),
             2,
             &asked,
             &ticket,
@@ -451,6 +453,7 @@ fn the_moved_panes_stream_is_released_and_never_read_as_an_exit(cx: &mut TestApp
     view.update_in(&mut cx, |view, window, cx| {
         let asked = asked(&target, emptied, "demo-branch");
         view.finish_rex_move(
+            Some("-fixture"),
             3,
             &asked,
             &ticket,
@@ -480,6 +483,7 @@ fn the_reopened_pane_takes_keys_only_after_its_new_stream_paints(cx: &mut TestAp
     view.update_in(&mut cx, |view, window, cx| {
         let asked = asked(&target, emptied, "demo-branch");
         view.finish_rex_move(
+            Some("-fixture"),
             4,
             &asked,
             &ticket,
@@ -533,7 +537,15 @@ fn a_refused_move_names_the_destination_as_full_and_moves_nothing(cx: &mut TestA
     let (ticket, emptied) = reserve(&mut cx, &target);
     view.update_in(&mut cx, |view, window, cx| {
         let asked = asked(&target, emptied, "demo-branch");
-        view.finish_rex_move(5, &asked, &ticket, &Err(Receipt::Rejected), window, cx);
+        view.finish_rex_move(
+            Some("-fixture"),
+            5,
+            &asked,
+            &ticket,
+            &Err(Receipt::Rejected),
+            window,
+            cx,
+        );
         assert_eq!(
             flashed(view),
             Some(fl!(
@@ -560,6 +572,7 @@ fn a_destination_that_left_mid_request_is_reported_as_removed(cx: &mut TestAppCo
     view.update_in(&mut cx, |view, window, cx| {
         let asked = asked(&target, emptied, "demo-branch");
         view.finish_rex_move(
+            Some("-fixture"),
             6,
             &asked,
             &ticket,
@@ -589,7 +602,15 @@ fn a_lost_reply_is_reviewed_and_never_resent(cx: &mut TestAppContext) {
     view.update_in(&mut cx, |view, window, cx| {
         let operation = Monitor::current(cx).workspace_receipt().operation;
         let asked = asked(&target, emptied, "demo-branch");
-        view.finish_rex_move(7, &asked, &ticket, &Err(Receipt::NeedsReview), window, cx);
+        view.finish_rex_move(
+            Some("-fixture"),
+            7,
+            &asked,
+            &ticket,
+            &Err(Receipt::NeedsReview),
+            window,
+            cx,
+        );
         assert_eq!(flashed(view), Some(fl!("rex-tab-menu-move-unconfirmed")));
         let record = Monitor::current(cx).workspace_receipt();
         assert_eq!(record.outcome, Outcome::NeedsReview);
@@ -610,7 +631,7 @@ fn a_tab_another_client_moved_sends_nothing(cx: &mut TestAppContext) {
         Monitor::current_mut(cx).publish(tab_taken_roster());
     });
     view.update_in(&mut cx, |view, window, cx| {
-        let refused = view.send_rex_move(&target, &elsewhere(), window, cx);
+        let refused = view.send_rex_move(Some("-fixture"), &target, &elsewhere(), window, cx);
         assert_eq!(refused, Err(operation::Error::TabGone));
         assert_eq!(
             flashed(view),
@@ -627,5 +648,249 @@ fn a_tab_another_client_moved_sends_nothing(cx: &mut TestAppContext) {
             "a refusal recorded an operation"
         );
         assert!(Monitor::current(cx).operation().ticket().is_none());
+    });
+}
+
+/// Build a pinned live device for `name` with the workspace fixture's tabs.
+fn named_rex_device(name: &str) -> Monitor {
+    let mut monitor = Monitor::alongside_herdr();
+    monitor.device = Some(name.into());
+    let mut observation = workspace_sample();
+    for pane in &mut observation.spaces[0].tabs[1].panes {
+        pane.supported = true;
+    }
+    let Ok(pin) =
+        spaceport_rex_client::control::Pin::decode(observation.roster.to_string().as_bytes())
+    else {
+        panic!("the fixture roster is not a verified pin")
+    };
+    monitor.accept_input(pin);
+    let (epoch, _publish, _feed) = open::<(), ()>(DeviceKey::new(name));
+    monitor.session.connect(epoch);
+    monitor.publish(observation);
+    monitor
+}
+
+#[gpui::test]
+fn moving_a_tab_on_a_background_device_targets_that_device_and_tracks_worker_pool(
+    cx: &mut TestAppContext,
+) {
+    let (view, mut cx) = rex_windows(cx);
+    // Add a second device behind `-fixture` so `-fixture` stays in front while
+    // `lab` is in the background.
+    cx.update(|_, cx| {
+        named_rex_device("lab").register(cx);
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("-fixture"));
+    });
+    // Fill the worker pool: `move_rex_tab` must refuse with Busy and release
+    // the background device's ledger without touching the foreground device.
+    let full: Vec<_> = cx.update(|_, cx| {
+        std::iter::from_fn(|| cx.global_mut::<RexDevices>().track_input()).collect()
+    });
+    view.update_in(&mut cx, |view, window, cx| {
+        let refused = view.move_rex_tab(Some("lab"), "s", "w1", "t", window, cx);
+        assert_eq!(refused, Err(operation::Error::Busy));
+        assert!(
+            Monitor::find(Some("lab"), cx)
+                .unwrap()
+                .operation()
+                .ticket()
+                .is_none()
+        );
+        assert!(Monitor::current(cx).operation().ticket().is_none());
+    });
+    drop(full);
+
+    // With pool capacity available, moving on the background device reserves
+    // the ticket on `lab` (not `-fixture`).
+    view.update_in(&mut cx, |view, window, cx| {
+        let started = view.move_rex_tab(Some("lab"), "s", "w1", "t", window, cx);
+        assert_eq!(started, Ok(()));
+        assert!(
+            Monitor::find(Some("lab"), cx)
+                .unwrap()
+                .operation()
+                .ticket()
+                .is_some(),
+            "background move did not reserve on its own device"
+        );
+        assert!(
+            Monitor::current(cx).operation().ticket().is_none(),
+            "background move touched the foreground device's ledger"
+        );
+    });
+}
+
+#[gpui::test]
+fn disconnecting_rex_mid_move_clears_moving_state_without_panicking(cx: &mut TestAppContext) {
+    let (view, mut cx) = rex_windows(cx);
+    let target = tab_target(&mut cx);
+    let (ticket, emptied) = reserve(&mut cx, &target);
+    open_picker(&view, &mut cx);
+    view.update_in(&mut cx, |view, _, _| {
+        if let Some(tab) = &mut view.menu.rex_tab {
+            tab.moving = Some(42);
+        }
+    });
+    // Disconnecting the device while the move is in flight must not panic on
+    // completion, and must dismiss the stuck pending menu.
+    cx.update(|_, cx| {
+        Monitor::forget(Some("-fixture"), cx);
+    });
+    view.update_in(&mut cx, |view, window, cx| {
+        let asked = asked(&target, emptied, "demo-branch");
+        view.finish_rex_move(
+            Some("-fixture"),
+            42,
+            &asked,
+            &ticket,
+            &Err(Receipt::Undispatched),
+            window,
+            cx,
+        );
+        assert!(view.menu.page.is_none());
+        assert!(view.menu.rex_tab.is_none());
+    });
+}
+
+#[gpui::test]
+fn stale_move_reply_clears_moving_flag_in_open_picker(cx: &mut TestAppContext) {
+    let (view, mut cx) = rex_windows(cx);
+    let target = tab_target(&mut cx);
+    let (ticket, emptied) = reserve(&mut cx, &target);
+    open_picker(&view, &mut cx);
+    view.update_in(&mut cx, |view, _, cx| {
+        if let Some(tab) = &mut view.menu.rex_tab {
+            tab.moving = Some(99);
+        }
+        // Release the ledger ticket so `settle` returns false.
+        Monitor::current_mut(cx).session.release();
+    });
+    view.update_in(&mut cx, |view, window, cx| {
+        let asked = asked(&target, emptied, "demo-branch");
+        view.finish_rex_move(
+            Some("-fixture"),
+            99,
+            &asked,
+            &ticket,
+            &Err(Receipt::NeedsReview),
+            window,
+            cx,
+        );
+        assert_eq!(
+            view.menu.rex_tab.as_ref().and_then(|tab| tab.moving),
+            None,
+            "early return left the picker stuck in Moving"
+        );
+    });
+}
+
+#[gpui::test]
+fn disconnecting_rex_while_tab_menu_or_move_picker_is_open_never_panics(cx: &mut TestAppContext) {
+    let (view, mut cx) = rex_windows(cx);
+    // Open Page::RexTab, then disconnect Rex and press Enter (TabToWorkspace).
+    view.update_in(&mut cx, |view, window, cx| {
+        let key = picked();
+        view.open_rex_tab_menu(&key, gpui::point(gpui::px(40.), gpui::px(40.)), window, cx);
+        assert_eq!(view.menu.page, Some(Page::RexTab));
+        Monitor::forget(Some("-fixture"), cx);
+        view.rex_tab_menu_key(&key_down("enter"), window, cx);
+        assert!(view.menu.page.is_none());
+    });
+    draw(&mut cx);
+
+    // Open Page::RexTab, then disconnect Rex and press Enter on PaneDetails.
+    cx.update(|_, cx| named_rex_device("-fixture").register(cx));
+    view.update_in(&mut cx, |view, window, cx| {
+        assert!(view.preview_rex_pane(&picked(), window, cx));
+        let key = picked();
+        view.open_rex_tab_menu(&key, gpui::point(gpui::px(40.), gpui::px(40.)), window, cx);
+        assert_eq!(view.menu.page, Some(Page::RexTab));
+        if let Some(tab) = &mut view.menu.rex_tab {
+            tab.selected = Some(2);
+        }
+        Monitor::forget(Some("-fixture"), cx);
+        view.rex_tab_menu_key(&key_down("enter"), window, cx);
+        assert!(view.menu.page.is_none());
+    });
+    draw(&mut cx);
+
+    // Re-register, open Page::RexMoveTab, then disconnect Rex and both draw
+    // and send keys to the move picker.
+    cx.update(|_, cx| named_rex_device("-fixture").register(cx));
+    view.update_in(&mut cx, |view, window, cx| {
+        assert!(view.preview_rex_pane(&picked(), window, cx));
+    });
+    open_picker(&view, &mut cx);
+    cx.update(|_, cx| {
+        Monitor::forget(Some("-fixture"), cx);
+    });
+    draw(&mut cx);
+    view.update_in(&mut cx, |view, window, cx| {
+        view.rex_tab_menu_key(&key_down("down"), window, cx);
+        assert!(view.menu.page.is_none());
+    });
+}
+
+#[gpui::test]
+fn parking_input_keeps_an_in_flight_operation_ticket_alive(cx: &mut TestAppContext) {
+    let (view, mut cx) = rex_windows(cx);
+    let target = tab_target(&mut cx);
+    let (ticket, emptied) = reserve(&mut cx, &target);
+    cx.update(|_, cx| {
+        named_rex_device("office").register(cx);
+        // Switching foreground devices parks `-fixture`'s input.
+        assert!(Monitor::foreground(Some("office"), cx));
+        assert!(
+            !ticket.cancelled(),
+            "foreground switch parked input and dropped the in-flight ticket"
+        );
+    });
+    view.update_in(&mut cx, |_, _, cx| {
+        // Switching to Herdr also parks input and must not drop the ticket.
+        Monitor::show_herdr(cx);
+        assert!(!ticket.cancelled());
+    });
+    view.update_in(&mut cx, |view, window, cx| {
+        let asked = asked(&target, emptied, "demo-branch");
+        view.finish_rex_move(
+            Some("-fixture"),
+            10,
+            &asked,
+            &ticket,
+            &Ok(Applied::Moved(elsewhere())),
+            window,
+            cx,
+        );
+        let record = Monitor::find(Some("-fixture"), cx)
+            .unwrap()
+            .workspace_receipt();
+        assert_eq!(record.outcome, Outcome::Applied);
+    });
+}
+
+#[gpui::test]
+fn closing_origin_window_mid_move_still_settles_and_releases_ticket(cx: &mut TestAppContext) {
+    let (_keeper, _) = cx.add_window_view(rex_window);
+    let (origin, origin_cx) = cx.add_window_view(fixture_window);
+    origin_cx.update(|window, cx| {
+        origin.update(cx, |view, cx| {
+            assert_eq!(
+                view.move_rex_tab(Some("-fixture"), "s", "w1", "t", window, cx),
+                Ok(())
+            );
+        });
+        assert!(
+            Monitor::find(Some("-fixture"), cx).is_some_and(|m| m.operation().ticket().is_some())
+        );
+        window.remove_window();
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let Some(monitor) = Monitor::find(Some("-fixture"), cx) else {
+            panic!("the device should stay registered while a second window is open")
+        };
+        assert!(monitor.operation().ticket().is_none());
+        assert_eq!(monitor.workspace_receipt().outcome, Outcome::Undispatched);
     });
 }

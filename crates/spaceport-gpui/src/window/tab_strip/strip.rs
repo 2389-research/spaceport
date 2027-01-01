@@ -60,9 +60,9 @@ impl SpaceportWindow {
         let shown = self.live.snapshot.clone();
         let silenced = shown
             .as_deref()
-            .map(|snapshot| {
-                let daemon =
-                    crate::notification_mutes::Daemon::of(&self.endpoints[self.selected_endpoint]);
+            .zip(self.selected_endpoint())
+            .map(|(snapshot, endpoint)| {
+                let daemon = crate::notification_mutes::Daemon::of(endpoint);
                 crate::notification_mutes::Mutes::silenced_in(cx, &daemon, snapshot)
             })
             .unwrap_or_default();

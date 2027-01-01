@@ -132,7 +132,10 @@ impl SpaceportWindow {
         let Some(notes) = snapshot.release_notes.as_ref() else {
             return;
         };
-        let Some(handle) = &self.endpoints[self.selected_endpoint].connection.handle else {
+        let Some(handle) = self
+            .selected_endpoint()
+            .and_then(|endpoint| endpoint.connection.handle.as_ref())
+        else {
             return;
         };
         if let Err(error) = handle.request(

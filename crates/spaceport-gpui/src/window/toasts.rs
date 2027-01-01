@@ -140,8 +140,9 @@ impl SpaceportWindow {
         self.pending_navigation = None;
         if let Some(target) = target
             && self.navigate(target.as_deref(), cx)
+            && let Some(endpoint) = self.selected_endpoint_mut()
         {
-            self.endpoints[self.selected_endpoint].toasts.dismiss(id);
+            endpoint.toasts.dismiss(id);
         }
         cx.notify();
     }
@@ -169,10 +170,10 @@ impl SpaceportWindow {
                 fl!("notifications-preview-custom-body"),
             ),
         };
-        let snapshot = self.endpoints[self.selected_endpoint]
-            .live()
-            .snapshot
-            .clone();
+        let Some(endpoint) = self.selected_endpoint() else {
+            return;
+        };
+        let snapshot = endpoint.live().snapshot.clone();
         let target = snapshot.as_ref().filter(|_| {
             matches!(
                 kind,
@@ -203,9 +204,9 @@ impl SpaceportWindow {
         }
         notice.position = self.config.notifications.position;
         notice.promote(Instant::now());
-        self.endpoints[self.selected_endpoint]
-            .toasts
-            .receive([notice]);
+        if let Some(endpoint) = self.selected_endpoint_mut() {
+            endpoint.toasts.receive([notice]);
+        }
         self.tick_toasts(false, Instant::now(), cx);
         cx.notify();
     }

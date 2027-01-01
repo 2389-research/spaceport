@@ -275,10 +275,7 @@ impl SpaceportWindow {
     }
 
     fn card_endpoint(&self) -> (u64, u64) {
-        (
-            self.selection_epoch,
-            self.endpoints[self.selected_endpoint].generation,
-        )
+        (self.selection_epoch, self.selected_endpoint_generation())
     }
 
     /// The card for a tab, unless the tab already says all it would.
@@ -517,8 +514,9 @@ impl SpaceportWindow {
             .snapshot
             .as_ref()
             .and_then(|snapshot| snapshot.focused_pane_id.as_deref());
-        if focused != Some(pane) {
-            let endpoint = self.endpoints[self.selected_endpoint].id.clone();
+        if focused != Some(pane)
+            && let Some(endpoint) = self.selected_endpoint().map(|endpoint| endpoint.id.clone())
+        {
             self.navigate_endpoint(&endpoint, NavigationTarget::Pane(pane), cx);
         }
     }

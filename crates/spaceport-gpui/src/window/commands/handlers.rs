@@ -535,7 +535,10 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
-        if !self.endpoints[self.selected_endpoint].enabled() {
+        let Some(endpoint) = self.selected_endpoint() else {
+            return Run::Refused(Refusal::NotConnected);
+        };
+        if !endpoint.enabled() {
             return Run::Refused(Refusal::HostDisabled);
         }
         self.reconnect(cx);
@@ -741,7 +744,10 @@ impl SpaceportWindow {
         if self.live.activation.fenced() {
             return Err(Refusal::Fenced);
         }
-        if !self.endpoints[self.selected_endpoint].surface_requested() {
+        if !self
+            .selected_endpoint()
+            .is_some_and(crate::endpoint::Endpoint::surface_requested)
+        {
             return Err(Refusal::NotConnected);
         }
         Ok(())
@@ -779,10 +785,9 @@ impl SpaceportWindow {
                 Refusal::NotConnected
             });
         };
-        if self.endpoints[self.selected_endpoint]
-            .connection
-            .handle
-            .is_none()
+        if self
+            .selected_endpoint()
+            .is_none_or(|endpoint| endpoint.connection.handle.is_none())
         {
             return Err(Refusal::NotConnected);
         }

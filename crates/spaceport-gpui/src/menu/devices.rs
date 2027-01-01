@@ -154,7 +154,8 @@ impl SpaceportWindow {
     }
 
     pub(crate) fn device_setup_unavailable(&self) -> Option<SetupUnavailable> {
-        match &self.endpoints[0].connection.target {
+        let target = &self.endpoints.first()?.connection.target;
+        match target {
             ConnectTarget::Socket(_) => Some(SetupUnavailable::Socket),
             ConnectTarget::Session {
                 development: true, ..

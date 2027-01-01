@@ -130,7 +130,9 @@ impl SpaceportWindow {
     /// Hides the announcement at once and asks the daemon to mark it seen. A
     /// daemon that rejects the request brings it back with its next state.
     pub(crate) fn dismiss_announcement(&mut self, version: &str, id: &str, cx: &mut Context<Self>) {
-        let endpoint = &self.endpoints[self.selected_endpoint];
+        let Some(endpoint) = self.selected_endpoint() else {
+            return;
+        };
         let Ok(mut inbox) = endpoint.connection.inbox.try_lock() else {
             self.notices.show(
                 crate::notice::Cause::Command,

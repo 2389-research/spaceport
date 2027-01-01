@@ -78,7 +78,9 @@ impl SpaceportWindow {
     /// host's was the window's own click, and another's is older than the
     /// user's choice.
     pub(super) fn leave_selected(&mut self, now: Instant) {
-        self.endpoints[self.selected_endpoint].left_at = Some(now);
+        if let Some(endpoint) = self.selected_endpoint_mut() {
+            endpoint.left_at = Some(now);
+        }
         for endpoint in &mut self.endpoints {
             endpoint.focus_requested = false;
         }
@@ -93,5 +95,8 @@ fn shown_elsewhere(target: &ConnectTarget, own: WindowId, cx: &App) -> bool {
         .filter(|handle| handle.window_id() != own)
         .filter_map(|handle| handle.downcast::<SpaceportWindow>())
         .filter_map(|handle| handle.read(cx).ok())
-        .any(|view| view.endpoints[view.selected_endpoint].connection.target == *target)
+        .any(|view| {
+            view.selected_endpoint()
+                .is_some_and(|endpoint| endpoint.connection.target == *target)
+        })
 }

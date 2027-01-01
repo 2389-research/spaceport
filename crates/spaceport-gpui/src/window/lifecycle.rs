@@ -87,7 +87,9 @@ impl SpaceportWindow {
             }
         }
         if let (Some(handle), Some(snapshot)) = (
-            &self.endpoints[self.selected_endpoint].connection.handle,
+            self.endpoints
+                .get(self.selected_endpoint)
+                .and_then(|endpoint| endpoint.connection.handle.as_ref()),
             &self.live.snapshot,
         ) {
             match handle.resize(&snapshot.boot_id, self.options) {

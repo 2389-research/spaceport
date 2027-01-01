@@ -12,7 +12,9 @@ use std::time::SystemTime;
 impl SpaceportWindow {
     /// Whether the selected endpoint is muted as a whole.
     pub(crate) fn selected_host_muted(&self, cx: &App) -> bool {
-        let endpoint = &self.endpoints[self.selected_endpoint];
+        let Some(endpoint) = self.selected_endpoint() else {
+            return false;
+        };
         Mutes::of(cx).is_some_and(|mutes| mutes.host(&endpoint.id))
     }
 
@@ -29,7 +31,10 @@ impl SpaceportWindow {
         let Some(snapshot) = self.live.snapshot.as_deref() else {
             return false;
         };
-        let daemon = Daemon::of(&self.endpoints[self.selected_endpoint]);
+        let Some(endpoint) = self.selected_endpoint() else {
+            return false;
+        };
+        let daemon = Daemon::of(endpoint);
         Mutes::of(cx).is_some_and(|mutes| {
             let silenced = mutes.silenced(&daemon, snapshot);
             match scope {
@@ -61,7 +66,10 @@ impl SpaceportWindow {
         else {
             return false;
         };
-        let daemon = Daemon::of(&self.endpoints[self.selected_endpoint]);
+        let Some(endpoint) = self.selected_endpoint() else {
+            return false;
+        };
+        let daemon = Daemon::of(endpoint);
         let changed = Mutes::update(cx, |mutes| {
             mutes.set(&daemon, &snapshot, scope, id, muted, SystemTime::now())
         });

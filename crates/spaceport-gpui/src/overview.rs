@@ -265,7 +265,9 @@ impl SpaceportWindow {
             workspace,
         } = &row.open;
         // Read before navigating, which may switch devices.
-        let on_screen = self.endpoints[self.selected_endpoint].id == *endpoint
+        let on_screen = self
+            .selected_endpoint()
+            .is_some_and(|selected| selected.id == *endpoint)
             && self
                 .browser_key()
                 .is_some_and(|(_, shown)| shown == *workspace);

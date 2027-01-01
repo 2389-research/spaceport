@@ -31,10 +31,29 @@ impl Endpoint {
 }
 
 impl SpaceportWindow {
+    /// The selected legacy endpoint, or `None` in a Core-only window that owns
+    /// no Herdr 1 endpoints.
+    pub(crate) fn selected_endpoint(&self) -> Option<&Endpoint> {
+        self.endpoints.get(self.selected_endpoint)
+    }
+
+    /// Mutable access to the selected legacy endpoint, or `None` in a
+    /// Core-only window.
+    pub(crate) fn selected_endpoint_mut(&mut self) -> Option<&mut Endpoint> {
+        self.endpoints.get_mut(self.selected_endpoint)
+    }
+
+    /// The selected legacy endpoint's connection generation, or `0` in a
+    /// Core-only window.
+    pub(crate) fn selected_endpoint_generation(&self) -> u64 {
+        self.selected_endpoint()
+            .map_or(0, |endpoint| endpoint.generation)
+    }
+
     /// The selected connection as input started now would name it; `None`
     /// without a snapshot.
     pub(crate) fn input_fence(&self) -> Option<InputFence> {
-        let endpoint = &self.endpoints[self.selected_endpoint];
+        let endpoint = self.selected_endpoint()?;
         Some(InputFence {
             boot: self.live.snapshot.as_ref()?.boot_id.clone(),
             endpoint: endpoint.id.clone(),
@@ -46,7 +65,9 @@ impl SpaceportWindow {
     /// Whether the selected connection is still the one `fence` named: no
     /// selection since, the same endpoint and connection, the same boot.
     pub(crate) fn fence_holds(&self, fence: &InputFence) -> bool {
-        let endpoint = &self.endpoints[self.selected_endpoint];
+        let Some(endpoint) = self.selected_endpoint() else {
+            return false;
+        };
         fence.epoch == self.selection_epoch
             && fence.generation == endpoint.generation
             && fence.endpoint == endpoint.id

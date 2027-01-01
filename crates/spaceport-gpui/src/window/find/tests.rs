@@ -244,3 +244,21 @@ fn a_replaced_connection_retires_the_bar(cx: &mut TestAppContext) {
         })
     });
 }
+
+#[gpui::test]
+fn dismissing_find_never_blocks_when_scrollback_inbox_is_held(cx: &mut TestAppContext) {
+    let (view, mut peer, cx) = open(cx, &["pane.copy_search"]);
+    find(&view, cx);
+    cx.simulate_input("needle");
+    let _ = next_request(&mut peer);
+    let inbox = view.read_with(cx, |view, _| {
+        view.endpoints[0].connection.scrollback.clone()
+    });
+    // Holding the scrollback mutex simulates the reader thread delivering an
+    // answer while the user closes the find bar.
+    let _held = inbox.lock().unwrap();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.close_find(window, cx));
+    });
+    assert!(view.read_with(cx, |view, _| view.find.is_none()));
+}

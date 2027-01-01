@@ -182,3 +182,31 @@ fn a_confirmed_launch_names_its_workspace_and_the_preset(cx: &mut gpui::TestAppC
         });
     });
 }
+
+#[gpui::test]
+fn closing_origin_window_mid_launch_still_settles_and_releases_ticket(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (_keeper, _) = launch_window(cx);
+    let (origin, origin_cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    origin_cx.update(|window, cx| {
+        origin.update(cx, |view, cx| {
+            assert_eq!(
+                view.launch_rex_preset(Some("-fixture"), "spaceport", window, cx),
+                Ok(())
+            );
+        });
+        assert!(
+            Monitor::find(Some("-fixture"), cx).is_some_and(|m| m.operation().ticket().is_some())
+        );
+        window.remove_window();
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let Some(monitor) = Monitor::find(Some("-fixture"), cx) else {
+            panic!("the device should stay registered while a second window is open")
+        };
+        assert!(monitor.operation().ticket().is_none());
+        assert_eq!(monitor.workspace_receipt().outcome, Outcome::Undispatched);
+    });
+}
