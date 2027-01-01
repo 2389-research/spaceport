@@ -9,7 +9,8 @@ use crate::presence::{ClaimRow, LapsedRow, PeersView};
 use spaceport_client::LocalNetworkAccess;
 use spaceport_constellation::EndpointAddr;
 use spaceport_control_protocol::presence::{
-    DirectoryError, InstanceKey, KnownInstances, MAX_RECORDS, Poll, Presence, PresenceRecord,
+    DirectoryError, InstanceKey, KnownInstances, MAX_CLOCK_SKEW_SECS, MAX_RECORDS, Poll, Presence,
+    PresenceRecord,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -201,10 +202,18 @@ fn merge_records(
         if presence.instance == own {
             continue;
         }
-        if !record.lifetime_valid()
-            || !record.issued_within_skew(now)
-            || !record.signature_matches()
-        {
+        if !record.signature_matches() || !record.lifetime_valid() {
+            rejected += 1;
+            continue;
+        }
+        if !record.issued_within_skew(now) {
+            tracing::warn!(
+                instance = %presence.instance,
+                issued_at = presence.issued_at,
+                now,
+                max_clock_skew_secs = MAX_CLOCK_SKEW_SECS,
+                "rejected presence record issued too far ahead of local clock"
+            );
             rejected += 1;
             continue;
         }

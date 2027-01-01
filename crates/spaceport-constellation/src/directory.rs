@@ -12,14 +12,14 @@ use crate::{
     wire,
 };
 use iroh::{
-    Endpoint, EndpointAddr, RelayMode,
+    Endpoint, EndpointAddr, EndpointId, RelayMode,
     endpoint::{Connection, ReadToEndError, presets},
 };
 use spaceport_control_protocol::presence::{
-    Directory, DirectoryError, InstanceKey, MAX_RECORDS, Poll, PresenceRecord,
+    Directory, DirectoryError, InstanceKey, MAX_CLOCK_SKEW_SECS, MAX_RECORDS, Poll, PresenceRecord,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     net::Ipv4Addr,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -31,14 +31,25 @@ use tokio::{runtime::Runtime, sync::Semaphore, time::timeout};
 /// [`Error::Timeout`], so a stuck peer never holds the caller forever.
 const POLL_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long an incoming peer has to finish the QUIC handshake, send
-/// [`wire::REQUEST`], receive this endpoint's records, and close. A slow or
-/// stalled client is dropped at the deadline so it cannot pin a handler task.
+/// How long an incoming peer has to finish the QUIC/TLS handshake before
+/// being dropped. Shorter than [`ANSWER_TIMEOUT`] so half-open handshakes
+/// cannot pin global listener slots for the full answer window.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// How long an authenticated incoming peer has to send [`wire::REQUEST`],
+/// receive this endpoint's records, and close. A slow or stalled client is
+/// dropped at the deadline so it cannot pin a handler task.
 const ANSWER_TIMEOUT: Duration = POLL_TIMEOUT;
 
-/// The most incoming peer connections answered concurrently. Excess connections
-/// are refused immediately so a connection flood cannot spawn unbounded tasks.
+/// The most incoming peer connections answered concurrently across all peers.
+/// Excess connections are refused immediately so a connection flood cannot
+/// spawn unbounded tasks.
 const MAX_CONCURRENT_PEERS: usize = 16;
+
+/// The most concurrent answered connections one peer identity may hold.
+/// Keeping this well below [`MAX_CONCURRENT_PEERS`] stops a single ticket
+/// holder from monopolizing every listener slot and locking out other peers.
+const MAX_CONCURRENT_PER_PEER: usize = 2;
 
 /// How long an answering endpoint holds a finished answer open for the
 /// poller's close: dropping the connection sooner could cut the answer before
@@ -47,6 +58,13 @@ const CLOSE_GRACE: Duration = Duration::from_secs(5);
 
 /// The connection error code for a stream that did not carry [`wire::REQUEST`].
 const BAD_REQUEST: u32 = 1;
+
+/// The connection error code when a peer already holds
+/// [`MAX_CONCURRENT_PER_PEER`] active connections.
+const TOO_MANY_CONNECTIONS: u32 = 2;
+
+/// The connection error code when an incoming peer exceeds [`ANSWER_TIMEOUT`].
+const TIMED_OUT: u32 = 3;
 
 /// Which local sockets this endpoint binds for direct paths.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -151,31 +169,131 @@ async fn bind_endpoint(bind: Bind, relay_mode: RelayMode) -> Result<Endpoint> {
     Ok(builder.bind().await?)
 }
 
+/// Bounds enforced on the incoming QUIC accept loop.
+#[derive(Clone, Copy, Debug)]
+struct ListenerLimits {
+    max_concurrent: usize,
+    max_per_peer: usize,
+    handshake_timeout: Duration,
+    answer_timeout: Duration,
+}
+
+/// Active connection counts keyed by peer [`EndpointId`], paired with an RAII
+/// [`PeerSlotGuard`] that decrements and removes zero-count entries on drop.
+struct PeerSlots {
+    counts: Mutex<HashMap<EndpointId, usize>>,
+    max_per_peer: usize,
+    #[cfg(test)]
+    changed: tokio::sync::Notify,
+}
+
+struct PeerSlotGuard {
+    slots: Arc<PeerSlots>,
+    peer: EndpointId,
+}
+
+impl PeerSlots {
+    fn new(max_per_peer: usize) -> Arc<Self> {
+        Arc::new(Self {
+            counts: Mutex::new(HashMap::new()),
+            max_per_peer,
+            #[cfg(test)]
+            changed: tokio::sync::Notify::new(),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<EndpointId, usize>> {
+        self.counts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn try_acquire(self: &Arc<Self>, peer: EndpointId) -> Option<PeerSlotGuard> {
+        let mut counts = self.lock();
+        let active = counts.get(&peer).copied().unwrap_or(0);
+        if active >= self.max_per_peer {
+            return None;
+        }
+        counts.insert(peer, active + 1);
+        drop(counts);
+        #[cfg(test)]
+        self.changed.notify_waiters();
+        Some(PeerSlotGuard {
+            slots: Arc::clone(self),
+            peer,
+        })
+    }
+
+    fn release(&self, peer: EndpointId) {
+        let mut counts = self.lock();
+        if let Some(active) = counts.get_mut(&peer) {
+            if *active <= 1 {
+                counts.remove(&peer);
+            } else {
+                *active -= 1;
+            }
+        }
+        drop(counts);
+        #[cfg(test)]
+        self.changed.notify_waiters();
+    }
+
+    #[cfg(test)]
+    async fn wait_for_count(&self, peer: EndpointId, expected: usize) {
+        loop {
+            let notified = self.changed.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.lock().get(&peer).copied().unwrap_or(0) == expected {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
+        self.lock().is_empty()
+    }
+}
+
+impl Drop for PeerSlotGuard {
+    fn drop(&mut self) {
+        self.slots.release(self.peer);
+    }
+}
+
 /// Accepts connections for as long as the endpoint is open. A connection that
 /// fails to accept or hand shake is logged and dropped; it never stops the loop.
 ///
 /// Under D84, tickets are unilateral capability tokens: a host with empty
 /// `peers` still binds a ticket so another peer can dial it and read its
 /// counts-only presence records. To prevent connection-flood and slowloris
-/// exhaustion from any caller holding a ticket, concurrency is capped at
-/// [`MAX_CONCURRENT_PEERS`] and each handshake + exchange is bounded by
-/// [`ANSWER_TIMEOUT`].
+/// exhaustion from any caller holding a ticket, global concurrency is capped
+/// at [`MAX_CONCURRENT_PEERS`], each peer identity is capped at
+/// [`MAX_CONCURRENT_PER_PEER`], handshakes are bounded by
+/// [`HANDSHAKE_TIMEOUT`], and each exchange is bounded by [`ANSWER_TIMEOUT`].
 async fn answer_peers(
     endpoint: Endpoint,
     records: Arc<Mutex<BTreeMap<InstanceKey, PresenceRecord>>>,
 ) {
-    answer_peers_with(endpoint, records, MAX_CONCURRENT_PEERS, ANSWER_TIMEOUT).await;
+    let limits = ListenerLimits {
+        max_concurrent: MAX_CONCURRENT_PEERS,
+        max_per_peer: MAX_CONCURRENT_PER_PEER,
+        handshake_timeout: HANDSHAKE_TIMEOUT,
+        answer_timeout: ANSWER_TIMEOUT,
+    };
+    let slots = PeerSlots::new(limits.max_per_peer);
+    answer_peers_with(endpoint, records, limits, slots).await;
 }
 
-/// Accept loop parameterized by concurrency cap and per-peer deadline so tests
-/// can exercise both bounds deterministically without waiting five seconds.
+/// Accept loop parameterized by concurrency caps and deadlines so tests can
+/// exercise global caps, per-peer caps, and timeouts deterministically.
 async fn answer_peers_with(
     endpoint: Endpoint,
     records: Arc<Mutex<BTreeMap<InstanceKey, PresenceRecord>>>,
-    max_concurrent: usize,
-    answer_timeout: Duration,
+    limits: ListenerLimits,
+    slots: Arc<PeerSlots>,
 ) {
-    let permits = Arc::new(Semaphore::new(max_concurrent));
+    let permits = Arc::new(Semaphore::new(limits.max_concurrent));
     while let Some(incoming) = endpoint.accept().await {
         let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
             incoming.refuse();
@@ -192,18 +310,37 @@ async fn answer_peers_with(
             }
         };
         let records = Arc::clone(&records);
+        let slots = Arc::clone(&slots);
         tokio::spawn(async move {
-            let _permit = permit;
-            if timeout(answer_timeout, async {
-                match accepting.await {
-                    Ok(connection) => answer(connection, records).await,
-                    Err(error) => tracing::debug!(%error, "constellation handshake failed"),
+            let connection = match timeout(limits.handshake_timeout, accepting).await {
+                Ok(Ok(connection)) => connection,
+                Ok(Err(error)) => {
+                    tracing::debug!(%error, "constellation handshake failed");
+                    drop(permit);
+                    return;
                 }
-            })
-            .await
-            .is_err()
+                Err(_) => {
+                    tracing::debug!("timed out during constellation handshake");
+                    drop(permit);
+                    return;
+                }
+            };
+            let peer = connection.remote_id();
+            let Some(_peer_slot) = slots.try_acquire(peer) else {
+                tracing::debug!(%peer, "closed excess incoming constellation connection for peer");
+                connection.close(TOO_MANY_CONNECTIONS.into(), b"too many connections");
+                drop(permit);
+                return;
+            };
+            // Bind `permit` after `_peer_slot` so the global semaphore permit
+            // is always released before `_peer_slot` notifies on drop.
+            let _permit = permit;
+            if timeout(limits.answer_timeout, answer(&connection, records))
+                .await
+                .is_err()
             {
-                tracing::debug!("timed out answering a constellation peer");
+                connection.close(TIMED_OUT.into(), b"timed out");
+                tracing::debug!(%peer, "timed out answering a constellation peer");
             }
         });
     }
@@ -215,7 +352,7 @@ async fn answer_peers_with(
 /// truncated), and holds the connection until the peer closes after reading
 /// the answer.
 async fn answer(
-    connection: Connection,
+    connection: &Connection,
     records: Arc<Mutex<BTreeMap<InstanceKey, PresenceRecord>>>,
 ) {
     let Ok((mut send, mut recv)) = connection.accept_bi().await else {
@@ -340,6 +477,15 @@ impl Directory for PeerDirectory {
             unreadable += answer.unreadable;
             for record in answer.records {
                 if !record.issued_within_skew(now) {
+                    let presence = record.presence();
+                    tracing::warn!(
+                        peer = %peer.id,
+                        instance = %presence.instance,
+                        issued_at = presence.issued_at,
+                        now,
+                        max_clock_skew_secs = MAX_CLOCK_SKEW_SECS,
+                        "rejected presence record issued too far ahead of local clock"
+                    );
                     unreadable += 1;
                     continue;
                 }
