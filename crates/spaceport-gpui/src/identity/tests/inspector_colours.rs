@@ -231,10 +231,14 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, tint: Tint, l
             inspector::title_ink(reading, mode, hue),
             reading.ground,
         ),
-        ("the host", inspector::host_ink(reading, mode, hue), white),
+        (
+            "the host",
+            inspector::host_ink(true, reading, mode, hue),
+            white,
+        ),
         (
             "the ordinal",
-            inspector::ordinal_ink(reading, mode, hue),
+            inspector::ordinal_ink(true, reading, mode, hue),
             tile,
         ),
     ] {
@@ -309,6 +313,42 @@ fn inspector_inks_hold_their_contrast_in_every_mode_on_both_themes() {
 }
 
 #[test]
+fn the_exhausted_plate_grounds_inspector_words_on_the_reading() {
+    // An exhausted workspace draws no panel, white plate or recess: the
+    // project, host, ordinal and folded line stand on the reading's ground
+    // (H-06, AX-02).
+    for name in ["Default", "Catppuccin Latte"] {
+        let theme = Theme::builtin(name).unwrap_or_else(|| panic!("built-in theme {name}"));
+        let hue = hue_of(Tint::Theme, &theme);
+        let bare = Reading::of(None, Field::Deep, &theme);
+        for mode in [ColorMode::Full, ColorMode::Monochrome, ColorMode::Tinted] {
+            let label = format!("{name} {mode:?}");
+            let host = inspector::host_ink(false, bare, mode, hue);
+            let ordinal = inspector::ordinal_ink(false, bare, mode, hue);
+            assert_eq!(host, bare.muted, "{label}: the host");
+            assert_eq!(ordinal, bare.text, "{label}: the ordinal");
+            for (name, colour) in [
+                ("the project", inspector::title_ink(bare, mode, hue)),
+                ("the host", host),
+                ("the ordinal", ordinal),
+            ] {
+                assert!(
+                    ratio(colour, bare.ground) >= palette::TEXT_CONTRAST,
+                    "{label}: {name} reads on the bare plate"
+                );
+            }
+            for role in [Role::Code, Role::Host, Role::Initials, Role::Ordinal] {
+                let colour = inspector::line_ink(role, bare);
+                assert!(
+                    ratio(colour, bare.ground) >= palette::TEXT_CONTRAST,
+                    "{label}: the folded {role:?} line reads on the bare plate"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn the_production_reading_keeps_inspector_on_its_deep_field() {
     let config = crate::config::Config::default();
     let placement = placed(&inspector_identity("Sidebar rewrite"), Density::Expanded);
@@ -347,11 +387,13 @@ fn the_production_reading_keeps_inspector_on_its_deep_field() {
                 "{name} {mode:?}: the project reads on the black panel"
             );
             assert!(
-                ratio(inspector::host_ink(reading, mode, hue), white) >= palette::TEXT_CONTRAST,
+                ratio(inspector::host_ink(true, reading, mode, hue), white)
+                    >= palette::TEXT_CONTRAST,
                 "{name} {mode:?}: the host reads on the white plate"
             );
             assert!(
-                ratio(inspector::ordinal_ink(reading, mode, hue), tile) >= palette::TEXT_CONTRAST,
+                ratio(inspector::ordinal_ink(true, reading, mode, hue), tile)
+                    >= palette::TEXT_CONTRAST,
                 "{name} {mode:?}: the ordinal reads on the grey recess"
             );
             assert!(

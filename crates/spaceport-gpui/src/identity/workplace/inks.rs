@@ -132,8 +132,11 @@ pub(crate) fn paint_ink(raw: u32, reading: Reading, mode: ColorMode, hue: u32) -
 }
 
 /// The Atlas `L` ink held over the violet title bar: the project line in the
-/// expanded title bar.
-pub(crate) fn title_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+/// expanded title bar, or the reading's own text where no art is drawn (H-06).
+pub(crate) fn title_ink(drawn: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    if !drawn {
+        return reading.text;
+    }
     let bar = paint_ink(VIOLET, reading, mode, hue);
     ink_on_chrome(
         paint_ink(WHITE, reading, mode, hue),
@@ -142,20 +145,38 @@ pub(crate) fn title_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
     )
 }
 
-/// The quieter host ink held over the paper.
-pub(crate) fn paper_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+/// The quieter host ink held over the paper, or the reading's own muted ink
+/// where no art is drawn (H-06).
+pub(crate) fn paper_ink(drawn: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    if !drawn {
+        return reading.muted;
+    }
     let paper = paint_ink(PAPER, reading, mode, hue);
     ink_on_chrome(reading.muted, [paper; 3], palette::TEXT_CONTRAST)
 }
 
-/// The host's ordinal ink held over the paper.
-pub(crate) fn ordinal_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+/// The host's ordinal ink held over the paper, or the reading's own text where
+/// no art is drawn (H-06).
+pub(crate) fn ordinal_ink(drawn: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    if !drawn {
+        return reading.text;
+    }
     let paper = paint_ink(PAPER, reading, mode, hue);
     ink_on_chrome(reading.text, [paper; 3], palette::TEXT_CONTRAST)
 }
 
-/// One index-tab label's ink held over its own tab stock (`INDEX[index]`).
-pub(crate) fn index_ink(index: usize, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+/// One index-tab label's ink held over its own tab stock (`INDEX[index]`), or
+/// the reading's own text where no art is drawn (H-06).
+pub(crate) fn index_ink(
+    drawn: bool,
+    index: usize,
+    reading: Reading,
+    mode: ColorMode,
+    hue: u32,
+) -> u32 {
+    if !drawn {
+        return reading.text;
+    }
     let raw = INDEX.get(index).copied().unwrap_or(INDEX[0]);
     let stock = paint_ink(raw, reading, mode, hue);
     ink_on_chrome(reading.text, [stock; 3], palette::TEXT_CONTRAST)
@@ -163,8 +184,18 @@ pub(crate) fn index_ink(index: usize, reading: Reading, mode: ColorMode, hue: u3
 
 /// One folded-line part's ink held over the violet title bar: the shared role
 /// map (`Host`/`Code` quieter than `Ordinal`/`Initials`) lifted to
-/// `TEXT_CONTRAST` on the bar.
-pub(crate) fn line_ink(role: Role, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+/// `TEXT_CONTRAST` on the bar, or that role's own ground ink where no art is
+/// drawn (H-06).
+pub(crate) fn line_ink(
+    drawn: bool,
+    role: Role,
+    reading: Reading,
+    mode: ColorMode,
+    hue: u32,
+) -> u32 {
+    if !drawn {
+        return role_colour(role, reading);
+    }
     let bar = paint_ink(VIOLET, reading, mode, hue);
     ink_on_chrome(role_colour(role, reading), [bar; 3], palette::TEXT_CONTRAST)
 }

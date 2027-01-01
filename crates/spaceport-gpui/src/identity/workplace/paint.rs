@@ -121,6 +121,7 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
     let rect = placement.rect;
     let area = inner_mask(placement, plate);
     let scene = scene(placement, ink);
+    let drawn = scene.is_some();
     let strokes = Strokes::of(reading, ink);
     let mut layers: Vec<AnyElement> = Vec::with_capacity(2);
     if let Some(scene) = scene {
@@ -150,7 +151,7 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
                 .into_any_element(),
         );
     }
-    layers.push(expanded_words(placement, reading, ink, plate));
+    layers.push(expanded_words(placement, reading, ink, plate, drawn));
     div().children(layers).into_any_element()
 }
 
@@ -163,6 +164,7 @@ fn expanded_words(
     reading: Reading,
     ink: &Ink<'_>,
     plate: Rect,
+    drawn: bool,
 ) -> AnyElement {
     let rect = placement.rect;
     let ox = rect.left - plate.left;
@@ -187,7 +189,7 @@ fn expanded_words(
                 .child(project_line(
                     project,
                     size,
-                    super::title_ink(reading, mode, hue),
+                    super::title_ink(drawn, reading, mode, hue),
                     ink,
                 ))
                 .into_any_element(),
@@ -206,7 +208,7 @@ fn expanded_words(
                 .child(host_line(
                     part,
                     host,
-                    super::paper_ink(reading, mode, hue),
+                    super::paper_ink(drawn, reading, mode, hue),
                     ink,
                 ))
                 .into_any_element(),
@@ -224,7 +226,7 @@ fn expanded_words(
                 .child(ordinal_line(
                     part,
                     ink.text_size,
-                    super::ordinal_ink(reading, mode, hue),
+                    super::ordinal_ink(drawn, reading, mode, hue),
                     ink,
                 ))
                 .into_any_element(),
@@ -232,7 +234,7 @@ fn expanded_words(
     }
     for index in 0..INDEX_LABELS.len() {
         let q = page + INDEX_TOP_GAP + INDEX_PITCH * index as f32;
-        let colour = super::index_ink(index, reading, mode, hue);
+        let colour = super::index_ink(drawn, index, reading, mode, hue);
         nodes.push(
             div()
                 .absolute()
@@ -344,6 +346,7 @@ fn tab(
     let ox = rect.left - plate.left;
     let oy = rect.top - plate.top;
     let scene = scene(placement, ink);
+    let drawn = scene.is_some();
     let strokes = Strokes::of(reading, ink);
     let area = Rect::new(
         ox,
@@ -378,7 +381,7 @@ fn tab(
         display
             .line
             .iter()
-            .map(|part| line_part(part.role, &part.shaped(), reading, ink)),
+            .map(|part| line_part(part.role, &part.shaped(), reading, ink, drawn)),
     );
     let words = div()
         .absolute()
@@ -396,9 +399,17 @@ fn tab(
 }
 
 /// One part of the folded tab's line in the configured mono face at the body
-/// size, its colour held over the violet title bar.
-fn line_part(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+/// size, its colour held over the violet title bar, or over the reading's
+/// ground where no art is drawn (H-06).
+fn line_part(
+    role: Role,
+    content: &str,
+    reading: Reading,
+    ink: &Ink<'_>,
+    drawn: bool,
+) -> AnyElement {
     let colour = super::line_ink(
+        drawn,
         role,
         reading,
         ink.color_mode,

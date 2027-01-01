@@ -125,8 +125,12 @@ pub(crate) fn title_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
 }
 
 /// The host's ink: the Atlas `K` held to [`TEXT_CONTRAST`] over the white host
-/// plate it stands on.
-pub(crate) fn host_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+/// plate it stands on, or the host's own ground ink where no art is drawn
+/// (H-06).
+pub(crate) fn host_ink(drawn: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    if !drawn {
+        return role_colour(Role::Host, reading);
+    }
     ink_on_chrome(
         paint_ink(INK, reading, mode, hue),
         [paint_ink(WHITE, reading, mode, hue); 3],
@@ -135,8 +139,12 @@ pub(crate) fn host_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
 }
 
 /// The ordinal's ink: the Atlas `K` held to [`TEXT_CONTRAST`] over the grey
-/// recess it stands on.
-pub(crate) fn ordinal_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+/// recess it stands on, or the ordinal's own ground ink where no art is drawn
+/// (H-06).
+pub(crate) fn ordinal_ink(drawn: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    if !drawn {
+        return role_colour(Role::Ordinal, reading);
+    }
     ink_on_chrome(
         paint_ink(INK, reading, mode, hue),
         [paint_ink(TILE, reading, mode, hue); 3],
@@ -145,7 +153,9 @@ pub(crate) fn ordinal_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
 }
 
 /// One part of the folded tab's line: the display's role colour held to
-/// [`TEXT_CONTRAST`] over the black panel the folded strip paints.
+/// [`TEXT_CONTRAST`] over the black panel the folded strip paints — or over
+/// the reading's ground when the workspace holds every slot and the strip is
+/// not drawn (H-06).
 pub(crate) fn line_ink(role: Role, reading: Reading) -> u32 {
     ink_on_chrome(
         role_colour(role, reading),
