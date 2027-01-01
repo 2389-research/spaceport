@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Gold Seam 29, Fair Isle 30).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Gold Seam 29, Fair Isle 30, Raster Rush 35).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -519,6 +519,74 @@ fn a_fairisle_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut 
     assert!(cx.debug_bounds("identity-fairisle").is_some());
     // Advancing the corner's clock never moves the words or the stitch field:
     // only the bright stitch inside the canvas walks.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Raster Rush plate scrolls its horizontal grid lines and glints its
+/// lettering only while it is expanded and has an accepted dye: its folded tab
+/// draws its striped sun at rest, and a covered badge or a plate with no dye
+/// asks for no frames (ID-05, MT-02, D3.35).
+#[gpui::test]
+fn a_rasterrush_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let rasterrush = Treatment::new(35).unwrap();
+    let (view, cx) = window_with(141, 46, rasterrush, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            rasterrush,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Raster Rush plate with a dye scrolls its grid"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            rasterrush,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its striped sun at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            rasterrush,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no grid to scroll"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            rasterrush,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the grid its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(404.));
+    assert_eq!(plate.size.height, px(117.));
+    assert!(cx.debug_bounds("identity-rasterrush").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-rasterrush-front").is_some());
+    // Advancing the corner's clock never moves the words, sunset, sun, stars,
+    // ridge or static grid: only the scrolling lines and glint inside the
+    // canvases move.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

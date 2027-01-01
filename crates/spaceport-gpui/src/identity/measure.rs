@@ -54,6 +54,7 @@ use super::pennant;
 use super::phaseportrait;
 use super::primary;
 use super::punchcard;
+use super::rasterrush;
 use super::relief;
 use super::rosewindow;
 use super::silk;
@@ -318,6 +319,7 @@ fn expanded_project_room(
         Style::Waybill => Some(metrics.width - 2. * metrics.inset - style.stub()),
         Style::Afterimage => line_project_room(display, room, inputs, afterimage::SEPARATOR),
         Style::GoldSeam => line_project_room(display, room, inputs, goldseam::SEPARATOR),
+        Style::RasterRush => line_project_room(display, room, inputs, rasterrush::SEPARATOR),
         Style::Interchange => {
             let mono = interchange::mono_room();
             let code = display
@@ -577,7 +579,9 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// column (AX-02). Gold Seam measures its 53/15 host above the body-size
 /// project line the same way, so it grows once those outgrow its 104 px plate.
 /// Fair Isle measures its 29/15 project line and body-size host line the same
-/// way, so it grows once those outgrow the 108 px plate at 200% text.
+/// way, so it grows once those outgrow the 108 px plate at 200% text. Raster
+/// Rush keeps its 65 px host's capitals and its project line inside the
+/// stretched sheet, growing once they outgrow its 117 px plate (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -585,6 +589,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::Bower {
         return bower::plate_height(text_size);
+    }
+    if style == Style::RasterRush {
+        return rasterrush::plate_height(text_size);
     }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
@@ -744,6 +751,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
+        (Style::RasterRush, Density::Expanded) => rasterrush::art_box(rect),
+        (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
@@ -865,6 +874,13 @@ fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, 
             Some((
                 size,
                 goldseam::HOST_MAX_WIDTH + isolate_overhead(Role::Host, inputs, size),
+            ))
+        }
+        Style::RasterRush => {
+            let size = rasterrush::host_size(inputs.text_size);
+            Some((
+                size,
+                rasterrush::HOST_MAX_WIDTH + isolate_overhead(Role::Host, inputs, size),
             ))
         }
         _ => None,

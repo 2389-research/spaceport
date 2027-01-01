@@ -193,6 +193,11 @@
 //!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
 //!   bright stitch walking its top band at 8 columns a second, and the folded
 //!   tab's mini star.
+//! - [`rasterrush`] is treatment 35's drawing (D3.35, Atlas `volumeArt`
+//!   `ix = 19`): a 404 × 117 px demoscene plate with a dyed sunset, a striped
+//!   47-unit sun, 55 seeded stars, a paper ridge, a perspective grid below
+//!   y = 83, a chrome host sheared by −0.19 and its scrolling lines and glint,
+//!   and the folded tab's striped 13-unit sun.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -323,6 +328,9 @@ pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
 pub(crate) mod punchcard;
+/// Treatment 35's Raster Rush: the dyed sunset, striped sun, seeded star field,
+/// ridge, perspective grid, sheared chrome host and folded sun (#1999).
+pub(crate) mod rasterrush;
 /// Treatment 08's relief: the nested-contour map, its fade and the survey
 /// ring (#1840).
 pub(crate) mod relief;
