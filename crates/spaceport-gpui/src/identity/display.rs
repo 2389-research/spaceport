@@ -10,8 +10,9 @@
 //!
 //! The two lists are the treatment's own: Callsign, Waybill, Orrery, Sprite,
 //! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris,
-//! Gridline, Truss, Rose Window, Cassette, Primary, Interchange, Flyback and
-//! Patchbay differ in geometry and art (PRD §26–§47) and state the same facts
+//! Gridline, Truss, Rose Window, Cassette, Primary, Interchange, Flyback,
+//! Contact Sheet, Patchbay and Phase Portrait differ in geometry and art
+//! (PRD §26–§47, §48, §49, §50) and state the same facts
 //! in the same order, so the list a painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
@@ -26,6 +27,7 @@
 use spaceport_settings::Treatment;
 
 use super::cassette;
+use super::contactsheet;
 use super::departures;
 use super::exlibris;
 use super::flyback;
@@ -34,6 +36,7 @@ use super::interchange;
 use super::orrery;
 use super::patchbay;
 use super::pennant;
+use super::phaseportrait;
 use super::primary;
 use super::punchcard;
 use super::relief;
@@ -130,11 +133,11 @@ impl Density {
 }
 
 /// Which of the published treatments' drawings a badge paints (PRD §27–§41,
-/// §46, §47): 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07
-/// Punchcard, 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12
-/// Gridline, 13 Truss, 14 Rose Window, 15 Cassette, 16 Primary, 21
-/// Interchange, 22 Flyback, 24 Patchbay, and Callsign for 01 or any treatment
-/// this build does not draw.
+/// §46, §47, §48, §50): 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant,
+/// 07 Punchcard, 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12
+/// Gridline, 13 Truss, 14 Rose Window, 15 Cassette, 16 Primary, 21 Interchange,
+/// 22 Flyback, 23 Contact Sheet, 24 Patchbay, 25 Phase Portrait, and Callsign
+/// for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -183,9 +186,15 @@ pub(crate) enum Style {
     /// Treatment 22, Flyback: the mechanical chronograph with its metallic
     /// bezel, ticks, subdials, fixed hand and sweeping hand.
     Flyback,
+    /// Treatment 23, Contact Sheet: the 35 mm film plate with its aperture,
+    /// sun, terrain, trees, grain and the glint that sweeps the aperture.
+    ContactSheet,
     /// Treatment 24, Patchbay: the socket grid with two cables and the chasing
     /// lamp strip.
     Patchbay,
+    /// Treatment 25, Phase Portrait: the analog oscilloscope with its scope,
+    /// graticule, phase curve and moving point.
+    PhasePortrait,
 }
 
 impl Style {
@@ -193,8 +202,9 @@ impl Style {
     /// 04, Silk for 05, Pennant for 06, Punchcard for 07, Relief for 08,
     /// Departures for 09, Waterfall for 10, Ex Libris for 11, Gridline for 12,
     /// Truss for 13, Rose Window for 14, Cassette for 15, Primary for 16,
-    /// Interchange for 21, Flyback for 22, Patchbay for 24, and Callsign for
-    /// every other treatment (PRD EN-03).
+    /// Interchange for 21, Flyback for 22, Contact Sheet for 23, Patchbay for
+    /// 24, Phase Portrait for 25, and Callsign for every other treatment
+    /// (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -214,7 +224,9 @@ impl Style {
             primary::TREATMENT => Self::Primary,
             interchange::TREATMENT => Self::Interchange,
             flyback::TREATMENT => Self::Flyback,
+            contactsheet::TREATMENT => Self::ContactSheet,
             patchbay::TREATMENT => Self::Patchbay,
+            phaseportrait::TREATMENT => Self::PhasePortrait,
             _ => Self::Callsign,
         }
     }
@@ -291,9 +303,17 @@ impl Style {
                 Density::Expanded => flyback::EXPANDED,
                 Density::Tab => flyback::TAB,
             },
+            Self::ContactSheet => match density {
+                Density::Expanded => contactsheet::EXPANDED,
+                Density::Tab => contactsheet::TAB,
+            },
             Self::Patchbay => match density {
                 Density::Expanded => patchbay::EXPANDED,
                 Density::Tab => patchbay::TAB,
+            },
+            Self::PhasePortrait => match density {
+                Density::Expanded => phaseportrait::EXPANDED,
+                Density::Tab => phaseportrait::TAB,
             },
         }
     }
@@ -308,8 +328,9 @@ impl Style {
     /// Gridline draws it at 2.2903× the body (PRD §37), Truss draws it at
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Interchange draws it at 1.75× (PRD §46),
-    /// Flyback draws it at 1.8824× (PRD §47), and Callsign draws it at the body
-    /// size.
+    /// Flyback draws it at 1.8824× (PRD §47), Contact Sheet draws it at 1.875×
+    /// (PRD §48), Patchbay draws it at 2.125× (PRD §49), Phase Portrait draws
+    /// it at 1.7647× (PRD §50), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -330,14 +351,17 @@ impl Style {
             Self::Primary => text_size * primary::PROJECT_SCALE,
             Self::Interchange => text_size * interchange::PROJECT_SCALE,
             Self::Flyback => text_size * flyback::PROJECT_SCALE,
+            Self::ContactSheet => text_size * contactsheet::PROJECT_SCALE,
             Self::Patchbay => text_size * patchbay::PROJECT_SCALE,
+            Self::PhasePortrait => text_size * phaseportrait::PROJECT_SCALE,
         }
     }
 
     /// The width the stub takes from the plate's right edge: Waybill's
     /// perforation, and nothing for Callsign, Orrery, Sprite, Silk, Pennant,
     /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline, Truss,
-    /// Rose Window, Cassette, Primary, Interchange, Flyback and Patchbay.
+    /// Rose Window, Cassette, Primary, Interchange, Flyback, Contact Sheet,
+    /// Patchbay and Phase Portrait.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -357,6 +381,8 @@ impl Style {
             | Self::Primary
             | Self::Interchange
             | Self::Flyback
+            | Self::ContactSheet
+            | Self::PhasePortrait
             | Self::Patchbay => 0.,
             Self::Waybill => waybill::STUB,
         }
@@ -373,9 +399,11 @@ impl Style {
     /// Gridline's 128.45 px, 35% of its 367 px plate (PRD §37), Truss's
     /// 145.54 px, 38% of its 383 px plate (PRD §38), Rose Window's 122.1 px,
     /// 33% of its 370 px plate (PRD §39), Cassette's 19.3 px, 5% of its
-    /// 386 px plate (PRD §40), Interchange's 42 px, the station sign's 28-unit
-    /// box and its 8-unit gap on the 399 px plate (PRD §46) or Flyback's 128 px
-    /// text lead (PRD §47).
+    /// 386 px plate (PRD §40), Primary's 119 px past the framed study (PRD
+    /// §41), Interchange's 42 px, the station sign's 28-unit box and its 8-unit
+    /// gap on the 399 px plate (PRD §46), Flyback's 128 px text lead (PRD §47),
+    /// Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's 142 px
+    /// (PRD §49) or Phase Portrait's 144 px text lead (PRD §50).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -395,7 +423,9 @@ impl Style {
             Self::Primary => primary::TEXT_LEAD,
             Self::Interchange => interchange::TEXT_LEAD,
             Self::Flyback => flyback::TEXT_LEAD,
+            Self::ContactSheet => contactsheet::TEXT_LEAD,
             Self::Patchbay => patchbay::TEXT_LEAD,
+            Self::PhasePortrait => phaseportrait::TEXT_LEAD,
         }
     }
 
@@ -407,9 +437,10 @@ impl Style {
     /// zone (PRD §35), Ex Libris's hairline-frame margin (PRD §36) or
     /// Gridline's 12 px trailing margin (PRD §37), Truss's 12 px (PRD §38),
     /// Rose Window's 12 px (PRD §39), Cassette's 154.4 px window strip (PRD
-    /// §40), Primary's 1 px inset (PRD §41), Interchange's 12 px, where the
-    /// ordinal stands by itself (PRD §46) or Flyback's 32 px past the rule's end
-    /// (PRD §47).
+    /// §40), Primary's 12 px (PRD §41), Interchange's 12 px, where the ordinal
+    /// stands by itself (PRD §46), Flyback's 32 px past the rule's end (PRD
+    /// §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49) or
+    /// Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -431,15 +462,18 @@ impl Style {
             Self::Primary => primary::TEXT_TRAIL,
             Self::Interchange => interchange::TEXT_TRAIL,
             Self::Flyback => flyback::TEXT_TRAIL,
+            Self::ContactSheet => contactsheet::TEXT_TRAIL,
             Self::Patchbay => patchbay::TEXT_TRAIL,
+            Self::PhasePortrait => phaseportrait::TEXT_TRAIL,
         }
     }
 
     /// The padding the expanded plate keeps above and below its two lines: the
     /// plate's inset, except Orrery's, Sprite's, Silk's, Pennant's, Punchcard's,
     /// Relief's, Departures', Waterfall's, Ex Libris's, Gridline's, Truss's,
-    /// Rose Window's, Cassette's, Primary's, Interchange's and Flyback's 12 px,
-    /// whose insets are their text leads (PRD §28–§40, §41, §46, §47).
+    /// Rose Window's, Cassette's, Primary's, Interchange's, Flyback's, Contact
+    /// Sheet's, Patchbay's and Phase Portrait's 12 px, whose insets are their
+    /// text leads (PRD §28–§40, §41, §46, §47, §48, §49, §50).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -459,7 +493,9 @@ impl Style {
             Self::Primary => primary::V_PAD,
             Self::Interchange => interchange::V_PAD,
             Self::Flyback => flyback::V_PAD,
+            Self::ContactSheet => contactsheet::V_PAD,
             Self::Patchbay => patchbay::V_PAD,
+            Self::PhasePortrait => phaseportrait::V_PAD,
         }
     }
 }

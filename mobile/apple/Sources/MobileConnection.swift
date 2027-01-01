@@ -9,6 +9,15 @@ struct Viewport: Equatable {
     var cellWidth: UInt32
     var cellHeight: UInt32
     static let initial = Viewport(columns: 80, rows: 24, cellWidth: 8, cellHeight: 16)
+
+    /// The main connection's grid, grown to hold an attached pane. It never shrinks, so showing
+    /// the keyboard leaves other terminals alone. The margin holds Herdr's pane border and
+    /// scrollbar column, which would otherwise trim images at the pane's edge.
+    func growing(toHold pane: Viewport) -> Viewport {
+        Viewport(columns: max(columns, Self.initial.columns, pane.columns + 3),
+                 rows: max(rows, Self.initial.rows, pane.rows + 2),
+                 cellWidth: pane.cellWidth, cellHeight: pane.cellHeight)
+    }
 }
 
 @MainActor
@@ -416,6 +425,7 @@ final class MobileConnection: ObservableObject {
             syncDirectPane()
             if changedPane, let target = update.focusedPaneTarget { panePreviews.visit(target.paneId, boot: target.bootId) }
             if appliedViewport != viewport { resize(viewport) }
+            fitImages()
         }
         if update.error != previousError, let failure = update.error { message = failure }
     }
@@ -477,6 +487,21 @@ final class MobileConnection: ObservableObject {
         }
     }
 
+    /// Herdr places images on the main connection's grid, so keep it over the attached pane.
+    private func fitImages() {
+        guard let pane = directPane, let grid = pane.grid, grid.cellWidth > 0, grid.cellHeight > 0, let session else { return }
+        let size = (appliedViewport ?? .initial).growing(toHold: grid)
+        guard appliedViewport != size else { return }
+        do {
+            try session.fitAttachedPane(bootId: pane.target.bootId, cols: size.columns, rows: size.rows,
+                                        cellWidth: size.cellWidth, cellHeight: size.cellHeight)
+            viewport = size
+            appliedViewport = size
+        } catch {
+            // The view is changing or the queue is full. The next update tries again.
+        }
+    }
+
     func syncDirectPane() {
         guard phase == .ready, presentationID != nil, let view, let session,
               !view.goToPending, view.terminal == nil else { endDirectPane(); return }
@@ -496,7 +521,8 @@ final class MobileConnection: ObservableObject {
         endDirectPane()
         let agent = view.panes.first { $0.id == target.paneId }?.agentName
         let cached = panePreviews.viewport(pane: target.paneId, boot: target.bootId, agent: agent)
-        directPane = DirectPaneAttachment(session: session, target: target, size: viewport, agent: agent, cachedViewport: cached)
+        directPane = DirectPaneAttachment(session: session, target: target, size: viewport, agent: agent, cachedViewport: cached,
+                                          resized: { [weak self] in self?.fitImages() })
     }
 
     func retryDirectPane() {

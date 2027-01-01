@@ -15,11 +15,13 @@ use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod cassette;
+mod contactsheet;
 mod exlibris;
 mod flyback;
 mod gridline;
 mod interchange;
 mod patchbay;
+mod phaseportrait;
 mod primary;
 mod rosewindow;
 mod truss;

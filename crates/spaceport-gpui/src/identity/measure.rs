@@ -32,6 +32,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::cassette;
+use super::contactsheet;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
@@ -41,6 +42,7 @@ use super::interchange;
 use super::orrery;
 use super::patchbay;
 use super::pennant;
+use super::phaseportrait;
 use super::primary;
 use super::punchcard;
 use super::relief;
@@ -306,8 +308,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Interchange's
 /// 399 × 101 wayfinding plate whose 42 px lead past the station sign and 12 px
 /// trailing room leave 345 px, less the ordinal it stands apart at the far end,
-/// or Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
-/// trailing margin leave 210 px (PRD §26–§40, §46, §47, LY-01).
+/// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
+/// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
+/// plate whose 144 px text lead and 34 px trailing margin leave 208 px
+/// (PRD §26–§41, §46, §47, §50, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -541,10 +545,12 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// Libris's bookplate and its tab's 26 px seal box, Gridline's racing plate
 /// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
 /// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
-/// rosette box, Cassette's tape plate and its tab's 26 px reel box or
-/// Flyback's chronograph plate and its tab's 26 px watch box or Interchange's
-/// wayfinding plate and its tab's 26 px sign box, which stay on the physical
-/// left in every locale (PRD §27–§40, §46, §47).
+/// rosette box, Cassette's tape plate and its tab's 26 px reel box, Primary's
+/// plate and its tab's 26 px study box, Interchange's wayfinding plate and its
+/// tab's 26 px sign box, Flyback's chronograph plate and its tab's 26 px watch
+/// box, Contact Sheet's film plate and its tab's 26 px landscape box, or Phase
+/// Portrait's oscilloscope plate and its tab's 26 px scope box, which stay on
+/// the physical left in every locale (PRD §27–§41, §46, §47, §48, §50).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -586,8 +592,12 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Interchange, Density::Tab) => interchange::tab_box(rect, metrics),
         (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
         (Style::Flyback, Density::Tab) => flyback::tab_box(rect, metrics),
+        (Style::ContactSheet, Density::Expanded) => contactsheet::art_box(rect),
+        (Style::ContactSheet, Density::Tab) => contactsheet::tab_box(rect, metrics),
         (Style::Patchbay, Density::Expanded) => patchbay::art_box(rect),
         (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
+        (Style::PhasePortrait, Density::Expanded) => phaseportrait::art_box(rect),
+        (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

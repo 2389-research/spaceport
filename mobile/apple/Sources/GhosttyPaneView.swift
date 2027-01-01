@@ -6,7 +6,7 @@ import UIKit
 
 @MainActor
 final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceColorChangeDelegate,
-                               TerminalSurfaceHoverLinkDelegate {
+                               TerminalSurfaceGridResizeDelegate, TerminalSurfaceHoverLinkDelegate {
     @Published private(set) var reportedAppearance: TerminalAppearance?
 
     func terminalDidChangeColor(_ change: TerminalColorChange) {
@@ -23,6 +23,7 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         config.withCustom("clipboard-read", "deny")
         config.withCustom("clipboard-write", "deny")
         config.withCustom("desktop-notifications", "false")
+        // Herdr never sends images on this stream. TerminalImageView draws them from the session.
         config.withCustom("image-storage-limit", "0")
         // Ask Ghostty for the actual matched destination, including soft wraps and OSC 8 links.
         config.withCustom("link-previews", "true")
@@ -40,17 +41,49 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
     private let session: InMemoryTerminalSession
     private let write: @Sendable (Data) -> Bool
     private weak var nativeView: PhoneGhosttyView?
+    private let cell: CellPixels
+    private var placements: [MobileImagePlacement] = []
+    private var pictures: [UInt64: CGImage] = [:]
     private var hoverLink: String?
 
-    init(write: @escaping @Sendable (Data) -> Bool, resize: @escaping @Sendable (Viewport) -> Void,
+    init(write: @escaping @Sendable (Data) -> Bool, resize: @escaping @MainActor @Sendable (Viewport) -> Void,
          textSize: Int? = nil) {
         self.write = write
         self.textSize = textSize ?? TerminalPreferences.defaultTextSize
+        let cell = CellPixels()
+        self.cell = cell
         session = InMemoryTerminalSession(write: { _ = write($0) }, resize: { grid in
             guard grid.columns > 0, grid.rows > 0 else { return }
-            resize(Viewport(columns: grid.columns, rows: grid.rows,
-                            cellWidth: grid.cellWidthPixels, cellHeight: grid.cellHeightPixels))
+            // Ghostty's parser reports the grid once the text has reflowed, but leaves out the
+            // cell size. The view learns that in the same main thread turn that starts the resize.
+            Task { @MainActor in
+                resize(Viewport(columns: grid.columns, rows: grid.rows, cellWidth: cell.width, cellHeight: cell.height))
+            }
         })
+    }
+
+    /// Ghostty's cell size in pixels, zero until its first layout.
+    @MainActor
+    private final class CellPixels {
+        var width: UInt32 = 0
+        var height: UInt32 = 0
+        nonisolated init() {}
+    }
+
+    func terminalDidResize(_ size: TerminalGridMetrics) {
+        (cell.width, cell.height) = (size.cellWidthPixels, size.cellHeightPixels)
+        updateImages()
+    }
+
+    func show(_ placements: [MobileImagePlacement], pictures: [UInt64: CGImage]) {
+        self.placements = placements
+        self.pictures = pictures
+        updateImages()
+    }
+
+    private func updateImages() {
+        nativeView?.showImages(placements, pictures: pictures,
+                               cellPixels: CGSize(width: Int(cell.width), height: Int(cell.height)))
     }
 
     fileprivate func attach(to view: PhoneGhosttyView) {
@@ -64,6 +97,7 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         view.configuration = TerminalSurfaceOptions(backend: .inMemory(session), fontSize: Float(textSize))
         view.controller = Self.controller
         view.inputAccessoryItems = []
+        updateImages()
     }
 
     func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
@@ -188,6 +222,28 @@ final class PhoneGhosttyView: UITerminalView {
     private let linkTap = UITapGestureRecognizer()
     private var tappedLink: URL?
     let links = TerminalLinkMenu()
+    private(set) var imageView: TerminalImageView?
+
+    fileprivate func showImages(_ placements: [MobileImagePlacement], pictures: [UInt64: CGImage], cellPixels: CGSize) {
+        if placements.isEmpty {
+            imageView?.removeFromSuperview()
+            imageView = nil
+            return
+        }
+        // Ghostty has added its own layer by the time Herdr reports an image.
+        // Selection handles are added later still, so they stay on top.
+        let images = imageView ?? {
+            let added = TerminalImageView()
+            added.frame = bounds
+            added.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(added)
+            imageView = added
+            return added
+        }()
+        let scale = window?.screen.nativeScale ?? traitCollection.displayScale
+        images.cell = scale > 0 ? CGSize(width: cellPixels.width / scale, height: cellPixels.height / scale) : .zero
+        images.show(placements, images: pictures)
+    }
 
     var hasTerminalSelection: Bool {
         canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil)
