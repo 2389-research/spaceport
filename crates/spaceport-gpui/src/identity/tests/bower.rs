@@ -531,16 +531,16 @@ fn the_folded_tab_pins_the_mini_case() {
 
 #[test]
 fn bower_is_style_twenty_eight_and_keeps_its_own_lead_trail_and_pad() {
-    // Treatment 28 is Bower; 25 stays Phase Portrait and 26 stays Herbarium,
-    // the sibling before it. 36 (D4's first) is not drawn by this build yet,
-    // so it falls back to Callsign. The issue's sibling list reads "26 →
-    // Bower", an off-by-one slip for the treatment beside Bower: `Style::of(26)`
-    // is Herbarium.
+    // Treatment 28 is Bower; 25 stays Phase Portrait, 26 is Herbarium and 27
+    // is Breakwater, the sibling before it. 36 (D4's first) is not drawn by
+    // this build yet, so it falls back to Callsign. The issue's sibling list
+    // reads "26 → Bower", an off-by-one slip for the treatment beside Bower:
+    // `Style::of(26)` is Herbarium.
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
-    assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
     assert_eq!(Style::Bower.metrics(Density::Expanded), bower::EXPANDED);
     assert_eq!(Style::Bower.stub(), 0.);

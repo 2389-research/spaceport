@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod afterimage;
 mod bower;
+mod breakwater;
 mod broadside;
 mod cassette;
 mod confetti;
@@ -30,6 +31,7 @@ mod patchbay;
 mod phaseportrait;
 mod primary;
 mod rosewindow;
+mod sprite;
 mod support;
 mod truss;
 mod waterfall;
@@ -791,62 +793,6 @@ fn stepping_the_treatment_previews_waybill_and_returns_to_callsign(cx: &mut Test
     assert_eq!(back.size.width, px(283.));
     assert_eq!(back.size.height, px(78.));
     assert!(cx.debug_bounds("identity-stub").is_none());
-    assert!(
-        store.writes.lock().unwrap().is_empty(),
-        "a preview writes nothing"
-    );
-    assert_eq!(
-        source
-            .read_with(cx, |source, _| source.config.session_identity.treatment)
-            .unwrap_or_else(|_| panic!("the source window is alive")),
-        Treatment::CALLSIGN,
-        "the source window keeps its saved treatment"
-    );
-}
-
-/// Stepping the treatment to 04 previews Sprite's 368 × 103 stepped chassis
-/// and its creature at the expanded size, without writing the file or changing
-/// the source window's own treatment.
-#[gpui::test]
-fn stepping_the_treatment_previews_sprite(cx: &mut TestAppContext) {
-    let store = Store::new();
-    let source = source_with_focused_pane(cx);
-    let weak = cx_update_weak(cx, &source);
-    let io = store.io();
-    let (view, cx) = cx.add_window_view(move |window, cx| {
-        let mut view = SettingsWindow::new(weak, cx);
-        view.session_identity_io = Some(io);
-        view.section = Section::SessionIdentity;
-        window.focus(&view.focus, cx);
-        view
-    });
-    cx.simulate_resize(size(px(960.), px(1400.)));
-    draw(cx);
-    report(
-        &view,
-        cx,
-        Report::Preview(SessionIdentityChange::Treatment(
-            Treatment::new(crate::identity::sprite::TREATMENT).unwrap(),
-        )),
-    );
-    draw(cx);
-    let sprite = cx
-        .debug_bounds("identity-preview-expanded")
-        .unwrap_or_else(|| panic!("Sprite's preview is painted"));
-    assert_eq!(sprite.size.width, px(368.));
-    assert_eq!(sprite.size.height, px(103.));
-    assert!(
-        cx.debug_bounds("identity-sprite-chassis").is_some(),
-        "the preview draws Sprite's stepped chassis"
-    );
-    assert!(
-        cx.debug_bounds("identity-sprite").is_some(),
-        "the preview draws Sprite's creature"
-    );
-    assert!(
-        cx.debug_bounds("identity-stub").is_none(),
-        "Sprite draws no Waybill stub"
-    );
     assert!(
         store.writes.lock().unwrap().is_empty(),
         "a preview writes nothing"

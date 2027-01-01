@@ -86,8 +86,9 @@ pub(crate) struct Ink<'a> {
     /// Cassette's teeth, International's knockout, Broadside's paper wedge,
     /// Confetti's motif, Afterimage's checker field, Interchange's marker,
     /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
-    /// Phase Portrait's moving point, Herbarium's sprig and Bower's medallions
-    /// read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
+    /// Phase Portrait's moving point, Herbarium's sprig, Breakwater's
+    /// foreground sea and Bower's medallions read it; Callsign, Waybill,
+    /// Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -141,6 +142,7 @@ pub(crate) fn badge(
         Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
         Style::PhasePortrait => super::phaseportrait::body(placement, metrics, reading, ink, plate),
         Style::Herbarium => super::herbarium::body(placement, metrics, reading, ink, plate),
+        Style::Breakwater => super::breakwater::body(placement, metrics, reading, ink, plate),
         Style::Bower => super::bower::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
@@ -303,10 +305,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// for `k = 17` has luminance 0.63, so `dark` is false in both themes);
 /// Confetti draws its light paper field and Full-colour parity pastel in both
 /// themes (PRD §44); Afterimage always draws its lightly dyed paper (PRD §45);
-/// Patchbay always draws its pale plate (PRD §49); and Callsign, Waybill, Silk,
-/// Pennant, Ex Libris and Truss keep the polarity of the interface (PRD §36:
-/// Ex Libris draws on book paper in a light theme and on its deep ground in a
-/// dark one; PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
+/// Patchbay always draws its pale plate (PRD §49); Breakwater always draws its
+/// pale woodblock stock (PRD §52; the Atlas `volumeInk` `k = 26` reads
+/// `lum(#f4e9cd) > .32`); and Callsign, Waybill, Silk, Pennant, Ex Libris and
+/// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
+/// paper in a light theme and on its deep ground in a dark one; PRD §38: the
+/// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -329,7 +333,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Broadside
         | Style::Confetti
         | Style::Afterimage
-        | Style::Patchbay => Field::Pale,
+        | Style::Patchbay
+        | Style::Breakwater => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -388,6 +393,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             crate::caption::dark(ink.theme),
         ),
         Style::Herbarium => super::herbarium::stock(wash, ink.color_mode, field),
+        Style::Breakwater => super::breakwater::stock(wash, ink.color_mode, field),
         Style::Bower => super::bower::stock(wash, ink.color_mode),
         _ => wash,
     })
