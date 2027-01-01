@@ -122,6 +122,11 @@
 //!   plate with a paper label of two dyed stripes, a dark recessed window of
 //!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
 //!   single reel at rest.
+//! - [`confetti`] is treatment 19's drawing (PRD §44): a 366 × 105 px Memphis
+//!   plate with a 70-unit left rail of dots, a slightly tilted paper label over
+//!   the field, a bobbing motif on `C`'s backing between them and a zigzag and
+//!   cropped second-ink disc at the far end, its folded tab the motif at radius
+//!   11 on the same backing.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -146,6 +151,9 @@ pub(crate) mod cache;
 /// window of two reels and the folded tab's single reel (#1847).
 pub(crate) mod cassette;
 pub(crate) mod collision;
+/// Treatment 19's confetti: the dot rail, the tilted paper label, the bobbing
+/// motif, its four backings and the far end's zigzag and cropped disc (#1947).
+pub(crate) mod confetti;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
 pub(crate) mod degrade;

@@ -460,3 +460,67 @@ fn a_rosewindow_plate_fades_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
 }
+
+/// A Confetti plate bounces its motif only while it is expanded and has a
+/// motif: its folded tab draws the motif at rest on the same backing, and a
+/// covered badge or a plate with no accepted slot asks for no frames (ID-05,
+/// MT-02, PRD §44).
+#[gpui::test]
+fn a_confetti_plate_bounces_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let confetti = Treatment::new(19).unwrap();
+    let (view, cx) = window_with(140, 45, confetti, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            confetti,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Confetti plate with a motif moves"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            confetti,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its motif at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            confetti,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted slot draws no motif to bounce"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            confetti,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the motif its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(366.));
+    assert_eq!(plate.size.height, px(105.));
+    assert!(cx.debug_bounds("identity-confetti").is_some());
+    // Advancing the corner's clock never moves the words or the art box: only
+    // the motif inside the canvas bounces.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}

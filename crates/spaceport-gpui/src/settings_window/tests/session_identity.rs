@@ -15,6 +15,7 @@ use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod cassette;
+mod confetti;
 mod exlibris;
 mod gridline;
 mod rosewindow;
