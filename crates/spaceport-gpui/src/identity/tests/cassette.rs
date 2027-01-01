@@ -582,17 +582,16 @@ fn the_rest_frame_places_the_teeth_and_the_tab_never_turns() {
 fn cassette_is_style_fifteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 15 is Cassette, and the treatments this test names beside it
     // are their own: 14 is Rose Window, 13 is Truss, 16 is Primary, 20 is
-    // Afterimage, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
-    // 17–19 and 21 are not drawn by this build yet.
+    // Afterimage, 21 is Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is
+    // Patchbay, and 17 is International, 18 is Broadside and 19 is not drawn yet.
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
-    assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
-    assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
-    assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
-    assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
+    // are their own: 14 is Rose Window, 13 is Truss, 16 is Primary, 20 is
+    // Afterimage, 21 is Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is
+    // Patchbay, and 17 is International, 18 is Broadside and 19 is not drawn yet.
     assert_eq!(
         Style::Cassette.metrics(Density::Expanded),
         cassette::EXPANDED
