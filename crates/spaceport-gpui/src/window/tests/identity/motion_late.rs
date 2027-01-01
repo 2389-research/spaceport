@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Bower 28).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Bower 28, Float 31).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -387,6 +387,70 @@ fn a_bower_plate_swings_only_expanded_with_art_under_a_working_agent(cx: &mut Te
     assert!(cx.debug_bounds("identity-bower").is_some());
     // Advancing the corner's clock never moves the words, the tile or the
     // label: only the two medallions' blossoms swing.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
+/// A Float plate raises its five bubbles only while it is expanded and has an
+/// accepted dye: its folded tab draws the mini lens at rest, and a covered
+/// badge or a plate with no accepted slot asks for no frames (ID-05, MT-02,
+/// PRD §56).
+#[gpui::test]
+fn a_float_plate_bubbles_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let float = Treatment::new(31).unwrap();
+    let (view, cx) = window_with(141, 46, float, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            float,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Float plate with a dye raises its bubbles"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            float,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its mini lens at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            float,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no glass to bubble through"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            float,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the bubbles their next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(346.));
+    assert_eq!(plate.size.height, px(92.));
+    assert!(cx.debug_bounds("identity-float").is_some());
+    // Advancing the corner's clock never moves the words, the lens or the
+    // dimples: only the five bubbles inside the canvas rise.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

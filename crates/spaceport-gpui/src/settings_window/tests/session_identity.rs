@@ -22,6 +22,7 @@ mod cassette;
 mod confetti;
 mod contactsheet;
 mod exlibris;
+mod float;
 mod flyback;
 mod gridline;
 mod herbarium;

@@ -31,9 +31,10 @@
 //! dark wayfinding paper (PRD §46: the Atlas `volumeInk` `k = 20` reads
 //! `lum(#101a29) < .32`), Bower its dark paper (PRD §53: the Atlas
 //! `volumeInk` `k = 27` reads `lum(#13382b) < .32`), and Punchcard, Gridline,
-//! Cassette, Primary, Broadside, Confetti and Afterimage always draw their
-//! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so those materials are
-//! derived on the field their sheet states whichever theme the window is in.
+//! Cassette, Primary, Broadside, Confetti, Afterimage and Float always draw
+//! their pale stock (PRD §32, §37, §40, §41, §43, §44, §45, §56), so those
+//! materials are derived on the field their sheet states whichever theme the
+//! window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -144,6 +145,7 @@ pub(crate) fn badge(
         Style::Herbarium => super::herbarium::body(placement, metrics, reading, ink, plate),
         Style::Breakwater => super::breakwater::body(placement, metrics, reading, ink, plate),
         Style::Bower => super::bower::body(placement, metrics, reading, ink, plate),
+        Style::Float => super::float::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -307,8 +309,10 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// themes (PRD §44); Afterimage always draws its lightly dyed paper (PRD §45);
 /// Patchbay always draws its pale plate (PRD §49); Breakwater always draws its
 /// pale woodblock stock (PRD §52; the Atlas `volumeInk` `k = 26` reads
-/// `lum(#f4e9cd) > .32`); and Callsign, Waybill, Silk, Pennant, Ex Libris and
-/// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
+/// `lum(#f4e9cd) > .32`), Float always draws its pale glass plate (PRD §56; the
+/// Atlas `volumeInk` `k = 30` reads `lum(#e6f4ff) > .32`); and Callsign,
+/// Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
+/// interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
 /// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
@@ -334,7 +338,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Confetti
         | Style::Afterimage
         | Style::Patchbay
-        | Style::Breakwater => Field::Pale,
+        | Style::Breakwater
+        | Style::Float => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -395,6 +400,9 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Herbarium => super::herbarium::stock(wash, ink.color_mode, field),
         Style::Breakwater => super::breakwater::stock(wash, ink.color_mode, field),
         Style::Bower => super::bower::stock(wash, ink.color_mode),
+        Style::Float => {
+            super::float::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
+        }
         _ => wash,
     })
 }

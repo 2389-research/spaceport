@@ -184,6 +184,12 @@
 //!   field, a paper label of solid ground behind the centred project and host
 //!   lines with a double gold border, two medallions whose blossoms swing, and
 //!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
+//! - [`float`] is treatment 31's drawing (PRD §56, Atlas `volumeArt`
+//!   `ix = 15`): a 346 × 92 px Aqua glass plate with a 40-unit lens and its
+//!   vertical gradients, `C`'s clear, dark, light or heavy dark rim, a rotating
+//!   specular ellipse, `F`'s one-to-five dimples and five rising bubbles, and
+//!   the folded tab's mini lens with a single centred or radius-6 dimple
+//!   arrangement.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -243,6 +249,10 @@ pub(crate) mod exlibris;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
+/// Treatment 31's float: the 346 × 92 Aqua glass plate, its 40-unit lens,
+/// gradient field, specular ellipse, dimples, rising bubbles and folded mini
+/// lens (#1995).
+pub(crate) mod float;
 /// Treatment 22's flyback chronograph: the metallic bezel, ticks, subdials,
 /// fixed and sweep hands and the folded rim (#1950).
 pub(crate) mod flyback;
