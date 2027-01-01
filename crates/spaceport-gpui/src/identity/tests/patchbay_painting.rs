@@ -105,3 +105,80 @@ fn patchbay_draws_the_folded_tab_with_its_box(cx: &mut TestAppContext) {
         "the folded tab leads with initials"
     );
 }
+
+/// Every solid quad the plate paints is opaque and the plate-size quad is the
+/// study's paper at full alpha: a palette `0xRRGGBB` colour passed to `rgba`,
+/// which reads `0xRRGGBBAA`, would shift every channel and leave the plate
+/// translucent (the #1956 Primary regression, found in Patchbay's review).
+#[gpui::test]
+fn every_solid_quad_is_painted_opaque_in_the_study_paper(cx: &mut TestAppContext) {
+    use palette::{Reading, Wash};
+    use spaceport_settings::Theme;
+    use spaceport_settings::{ColorMode, Tint};
+
+    let (cx, plate) = draw(cx, Density::Expanded, false);
+    let theme = Theme::builtin("Default").expect("the default theme");
+    let wash = Wash::of(
+        0,
+        ColorMode::Full,
+        palette::Field::Pale,
+        Tint::Theme,
+        theme.primary(),
+    )
+    .expect("a wash for fixture 01's dye 0");
+    let reading = Reading::of(Some(wash), palette::Field::Pale, &theme);
+    let want = patchbay::paper(reading.mark);
+    let (want_r, want_g, want_b) = (
+        (want >> 16 & 255) as f32 / 255.,
+        (want >> 8 & 255) as f32 / 255.,
+        (want & 255) as f32 / 255.,
+    );
+    let origin = (f32::from(plate.origin.x), f32::from(plate.origin.y));
+    let (opaque, stock) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let mut opaque = true;
+        let mut stock = false;
+        for quad in window.painted_quads() {
+            let Some(solid) = quad.background.as_solid().map(gpui::Rgba::from) else {
+                continue;
+            };
+            let left = quad.bounds.origin.x.0 / scale;
+            let top = quad.bounds.origin.y.0 / scale;
+            let width = quad.bounds.size.width.0 / scale;
+            let height = quad.bounds.size.height.0 / scale;
+            if left < origin.0 - 1.
+                || top < origin.1 - 1.
+                || left + width > origin.0 + patchbay::PLATE_WIDTH + 1.
+                || top + height > origin.1 + patchbay::PLATE_HEIGHT + 1.
+            {
+                continue;
+            }
+            // A fully transparent quad paints nothing: GPUI emits one for the
+            // rounded plate's own mask. Anything else in the plate must be
+            // opaque.
+            if solid.a == 0. && (width - patchbay::PLATE_WIDTH).abs() <= 1.5 {
+                continue;
+            }
+            if (solid.a - 1.).abs() > 1e-3 {
+                opaque = false;
+            }
+            if (width - patchbay::PLATE_WIDTH).abs() <= 1.5
+                && (height - patchbay::PLATE_HEIGHT).abs() <= 1.5
+                && (solid.r - want_r).abs() <= 0.01
+                && (solid.g - want_g).abs() <= 0.01
+                && (solid.b - want_b).abs() <= 0.01
+            {
+                stock = true;
+            }
+        }
+        (opaque, stock)
+    });
+    assert!(
+        opaque,
+        "a solid quad is translucent: colour passed as rrggbb to rgba?"
+    );
+    assert!(
+        stock,
+        "the plate stock is not the study paper at full alpha"
+    );
+}

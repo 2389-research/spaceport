@@ -188,6 +188,12 @@ fn quad(window: &mut Window, x: f32, y: f32, width: f32, height: f32, colour: u3
     ));
 }
 
+/// `colour` as the opaque `rrggbbaa` value [`rgba`] paints: the palette's
+/// colours are `rrggbb`, and `rgba` reads `rrggbbaa`.
+fn opaque(colour: u32) -> u32 {
+    with_alpha(colour, 0xff)
+}
+
 /// Fills `points` — already in the window's pixels — with `colour`.
 fn fill_path(window: &mut Window, points: &[(f32, f32)], colour: u32) {
     if points.len() < 3 {
@@ -341,7 +347,7 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, inks: &Inks,
         frame.y,
         frame.u * super::CANVAS_WIDTH,
         frame.u * super::CANVAS_HEIGHT,
-        inks.paper,
+        opaque(inks.paper),
     );
     // The seven hairline guides.
     for index in 0..GUIDES {
@@ -358,9 +364,9 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, inks: &Inks,
     // The six sockets: a 14-unit ink ring, a 12-unit shell and an 8-unit well.
     for (sx, sy) in sockets() {
         let (cx, cy) = frame.point(sx, sy);
-        disc(window, cx, cy, SOCKET_OUTER * frame.u, inks.node);
+        disc(window, cx, cy, SOCKET_OUTER * frame.u, opaque(inks.node));
         shell(window, cx, cy, SOCKET_SHELL * frame.u, inks);
-        disc(window, cx, cy, SOCKET_WELL * frame.u, inks.node);
+        disc(window, cx, cy, SOCKET_WELL * frame.u, opaque(inks.node));
     }
     // The two cables: an 8-unit ink keyline under a 5-unit core.
     for index in 0..2 {
@@ -370,11 +376,11 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, inks: &Inks,
             .map(|(x, y)| frame.point(x, y))
             .collect();
         let core = if index == 0 { inks.dye } else { inks.companion };
-        stroke_path(window, &curve, inks.node, CABLE_KEYLINE * frame.u);
-        stroke_path(window, &curve, core, CABLE_CORE * frame.u);
+        stroke_path(window, &curve, opaque(inks.node), CABLE_KEYLINE * frame.u);
+        stroke_path(window, &curve, opaque(core), CABLE_CORE * frame.u);
         for (x, y) in [(upper, super::SOCKET_Y[0]), (lower, super::SOCKET_Y[1])] {
             let (px_, py_) = frame.point(x, y);
-            disc(window, px_, py_, PLUG_RADIUS * frame.u, core);
+            disc(window, px_, py_, PLUG_RADIUS * frame.u, opaque(core));
         }
     }
     // The lamp strip: one lamp lit in the dye, the rest in the ink dimmed, each
@@ -384,13 +390,13 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, inks: &Inks,
         let (lx, ly) = lamp(index);
         let (cx, cy) = frame.point(lx, ly);
         let colour = if lit == Some(index) {
-            inks.dye
+            opaque(inks.dye)
         } else {
             with_alpha(inks.node, LAMP_DIM_ALPHA)
         };
         disc(window, cx, cy, LAMP_RADIUS * frame.u, colour);
         let rim = circle_points(cx, cy, LAMP_RADIUS * frame.u);
-        stroke_path(window, &rim, inks.node, LAMP_RIM * frame.u);
+        stroke_path(window, &rim, opaque(inks.node), LAMP_RIM * frame.u);
     }
 }
 
@@ -409,7 +415,14 @@ fn shell(window: &mut Window, cx: f32, cy: f32, radius: f32, inks: &Inks) {
         // middle (Atlas `gradient(x, y - 12, x, y + 12, L, F, L)`).
         let share = (middle.abs() / radius).clamp(0., 1.);
         let colour = palette_mix(inks.node, inks.paper, share);
-        quad(window, cx - half, cy + top, 2. * half, band + 0.5, colour);
+        quad(
+            window,
+            cx - half,
+            cy + top,
+            2. * half,
+            band + 0.5,
+            opaque(colour),
+        );
     }
 }
 
@@ -436,7 +449,7 @@ fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, inks: &Inks) {
             inks.node,
             TAB_RUN_WIDTH * frame.u,
         );
-        disc(window, ux, uy, TAB_PLUG * frame.u, inks.dye);
-        disc(window, dx, dy, TAB_PLUG * frame.u, inks.companion);
+        disc(window, ux, uy, TAB_PLUG * frame.u, opaque(inks.dye));
+        disc(window, dx, dy, TAB_PLUG * frame.u, opaque(inks.companion));
     }
 }
