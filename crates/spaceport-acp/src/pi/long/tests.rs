@@ -55,7 +55,7 @@ fn a_line_that_is_not_json_is_skipped() {
 }
 
 #[test]
-fn an_oversized_long_line_is_refused() {
+fn agent_end_past_the_long_line_cap_parses_while_dropping_pictures() {
     struct Huge {
         prefix: &'static [u8],
         fill_remaining: usize,
@@ -87,9 +87,18 @@ fn an_oversized_long_line_is_refused() {
     }
 
     let mut line = Huge {
-        prefix: br#"{"type":"agent_end","extra":""#,
+        prefix: br#"{"type":"agent_end","messages":[{"role":"toolResult","content":[{"type":"image","data":""#,
         fill_remaining: crate::rpc::MAX_LONG_LINE + 1024,
-        suffix: br#""}"#,
+        suffix: br#"","mimeType":"image/png"}]},{"role":"assistant","stopReason":"stop","usage":{"input":1,"output":2}}]}"#,
     };
-    assert!(read(&mut line).is_none());
+    assert_eq!(
+        read(&mut line).unwrap(),
+        json!({
+            "type": "agent_end",
+            "messages": [
+                {"role": "toolResult"},
+                {"role": "assistant", "stopReason": "stop", "usage": {"input": 1, "output": 2}},
+            ]
+        })
+    );
 }

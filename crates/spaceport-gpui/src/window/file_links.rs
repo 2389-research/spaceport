@@ -18,9 +18,10 @@
 use super::SpaceportWindow;
 use crate::terminal::{PaneLink, RowTarget, pane_link_at};
 use gpui::{Context, Pixels, Point};
+pub(crate) use spaceport_client::local_path::{Unresolved, is_remote as remote, real_path};
 use std::{
     fs::Metadata,
-    path::{Component, Path, PathBuf, Prefix},
+    path::{Path, PathBuf},
 };
 
 /// Extensions of documents the system opens in a viewer or editor rather
@@ -48,19 +49,6 @@ pub(crate) struct FileLink {
     pub(crate) explicit: bool,
 }
 
-/// Why a path has no real one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unresolved {
-    /// A step of the path is not there.
-    Missing,
-    /// A step could not be read, or is not a file name at all.
-    Unreadable,
-    /// The path leads to another machine.
-    Remote,
-    /// More symlinks than a path may follow.
-    Loop,
-}
-
 /// Where a clicked path opens, decided off the UI thread.
 enum Opened {
     System(url::Url),
@@ -83,97 +71,6 @@ impl FileLink {
         let cwd = Path::new(self.cwd.as_deref()?);
         cwd.is_absolute().then(|| cwd.join(path))
     }
-}
-
-/// Symlinks followed while resolving one path, Linux's `MAXSYMLINKS`.
-const MAX_SYMLINKS: usize = 40;
-
-/// Whether `path` may name a share on another machine, which the system
-/// would reach out to, credentials and all, merely to look at. On Windows
-/// only a drive letter is known to be local: a UNC path, a device path, or
-/// a verbatim one such as `\\?\GLOBALROOT\Device\Mup\…` can reach the
-/// network. Elsewhere it is the automounter's `/net` host map or a share
-/// prefix (`//` or `\\`).
-pub(crate) fn remote(path: &Path) -> bool {
-    let raw = path.as_os_str().to_string_lossy();
-    if raw.starts_with("//") || raw.starts_with("\\\\") {
-        return true;
-    }
-    match path.components().next() {
-        Some(Component::Prefix(prefix)) => {
-            !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
-        }
-        _ => cfg!(unix) && path.starts_with("/net"),
-    }
-}
-
-/// `path` with every symlink resolved, one step at a time, so a link that
-/// leads to another machine is refused before anything follows it, unlike
-/// `canonicalize`.
-pub(crate) fn real_path(path: &Path) -> Result<PathBuf, Unresolved> {
-    let unread = |error: std::io::Error| match error.kind() {
-        std::io::ErrorKind::NotFound => Unresolved::Missing,
-        _ => Unresolved::Unreadable,
-    };
-    if remote(path) {
-        return Err(Unresolved::Remote);
-    }
-    let start = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir().map_err(unread)?.join(path)
-    };
-    if remote(&start) {
-        return Err(Unresolved::Remote);
-    }
-    let mut resolved = PathBuf::new();
-    let mut pending: Vec<_> = start
-        .components()
-        .map(|c| c.as_os_str().to_owned())
-        .collect();
-    pending.reverse();
-    let mut followed = 0;
-    while let Some(part) = pending.pop() {
-        let component = Path::new(&part)
-            .components()
-            .next()
-            .ok_or(Unresolved::Unreadable)?;
-        match component {
-            Component::CurDir => continue,
-            Component::ParentDir => {
-                resolved.pop();
-                continue;
-            }
-            // A root or prefix, from the path or an absolute link target,
-            // starts over from there.
-            Component::RootDir | Component::Prefix(_) => resolved.push(&part),
-            Component::Normal(name) => resolved.push(name),
-        }
-        if remote(&resolved) {
-            return Err(Unresolved::Remote);
-        }
-        // A drive prefix needs its following root before filesystem lookup.
-        if matches!(component, Component::Prefix(_)) && !pending.is_empty() {
-            continue;
-        }
-        if !std::fs::symlink_metadata(&resolved)
-            .map_err(unread)?
-            .is_symlink()
-        {
-            continue;
-        }
-        followed += 1;
-        if followed > MAX_SYMLINKS {
-            return Err(Unresolved::Loop);
-        }
-        let target = std::fs::read_link(&resolved).map_err(unread)?;
-        if remote(&target) {
-            return Err(Unresolved::Remote);
-        }
-        resolved.pop();
-        pending.extend(target.components().rev().map(|c| c.as_os_str().to_owned()));
-    }
-    Ok(resolved)
 }
 
 /// What a click on `path` opens, once symlinks are resolved: a plain folder

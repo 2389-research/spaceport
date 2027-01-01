@@ -8,14 +8,14 @@
 //! rather than showing the file as sent.
 
 use std::{
-    fs::File,
     io::Read,
-    path::{Component, Path, PathBuf, Prefix},
+    path::{Path, PathBuf},
 };
 
 use acp::v1 as wire;
 use base64::Engine as _;
 use spaceport_chat_protocol::{Attachment, Image, ImageType, MAX_IMAGE_DATA, MAX_PROMPT_SIZE};
+pub(crate) use spaceport_client::local_path::is_remote as is_network;
 
 /// Bytes of a text file embedded in a prompt; a larger one is linked. The
 /// file is sent as prompt text, so it takes the same bound as a prompt typed
@@ -81,83 +81,10 @@ pub(crate) struct Prepared {
     pub(crate) loss: Option<Loss>,
 }
 
-/// Symlinks followed while resolving one path, Linux's `MAXSYMLINKS`.
-const MAX_SYMLINKS: usize = 40;
-
-/// Whether `path` may name a network share or device rather than a local file.
-/// On Windows only a drive letter is known to be local; elsewhere `/net` is
-/// the automounter host map and `//` / `\\` are share prefixes.
-pub(crate) fn is_network(path: &Path) -> bool {
-    let raw = path.as_os_str().to_string_lossy();
-    if raw.starts_with("//") || raw.starts_with("\\\\") {
-        return true;
-    }
-    match path.components().next() {
-        Some(Component::Prefix(prefix)) => {
-            !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
-        }
-        _ => cfg!(unix) && path.starts_with("/net"),
-    }
-}
-
 /// Resolves `path` one symlink step at a time, refusing network paths before
 /// anything follows them and bounding symlink depth.
 pub(crate) fn real_local_path(path: &Path) -> Option<PathBuf> {
-    if is_network(path) {
-        return None;
-    }
-    let start = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir().ok()?.join(path)
-    };
-    if is_network(&start) {
-        return None;
-    }
-    let mut resolved = PathBuf::new();
-    let mut pending: Vec<_> = start
-        .components()
-        .map(|component| component.as_os_str().to_owned())
-        .collect();
-    pending.reverse();
-    let mut followed = 0;
-    while let Some(part) = pending.pop() {
-        let component = Path::new(&part).components().next()?;
-        match component {
-            Component::CurDir => continue,
-            Component::ParentDir => {
-                resolved.pop();
-                continue;
-            }
-            Component::RootDir | Component::Prefix(_) => resolved.push(&part),
-            Component::Normal(name) => resolved.push(name),
-        }
-        if is_network(&resolved) {
-            return None;
-        }
-        if matches!(component, Component::Prefix(_)) && !pending.is_empty() {
-            continue;
-        }
-        if !std::fs::symlink_metadata(&resolved).ok()?.is_symlink() {
-            continue;
-        }
-        followed += 1;
-        if followed > MAX_SYMLINKS {
-            return None;
-        }
-        let target = std::fs::read_link(&resolved).ok()?;
-        if is_network(&target) {
-            return None;
-        }
-        resolved.pop();
-        pending.extend(
-            target
-                .components()
-                .rev()
-                .map(|component| component.as_os_str().to_owned()),
-        );
-    }
-    Some(resolved)
+    spaceport_client::local_path::real_path(path).ok()
 }
 
 /// Whether `attachment` names a file this program can send: an absolute
@@ -249,7 +176,8 @@ pub(crate) fn image_type(path: &Path) -> Option<ImageType> {
 /// otherwise the reason a prompt cannot carry it.
 pub(crate) fn read(path: &Path, limit: u64) -> Result<Vec<u8>, Loss> {
     let real = real_local_path(path).ok_or(Loss::Unreadable)?;
-    let file = open_without_blocking(&real).map_err(|_| Loss::Unreadable)?;
+    let file =
+        spaceport_client::local_path::open_without_blocking(&real).map_err(|_| Loss::Unreadable)?;
     if !file.metadata().map_err(|_| Loss::Unreadable)?.is_file() {
         return Err(Loss::Unreadable);
     }
@@ -261,19 +189,6 @@ pub(crate) fn read(path: &Path, limit: u64) -> Result<Vec<u8>, Loss> {
         return Err(Loss::TooLarge);
     }
     Ok(bytes)
-}
-
-#[cfg(unix)]
-fn open_without_blocking(path: &Path) -> std::io::Result<File> {
-    use rustix::fs::{Mode, OFlags};
-    let flags =
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NOFOLLOW;
-    Ok(rustix::fs::open(path, flags, Mode::empty())?.into())
-}
-
-#[cfg(not(unix))]
-fn open_without_blocking(path: &Path) -> std::io::Result<File> {
-    File::open(path)
 }
 
 /// The file's own text, `None` when its bytes are not text.

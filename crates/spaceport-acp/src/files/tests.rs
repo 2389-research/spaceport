@@ -219,6 +219,11 @@ fn a_directory_or_network_path_is_unreadable() {
             Err(Loss::Unreadable)
         );
     }
+    #[cfg(windows)]
+    {
+        assert!(!is_network(Path::new(r"\\?\C:\Users\demo\shot.png")));
+        assert!(!is_network(Path::new(r"C:\Users\demo\shot.png")));
+    }
 }
 
 #[cfg(unix)]

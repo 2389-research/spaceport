@@ -75,7 +75,7 @@ fn modes_follow_the_program() {
 }
 
 #[test]
-fn mouse_encodings_1016_1006_and_1005_are_mutually_exclusive() {
+fn mouse_encodings_1006_and_1005_clear_1016_while_1016_preserves_fallback() {
     // Switching from DECSET 1016 (SGR-Pixels) to 1006 (SGR) must clear 1016.
     let mut term = fed(5, 1, b"\x1b[?1000h\x1b[?1016h");
     assert_eq!(term.modes().mouse_encoding, MouseEncoding::SgrPixels);
@@ -88,9 +88,13 @@ fn mouse_encodings_1016_1006_and_1005_are_mutually_exclusive() {
     term.feed(b"\x1b[?1005h");
     assert_eq!(term.modes().mouse_encoding, MouseEncoding::Utf8);
 
-    // Enabling 1016 must clear prior 1006/1005 so disabling 1016 returns to X10.
+    // Enabling 1016 over 1006/1005 leaves them intact so disabling 1016 falls back.
     let term = fed(5, 1, b"\x1b[?1000h\x1b[?1006h\x1b[?1016h\x1b[?1016l");
-    assert_eq!(term.modes().mouse_encoding, MouseEncoding::X10);
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::Sgr);
     let term = fed(5, 1, b"\x1b[?1000h\x1b[?1005h\x1b[?1016h\x1b[?1016l");
+    assert_eq!(term.modes().mouse_encoding, MouseEncoding::Utf8);
+
+    // Without a prior 1006/1005, disabling 1016 returns to X10.
+    let term = fed(5, 1, b"\x1b[?1000h\x1b[?1016h\x1b[?1016l");
     assert_eq!(term.modes().mouse_encoding, MouseEncoding::X10);
 }

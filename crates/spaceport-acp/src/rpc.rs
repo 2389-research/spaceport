@@ -83,8 +83,15 @@ fn classify_value(message: Value) -> Option<Inbound> {
 /// returning `None` when it is not valid JSON or exceeds the limit.
 pub(crate) fn read_long_json<T: serde::de::DeserializeOwned>(line: &mut dyn Read) -> Option<T> {
     let mut limited = line.take(MAX_LONG_LINE as u64 + 1);
-    let value = serde_json::from_reader(&mut limited).ok()?;
-    (limited.limit() > 0).then_some(value)
+    let parsed = serde_json::from_reader(&mut limited);
+    if limited.limit() == 0 {
+        tracing::warn!(
+            limit = MAX_LONG_LINE,
+            "Skipping oversized streaming JSON line"
+        );
+        return None;
+    }
+    parsed.ok()
 }
 
 /// Reads the agent's output on its own thread until it ends or `deliver`

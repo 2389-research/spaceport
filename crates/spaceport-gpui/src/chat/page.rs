@@ -97,7 +97,7 @@ const MAX_FILE: u64 = 4 * 1024 * 1024;
 /// opening, and a FIFO, device, socket or directory is refused before a byte
 /// is read.
 fn read_page(path: &Path) -> Result<Vec<u8>, Error> {
-    use crate::window::file_links::{Unresolved, real_path};
+    use spaceport_client::local_path::{Unresolved, open_without_blocking, real_path};
     use std::io::Read as _;
     let real = real_path(path).map_err(|reason| match reason {
         Unresolved::Remote => Error::Remote,
@@ -120,19 +120,6 @@ fn read_page(path: &Path) -> Result<Vec<u8>, Error> {
         return Err(Error::TooLarge);
     }
     Ok(html)
-}
-
-#[cfg(unix)]
-fn open_without_blocking(path: &Path) -> std::io::Result<std::fs::File> {
-    use rustix::fs::{Mode, OFlags};
-    let flags =
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NOFOLLOW;
-    Ok(rustix::fs::open(path, flags, Mode::empty())?.into())
-}
-
-#[cfg(not(unix))]
-fn open_without_blocking(path: &Path) -> std::io::Result<std::fs::File> {
-    std::fs::File::open(path)
 }
 
 /// Writes a page to `index.html` in a folder of its own, named by what it

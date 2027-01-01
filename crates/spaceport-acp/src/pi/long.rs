@@ -35,15 +35,18 @@ struct Event {
     rest: Map<String, Value>,
 }
 
-/// One long line as the bridge needs it; `None` when it is not JSON or
-/// exceeds [`crate::rpc::MAX_LONG_LINE`].
+/// One long line as the bridge needs it; `None` when it is not JSON.
+///
+/// Streams `message`, `messages`, and `toolResults` directly through [`Kept`]
+/// and [`IgnoredAny`] without bounding the full line, so an `agent_end` with
+/// tens of megabytes of screenshots still finishes the turn.
 pub(super) fn read(line: &mut dyn Read) -> Option<Value> {
     let Event {
         message,
         messages,
         _tool_results: _,
         mut rest,
-    } = crate::rpc::read_long_json(line)?;
+    } = serde_json::from_reader(line).ok()?;
     for (key, kept) in [("message", message), ("messages", messages)] {
         if let Some(Kept(value)) = kept {
             rest.insert(key.to_owned(), value);

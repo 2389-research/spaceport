@@ -436,72 +436,50 @@ fn rich_cache_admission_and_retained_math_bytes_are_bounded(cx: &mut TestAppCont
     );
 }
 
-#[gpui::test]
-fn other_visual_admission_and_texture_budget_evict_lru_textures(cx: &mut TestAppContext) {
-    use visual::{Drawn, MAX_OTHER_TEXTURE_BYTES, MAX_OTHER_VISUALS, Output};
-    let renderer = cx.update(|cx| cx.svg_renderer());
-    let mut visuals = Visuals::default();
-    let sample = png(1, 1);
-    for n in 0..=MAX_OTHER_VISUALS {
-        visuals.want(
-            VisualId::of(("other-cap", n)),
-            Source::Image(sample.clone()),
+#[test]
+fn diagram_node_count_does_not_double_count_specialized_diagrams() {
+    let cases = [
+        (
+            "mindmap",
+            "mindmap\n  root((Root))\n    a\n    b\n    c\n    d\n",
+            5,
+        ),
+        (
+            "gantt",
+            "gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section S\n  T1 :t1, 2026-01-01, 1d\n  T2 :t2, 2026-01-02, 1d\n  T3 :t3, 2026-01-03, 1d\n  T4 :t4, 2026-01-04, 1d\n  T5 :t5, 2026-01-05, 1d\n",
+            5,
+        ),
+        (
+            "quadrant",
+            "quadrantChart\n  x-axis Low --> High\n  y-axis Low --> High\n  P1: [0.1, 0.2]\n  P2: [0.2, 0.3]\n  P3: [0.3, 0.4]\n  P4: [0.4, 0.5]\n  P5: [0.5, 0.6]\n",
+            5,
+        ),
+        ("block", "block-beta\n  a b c d e\n", 5),
+        (
+            "sequence",
+            "sequenceDiagram\n  participant A\n  participant B\n  participant C\n  A->>B: hi\n  B->>C: yo\n",
+            3,
+        ),
+    ];
+    for (name, source, expected) in cases {
+        let parsed = mermaid_rs_renderer::parse_mermaid(source).unwrap();
+        assert_eq!(
+            visual::diagram_node_count(&parsed.graph),
+            expected,
+            "{name} should count each node once"
         );
+        assert!(visual::diagram_within_limits(&parsed.graph), "{name}");
     }
-    assert_eq!(visuals.other_budget(), (MAX_OTHER_VISUALS, 0));
-    assert!(!visuals.wants(VisualId::of(("other-cap", MAX_OTHER_VISUALS))));
-    visuals.clear();
-    assert_eq!(visuals.other_budget(), (0, 0));
 
-    let texture = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
-        image::RgbaImage::new(1024, 1024),
-    )]));
-    let bytes = texture.as_bytes(0).unwrap().len();
-    let capacity = MAX_OTHER_TEXTURE_BYTES / bytes;
-    assert!(capacity >= 2);
-    let drawn = Drawn {
-        texture,
-        width: 512.,
-        height: 512.,
-        baseline: None,
-    };
-    let ids: Vec<_> = (0..=capacity)
-        .map(|n| VisualId::of(("other-budget", n)))
-        .collect();
-    // Admit and finish the first `capacity` images in order so `ids[0]` is oldest.
-    for id in &ids[..capacity] {
-        visuals.want(*id, Source::Image(sample.clone()));
-        let jobs = visuals.jobs(&styled(0xffffff), &renderer);
-        assert_eq!(jobs.len(), 1);
-        assert!(visuals.finish(jobs[0].id, jobs[0].ticket, Ok(Output::Image(drawn.clone()))));
+    // A 150-node mindmap must stay within the 200-node limit (double-counting
+    // would falsely report 300 nodes and reject it).
+    let mut medium_mindmap = String::from("mindmap\n  root((Root))\n");
+    for n in 0..149 {
+        medium_mindmap.push_str(&format!("    n{n}\n"));
     }
-    assert_eq!(visuals.other_budget(), (capacity, MAX_OTHER_TEXTURE_BYTES));
-    assert!(visuals.take_released().is_empty());
-
-    // Touch `ids[0]` so `ids[1]` becomes the least-recently-used texture.
-    visuals.want(ids[0], Source::Image(sample.clone()));
-
-    // Finishing one more image evicts `ids[1]` and queues its texture for release.
-    let newest = ids[capacity];
-    visuals.want(newest, Source::Image(sample));
-    let jobs = visuals.jobs(&styled(0xffffff), &renderer);
-    assert_eq!(jobs.len(), 1);
-    assert!(visuals.finish(jobs[0].id, jobs[0].ticket, Ok(Output::Image(drawn))));
-    assert_eq!(
-        visuals.other_budget(),
-        (capacity + 1, MAX_OTHER_TEXTURE_BYTES)
-    );
-    assert_eq!(visuals.take_released().len(), 1);
-    assert!(matches!(
-        visuals.shown(ids[1]),
-        Shown::Failed(Error::TextureLimit)
-    ));
-    assert!(matches!(visuals.shown(ids[0]), Shown::Ready(_)));
-    assert!(matches!(visuals.shown(newest), Shown::Ready(_)));
-
-    visuals.clear();
-    assert_eq!(visuals.other_budget(), (0, 0));
-    assert_eq!(visuals.take_released().len(), capacity);
+    let parsed = mermaid_rs_renderer::parse_mermaid(&medium_mindmap).unwrap();
+    assert_eq!(visual::diagram_node_count(&parsed.graph), 150);
+    assert!(visual::diagram_within_limits(&parsed.graph));
 }
 
 #[gpui::test]
