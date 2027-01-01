@@ -27,7 +27,7 @@ impl ControlDir {
         Self::create_in(&std::env::temp_dir(), prefix)
     }
 
-    fn create_in(temp: &Path, prefix: &str) -> io::Result<Self> {
+    pub(super) fn create_in(temp: &Path, prefix: &str) -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let mut tries = 0;
         loop {
@@ -86,36 +86,4 @@ impl Drop for ControlDir {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_directory_an_ended_process_left_is_passed_over_and_kept() {
-        let temp = tempfile::tempdir().unwrap();
-        let first = ControlDir::create_in(temp.path(), "mux").unwrap();
-        let name = first.path().file_name().unwrap().to_str().unwrap();
-        let (stem, number) = name.rsplit_once('-').unwrap();
-        let number: u64 = number.parse().unwrap();
-        // What a killed process that had this process's ID would leave.
-        let left: Vec<PathBuf> = (number + 1..number + 9)
-            .map(|number| temp.path().join(format!("{stem}-{number}")))
-            .collect();
-        for path in &left {
-            std::fs::create_dir(path).unwrap();
-        }
-
-        let dir = ControlDir::create_in(temp.path(), "mux").unwrap();
-        assert!(!left.iter().any(|path| path == dir.path()));
-        drop(dir);
-        assert!(left.iter().all(|path| path.is_dir()));
-    }
-
-    #[test]
-    fn a_directory_that_cannot_be_made_is_an_error() {
-        let temp = tempfile::tempdir().unwrap();
-        let missing = temp.path().join("missing");
-        let error = ControlDir::create_in(&missing, "mux").unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
-    }
-}
+mod tests;
