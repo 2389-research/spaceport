@@ -736,12 +736,12 @@ fn the_primitive_bound_covers_every_plate() {
 
 #[test]
 fn workbench_is_style_thirty_eight_and_pins_the_sibling_fallbacks() {
-    // Treatment 38 is Workbench; 36 stays WindowShade, 37 and 39 remain
-    // Callsign until their studies land, and 46 keeps Callsign until D5.
+    // Treatment 38 is Workbench; 36 stays WindowShade, 39 is Tracker, 37
+    // remains Callsign until its study lands, and 46 keeps Callsign until D5.
     assert_eq!(Style::of(Treatment::new(38).unwrap()), Style::Workbench);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
-    assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
