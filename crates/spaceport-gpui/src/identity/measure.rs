@@ -354,10 +354,11 @@ fn expanded_project_room(
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
 /// 108 plate whose 243 px caption lead and 12 px trailing margin leave 135 px
 /// for the caption and whose 219 px title-box maximum is the line's room,
-/// Confetti's 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave
-/// 148 px, Afterimage's 379 × 108 op-art plate whose 190 px centred text
-/// column at x = 132 leaves 37 px lead and 152 px trail, with the 188 px host
-/// line above the 190 px project and ordinal line, Interchange's 399 × 101
+/// Confetti's 366 × 105 Memphis plate whose 219 px centred text column at
+/// x = 178 leaves 68.5 px lead and 78.5 px trail, Afterimage's 379 × 108 op-art
+/// plate whose 190 px centred text column at x = 132 leaves 37 px lead and
+/// 152 px trail, with the 188 px host line above the 190 px project and
+/// ordinal line, Interchange's 399 × 101
 /// wayfinding plate whose 85 px lead and 86 px ordinal box leave 228 px,
 /// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
 /// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
@@ -549,9 +550,13 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// head line whenever the text outgrows the sheet's body, so a full-room title
 /// never reaches the head band (AX-02). Afterimage measures its 40/14 host and
 /// the project/ordinal line, so the plate grows once those outgrow the 108 px
-/// sheet.
+/// sheet. Confetti grows its plate until the scaled 70-unit label face holds
+/// its centred column with the tilt's rise (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
+    if style == Style::Confetti {
+        return confetti::plate_height(text_size);
+    }
     if style == Style::Afterimage {
         let content =
             afterimage::host_size(text_size) + style.project_size(text_size) + metrics.gap;

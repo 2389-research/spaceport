@@ -293,12 +293,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// both themes); Primary always draws its pale study (PRD §41); Broadside
 /// always draws its pale printed stock (the Atlas `volumeInk` paper `#f3e8c8`
 /// for `k = 17` has luminance 0.63, so `dark` is false in both themes);
-/// Confetti draws its light paper field in both themes (PRD §44); Afterimage
-/// always draws its lightly dyed paper (PRD §45); Patchbay always draws its
-/// pale plate (PRD §49); and Callsign, Waybill, Silk, Pennant, Ex Libris and
-/// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
-/// paper in a light theme and on its deep ground in a dark one; PRD §38: the
-/// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
+/// Confetti draws its light paper field and Full-colour parity pastel in both
+/// themes (PRD §44); Afterimage always draws its lightly dyed paper (PRD §45);
+/// Patchbay always draws its pale plate (PRD §49); and Callsign, Waybill, Silk,
+/// Pennant, Ex Libris and Truss keep the polarity of the interface (PRD §36:
+/// Ex Libris draws on book paper in a light theme and on its deep ground in a
+/// dark one; PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -359,7 +359,11 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::International => {
             super::international::stock(wash, ink.color_mode, crate::caption::dark(ink.theme))
         }
-        Style::Confetti => super::confetti::stock(wash, ink.color_mode),
+        Style::Confetti => super::confetti::stock(
+            wash,
+            ink.color_mode,
+            super::confetti::hue(ink.tint, ink.theme.primary()),
+        ),
         Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),
         Style::ContactSheet => super::contactsheet::stock(wash, ink.color_mode),
