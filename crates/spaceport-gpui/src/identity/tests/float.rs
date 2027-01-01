@@ -752,14 +752,16 @@ fn the_primitive_bound_covers_every_plate() {
 
 #[test]
 fn float_is_style_thirty_one_and_pins_the_sibling_fallbacks() {
-    // Treatment 31 is Float, 28 is Bower, 27 is Breakwater and 26 Herbarium.
-    // 29 Gold Seam, 30 Fair Isle and 32 Cut & Paste are not drawn by this
-    // branch yet, so they fall back to Callsign.
+    // Treatment 31 is Float; 26 Herbarium, 27 Breakwater, 28 Bower, 29 Gold
+    // Seam, 30 Fair Isle and 33 Palace are their own, and 32 Cut & Paste is
+    // not drawn by this branch yet so it falls back to Callsign.
     assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Float);
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
-    assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(29).unwrap()), Style::GoldSeam);
+    assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);
+    assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

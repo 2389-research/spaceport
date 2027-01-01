@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Bower 28, Float 31).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Gold Seam 29, Fair Isle 30, Palace 33).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -393,6 +393,204 @@ fn a_bower_plate_swings_only_expanded_with_art_under_a_working_agent(cx: &mut Te
         .expect("the plate stays drawn");
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Gold Seam plate moves its clipped glint along the long diagonal only while
+/// it is expanded and has an accepted dye: its folded tab draws its cracks at
+/// rest, and a covered badge or a plate with no dye asks for no frames (ID-05,
+/// MT-02, PRD §54).
+#[gpui::test]
+fn a_gold_seam_plate_moves_its_glint_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let goldseam = Treatment::new(29).unwrap();
+    let (view, cx) = window_with(141, 46, goldseam, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            goldseam,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Gold Seam plate with a dye moves its glint"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            goldseam,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its cracks at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            goldseam,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no glint"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            goldseam,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the glint its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(368.));
+    assert_eq!(plate.size.height, px(104.));
+    assert!(cx.debug_bounds("identity-goldseam").is_some());
+    // Advancing the corner's clock never moves the words, the speckles or the
+    // repairs: only the glint inside the canvas moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Fair Isle plate walks its bright stitch along the top band only while it
+/// is expanded and has an accepted dye: its folded tab draws its star at rest,
+/// and a covered badge or a plate with no dye asks for no frames (ID-05, MT-02,
+/// D3.30).
+#[gpui::test]
+fn a_fairisle_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let fairisle = Treatment::new(30).unwrap();
+    let (view, cx) = window_with(141, 46, fairisle, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Fair Isle plate with a dye walks its bright stitch"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its star at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no stitch field to walk"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the bright stitch its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(374.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-fairisle").is_some());
+    // Advancing the corner's clock never moves the words or the stitch field:
+    // only the bright stitch inside the canvas walks.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Palace plate chases its bulbs along both rows only while it is expanded
+/// and has an accepted dye: its folded tab draws its mini fan at rest, and a
+/// covered badge or a plate with no dye asks for no frames (ID-05, MT-02,
+/// D3.33).
+#[gpui::test]
+fn a_palace_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let palace = Treatment::new(33).unwrap();
+    let (view, cx) = window_with(141, 46, palace, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Palace plate with a dye runs its chase"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its mini fan at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no bulbs to chase"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the chase its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(390.));
+    assert_eq!(plate.size.height, px(117.));
+    assert!(cx.debug_bounds("identity-palace").is_some());
+    // Advancing the corner's clock never moves the words or the marquee: only
+    // the bulbs inside the canvas chase.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
 }
 
 /// A Float plate raises its five bubbles only while it is expanded and has an

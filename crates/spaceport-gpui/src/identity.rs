@@ -153,6 +153,12 @@
 //!   its `F` arrow ahead of the 41 px host, a separate ordinal at the far end,
 //!   an edge-to-edge route with six ringed stops and a marker travelling it at
 //!   50 units a second, and the folded tab's mini `stopIcon(14, 14, 13)`.
+//! - [`float`] is treatment 31's drawing (PRD §56, Atlas `volumeArt`
+//!   `ix = 15`): a 346 × 92 px Aqua glass plate with a 40-unit lens and its
+//!   vertical gradients, `C`'s clear, dark, light or heavy dark rim, a rotating
+//!   specular ellipse, `F`'s one-to-five dimples and five rising bubbles, and
+//!   the folded tab's mini lens with a single centred or radius-6 dimple
+//!   arrangement.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -184,12 +190,20 @@
 //!   field, a paper label of solid ground behind the centred project and host
 //!   lines with a double gold border, two medallions whose blossoms swing, and
 //!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
-//! - [`float`] is treatment 31's drawing (PRD §56, Atlas `volumeArt`
-//!   `ix = 15`): a 346 × 92 px Aqua glass plate with a 40-unit lens and its
-//!   vertical gradients, `C`'s clear, dark, light or heavy dark rim, a rotating
-//!   specular ellipse, `F`'s one-to-five dimples and five rising bubbles, and
-//!   the folded tab's mini lens with a single centred or radius-6 dimple
-//!   arrangement.
+//! - [`goldseam`] is treatment 29's drawing (PRD §54, Atlas `volumeArt`
+//!   `ix = 13`): a 368 × 104 px kintsugi plate clipped by `.folio.t28`, 63
+//!   glaze speckles and `F + 2` main repairs with three stray boundary seams
+//!   of the dyed gold, a glint of radius 15 along the long diagonal, and the
+//!   folded tab's `F + 2` cracks.
+//! - [`fairisle`] is treatment 30's drawing (D3.30, Atlas `volumeArt`
+//!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
+//!   bright stitch walking its top band at 8 columns a second, and the folded
+//!   tab's mini star.
+//! - [`palace`] is treatment 33's drawing (D3.33, Atlas `volumeArt`
+//!   `ix = 17`): a 390 × 117 px stepped marquee plate with `1 + C` frames, two
+//!   five-bar fans, the centred host above the project and ordinal line and a
+//!   chase of 29 bulbs at eight steps a second, and the folded tab's mini fan
+//!   with `C` dark crossbands and its inset accent outline.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -246,6 +260,9 @@ pub mod error;
 /// Treatment 11's ex libris: the bookplate, its double hairline frame and the
 /// engraved seal (#1843).
 pub(crate) mod exlibris;
+/// Treatment 30's Fair Isle: the 62 × 18 stitch field, the bright travelling
+/// stitch and the folded star (#1994).
+pub(crate) mod fairisle;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
@@ -259,6 +276,10 @@ pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 29's gold seam: the clipped kintsugi plate, its 63 glaze
+/// speckles, the repair network, the diagonal glint and the folded tab's
+/// cracks (#1993).
+pub(crate) mod goldseam;
 /// Treatment 12's gridline: the slanted number panel, livery, racing stripe
 /// and folded grid (#1844).
 pub(crate) mod gridline;
@@ -300,6 +321,9 @@ pub(crate) mod outline;
 )]
 pub(crate) mod owner;
 pub(crate) mod paint;
+/// Treatment 33's palace: the stepped marquee plate, its frames, fans, chasing
+/// bulbs and folded fan with crossbands (#1997).
+pub(crate) mod palace;
 pub(crate) mod palette;
 pub(crate) mod patchbay;
 /// Treatment 06's pennant: the flag cloth, its seam and second-ink strip and
