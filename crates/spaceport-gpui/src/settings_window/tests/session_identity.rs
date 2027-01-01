@@ -14,6 +14,8 @@ use spaceport_settings::{Motion, SessionIdentity, StartingSize, Tint, Treatment}
 use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod afterimage;
+mod broadside;
 mod cassette;
 mod contactsheet;
 mod exlibris;

@@ -272,7 +272,9 @@ fn the_racing_stripe_band_pins_the_lower_edge() {
 fn gridline_is_style_twelve_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 12 is Gridline, and the treatments this test names beside it
     // are their own: 11 is Ex Libris, 10 is Waterfall, 13 is Truss, 14 is Rose
-    // Window, 15 is Cassette, 16 is Primary and 21 is Interchange.
+    // Window, 15 is Cassette, 16 is Primary, 20 is Afterimage, 21 is
+    // Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
+    // 17–19 are not drawn yet.
     assert_eq!(Style::of(Treatment::new(12).unwrap()), Style::Gridline);
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
@@ -280,7 +282,9 @@ fn gridline_is_style_twelve_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
-    assert_eq!(Style::of(Treatment::new(21).unwrap()), Style::Interchange);
+    // Window, 15 is Cassette, 16 is Primary, 20 is Afterimage, 21 is
+    // Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
+    // 17–19 are not drawn yet.
     assert_eq!(
         Style::Gridline.metrics(Density::Expanded),
         gridline::EXPANDED

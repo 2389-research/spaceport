@@ -31,6 +31,8 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::afterimage;
+use super::broadside;
 use super::cassette;
 use super::contactsheet;
 use super::departures;
@@ -305,13 +307,15 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// 383 × 116 exploded axonometric whose 38% lead and 12 px trailing margin
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
-/// whose 5% lead and 154.4 px window strip leave 212.3 px, Interchange's
-/// 399 × 101 wayfinding plate whose 42 px lead past the station sign and 12 px
-/// trailing room leave 345 px, less the ordinal it stands apart at the far end,
-/// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
-/// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
-/// plate whose 144 px text lead and 34 px trailing margin leave 208 px
-/// (PRD §26–§41, §46, §47, §50, LY-01).
+/// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
+/// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px,
+/// Afterimage's 379 × 108 op-art plate whose centred 240 px nameplate's margin
+/// and 10 px pad leave 220 px, Interchange's 399 × 101 wayfinding plate whose
+/// 42 px lead past the station sign and 12 px trailing room leave 345 px, less
+/// the ordinal it stands apart at the far end, Flyback's 370 × 116 chronograph
+/// plate whose 128 px text lead and 32 px trailing margin leave 210 px or
+/// Phase Portrait's 386 × 108 oscilloscope plate whose 144 px text lead and
+/// 34 px trailing margin leave 208 px (PRD §26–§43, §45–§47, §50, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -475,7 +479,9 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// canvas, so a grown plate grows the title area above the stripe by that
 /// share. Interchange's route takes a band at the plate's foot below every
 /// detour the line and its marker reach, so a grown plate keeps the words above
-/// that band.
+/// that band. Broadside reserves the tilted title's full-room rise below the
+/// head line whenever the text outgrows the sheet's body, so a full-room title
+/// never reaches the head band (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
@@ -512,6 +518,12 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             standard + band
         };
     }
+    if style == Style::Broadside {
+        return metrics
+            .height
+            .max(standard)
+            .max(broadside::tilted_height(text_size));
+    }
     metrics.height.max(standard)
 }
 
@@ -546,11 +558,14 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
 /// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
 /// rosette box, Cassette's tape plate and its tab's 26 px reel box, Primary's
-/// plate and its tab's 26 px study box, Interchange's wayfinding plate and its
-/// tab's 26 px sign box, Flyback's chronograph plate and its tab's 26 px watch
-/// box, Contact Sheet's film plate and its tab's 26 px landscape box, or Phase
-/// Portrait's oscilloscope plate and its tab's 26 px scope box, which stay on
-/// the physical left in every locale (PRD §27–§41, §46, §47, §48, §50).
+/// plate and its tab's 26 px study box, Broadside's Constructivist plate and
+/// its tab's 26 px shard box, Afterimage's op-art plate and its tab's 28 px
+/// checker box, Interchange's wayfinding plate and its tab's 26 px sign box,
+/// Flyback's chronograph plate and its tab's 26 px watch box, Contact Sheet's
+/// film plate and its tab's 26 px landscape box, Patchbay's modular plate and
+/// its tab's 26 px socket box or Phase Portrait's oscilloscope plate and its
+/// tab's 26 px scope box, which stay on the physical left in every locale
+/// (PRD §27–§41, §43, §45–§50).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -588,6 +603,10 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Cassette, Density::Tab) => cassette::tab_box(rect, metrics),
         (Style::Primary, Density::Expanded) => primary::art_box(rect),
         (Style::Primary, Density::Tab) => primary::tab_box(rect, metrics),
+        (Style::Broadside, Density::Expanded) => broadside::art_box(rect),
+        (Style::Broadside, Density::Tab) => broadside::tab_box(rect, metrics),
+        (Style::Afterimage, Density::Expanded) => afterimage::art_box(rect),
+        (Style::Afterimage, Density::Tab) => afterimage::tab_box(rect, metrics),
         (Style::Interchange, Density::Expanded) => interchange::art_box(rect),
         (Style::Interchange, Density::Tab) => interchange::tab_box(rect, metrics),
         (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
