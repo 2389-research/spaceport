@@ -43,7 +43,6 @@ use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
 use super::fairisle;
-use super::float;
 use super::flyback;
 use super::goldseam;
 use super::gridline;
@@ -766,8 +765,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
         (Style::Palace, Density::Expanded) => palace::art_box(rect),
         (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
-        (Style::Float, Density::Expanded) => float::art_box(rect),
-        (Style::Float, Density::Tab) => float::tab_box(rect, metrics),
+        (Style::Float, Density::Expanded) => crate::identity::float::art_box(rect),
+        (Style::Float, Density::Tab) => crate::identity::float::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
         (Style::RasterRush, Density::Expanded) => rasterrush::art_box(rect),
@@ -948,11 +947,9 @@ pub(crate) fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f3
     (inputs.advance)(role, &sample.shaped(), size) - (inputs.advance)(role, "a", size)
 }
 
-/// `text` cut to fit `room`, between grapheme clusters and marked with an
-/// ellipsis in the middle when anything was dropped (AX-02: "trim the middle
-/// with distinct ends"). The cut point is measured — the longest prefix and
-/// suffix that fit with their ellipsis — and the ends are whole grapheme
-/// clusters, so neither a glyph width nor a character count is assumed.
+/// `text` cut to fit `room`, between grapheme clusters and marked with an ellipsis in the middle
+/// when anything was dropped (AX-02: "trim the middle with distinct ends"). The cut point is
+/// measured — the longest prefix and suffix that fit with their ellipsis — and the ends are whole grapheme clusters, so neither a glyph width nor a character count is assumed.
 pub(crate) fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();
