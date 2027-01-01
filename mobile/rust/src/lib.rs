@@ -16,9 +16,10 @@ pub use controller::{
 pub use history::{HistoryCursor, HistoryMatch, HistorySearch};
 pub use idle::{IdleAgeGroup, IdleSample, idle_age_group, use_saved_idle};
 pub use projection::{
-    HostChallenge, InputTarget, MobileAgentObservation, MobileCell, MobileCoverage, MobilePane,
-    MobilePaneMap, MobilePaneRect, MobileReading, MobileScroll, MobileTab, MobileTerminal,
-    MobileView, MobileWorkspace,
+    HostChallenge, InputTarget, MobileAgentObservation, MobileCell, MobileCoverage, MobileImage,
+    MobileImageFormat, MobileImagePlacement, MobileImageScene, MobilePane, MobilePaneMap,
+    MobilePaneRect, MobileReading, MobileScroll, MobileTab, MobileTerminal, MobileView,
+    MobileWorkspace,
 };
 pub use roster::{MobileRoster, MobileRosterRequest};
 pub use ssh::*;

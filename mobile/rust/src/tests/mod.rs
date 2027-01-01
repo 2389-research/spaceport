@@ -273,6 +273,7 @@ mod resume;
 
 mod idle_evidence;
 
+mod direct_images;
 mod direct_terminal;
 
 mod briefing_roster;

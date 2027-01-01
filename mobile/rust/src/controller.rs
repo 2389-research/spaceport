@@ -2,6 +2,7 @@
 // ABOUTME: Drains the worker continuously and coalesces display updates for Swift.
 #[path = "history.rs"]
 pub(crate) mod history;
+mod images;
 pub(crate) mod pane_tools;
 mod parked_roster;
 use crate::{
@@ -10,8 +11,8 @@ use crate::{
     },
     reconnect::{self, ReconnectCause, ReconnectFailure},
     ssh::{
-        EnclaveSigner, EnrollmentRequest, MobilePty, PtyRoutes, SshAuth, SshError, SshHost,
-        open_bridge,
+        EnclaveSigner, EnrollmentRequest, MobilePty, PtyRoutes, PtySize, SshAuth, SshError,
+        SshHost, open_bridge,
     },
 };
 pub(crate) use parked_roster::ParkedRosterCheck;
@@ -209,12 +210,17 @@ impl MobileSession {
         target: InputTarget,
         cols: u16,
         rows: u16,
+        cell_width: u32,
+        cell_height: u32,
     ) -> Result<Arc<MobilePty>, MobileError> {
         if self.handle.is_disconnected() {
             return Err(MobileError::Disconnected);
         }
-        self.routes
-            .attach(self.projection.clone(), target, cols, rows)
+        self.routes.attach(
+            self.projection.clone(),
+            target,
+            PtySize::new(cols, rows, cell_width, cell_height)?,
+        )
     }
 
     /// Leave the bridge attached while refusing input from the old presentation.
@@ -852,6 +858,7 @@ fn drain(
                         reconnect::attempt_succeeded(attempt);
                     }
                 }
+                Ok(ClientEvent::SurfaceImages(images)) => state.images = images,
                 Ok(ClientEvent::Surface(s)) => state.surface(s),
                 Ok(ClientEvent::Response {
                     request_id,

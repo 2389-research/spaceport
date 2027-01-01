@@ -42,6 +42,12 @@ Only explicit disposable test fixtures may launch a test server.
   The JVM suite also checks Briefing retries in `BriefingVisit.kt` and `BriefingRosterScreen.kt` through BriefingShortcutTest.
   On a fresh emulator, run RetainedDraftSceneTest with `disposableDraftScene=true` to check Cancel in `DraftLossAsk.kt`.
   On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
+  Run TerminalImagesTests for image decoding limits and placement in `TerminalImages.swift`.
+  GhosttyPaneTests checks the cell size in each resize from `GhosttyPaneView.swift`.
+  With the disposable SSH fixture, run TerminalImageWorkflowTests for images in `DirectPaneAttachment.swift`.
+  In `mobile/rust`, run `cargo test --locked --lib direct_images` for `projection/images.rs` and `controller/images.rs`.
+  Set `HERDR_TEST_BINARY` and `HERDR_TEST_TMPDIR=/tmp`, then add `-- --ignored` to scroll an image on a live daemon.
+  Run `cargo test --locked --lib ssh::tests::pty` for pixel sizes in `ssh/pty.rs` and `ssh/pty/channel.rs`.
   Run SessionWorkflowTests.testToolbarKeyOffersDeleteOnlyWhenAnotherKeyRemains for swipe actions in `MobileSettings.swift`.
   Run TerminalInputTests for popup keyboard focus and teardown in `TerminalInput.swift`.
   Run PaneKeyboardHandoffTests for direct pane focus in `PaneKeyboardHandoff.swift`.
