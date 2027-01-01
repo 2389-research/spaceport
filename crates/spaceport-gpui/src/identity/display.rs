@@ -154,7 +154,7 @@ impl Density {
 /// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
 /// 19 Confetti, 20 Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet,
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
-/// 29 Gold Seam, 30 Fair Isle, 32 Cut & Paste, 33 Palace, 35 Raster Rush,
+/// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 35 Raster Rush,
 /// and Callsign for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
@@ -277,7 +277,6 @@ impl Style {
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28,
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
     /// Raster Rush for 35, and Callsign for every other treatment (PRD EN-03).
-    /// and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,

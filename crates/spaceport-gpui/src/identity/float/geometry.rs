@@ -3,7 +3,9 @@
 
 use spaceport_settings::contrast::luminance;
 
-use super::super::display::{Density, Metrics};
+#[cfg(test)]
+use super::super::display::Density;
+use super::super::display::Metrics;
 use super::super::measure::Rect;
 use super::super::palette;
 

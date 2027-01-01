@@ -464,10 +464,9 @@ fn stroke_disc(
     stroke_points(window, &points, colour, alpha, width);
 }
 
-/// Paints the expanded glass plate in the Atlas's order: the field gradient,
-/// the label plane, the lens, its rim, the centre disc, the glint, the dimples
-/// and the rising bubbles (Atlas `volumeArt`, `ix === 15`).
-fn paint_expanded(window: &mut Window, frame: super::Frame, scene: &Scene, inks: Inks) {
+/// Paints the expanded plate's five-stop vertical field (Atlas
+/// `gradient(0,0,0,H,L,L+'33',B+'3a',F+'32',L+'66')`).
+fn paint_field(window: &mut Window, frame: super::Frame, inks: Inks) {
     let light = inks.ground;
     let (x, _, width, _) = frame.rect(0., 0., PLATE_WIDTH, PLATE_HEIGHT);
     let plate = plate_stops(light, inks.companion, inks.deep);
@@ -484,6 +483,12 @@ fn paint_expanded(window: &mut Window, frame: super::Frame, scene: &Scene, inks:
             pair[1],
         );
     }
+}
+
+/// Paints the label plane, outer and inner glass lenses, `C`'s rim and the
+/// centre disc.
+fn paint_lens(window: &mut Window, frame: super::Frame, scene: &Scene, inks: Inks) {
+    let light = inks.ground;
     rounded_quad(window, &frame, LABEL_BOX, LABEL_RADIUS, light, LABEL_ALPHA);
     let outer = outer_stops(light, inks.accent, inks.deep);
     fill_circle_gradient(
@@ -540,22 +545,32 @@ fn paint_expanded(window: &mut Window, frame: super::Frame, scene: &Scene, inks:
         inks.centre.0,
         inks.centre.1,
     );
-    if let Some((from, to)) = glint_intersection(scene.cut) {
-        let outline: Vec<(f32, f32)> = glint_outline(scene.cut)
-            .into_iter()
-            .map(|(x, y)| frame.point(x, y))
-            .collect();
-        let glint = clip_slab(&outline, frame.y + from * frame.u, frame.y + to * frame.u);
-        let stops = glint_stops(light);
-        fill_points_gradient(
-            window,
-            &glint,
-            gradient_at(&stops, GLINT_TOP, GLINT_BOTTOM, from),
-            gradient_at(&stops, GLINT_TOP, GLINT_BOTTOM, to),
-        );
-    }
+}
+
+/// Paints `C`'s specular glint when it intersects the glass' visible band.
+fn paint_glint(window: &mut Window, frame: super::Frame, cut: u8, light: u32) {
+    let Some((from, to)) = glint_intersection(cut) else {
+        return;
+    };
+    let outline: Vec<(f32, f32)> = glint_outline(cut)
+        .into_iter()
+        .map(|(x, y)| frame.point(x, y))
+        .collect();
+    let glint = clip_slab(&outline, frame.y + from * frame.u, frame.y + to * frame.u);
+    let stops = glint_stops(light);
+    fill_points_gradient(
+        window,
+        &glint,
+        gradient_at(&stops, GLINT_TOP, GLINT_BOTTOM, from),
+        gradient_at(&stops, GLINT_TOP, GLINT_BOTTOM, to),
+    );
+}
+
+/// Paints `F`'s one to five dimples around the lens centre.
+fn paint_dimples(window: &mut Window, frame: super::Frame, form: u8, inks: Inks) {
+    let light = inks.ground;
     let stops = dimple_stops(light, inks.companion, inks.deep);
-    for dimple in expanded_dimples(scene.form) {
+    for dimple in expanded_dimples(form) {
         fill_circle_gradient(
             window,
             &frame,
@@ -575,7 +590,11 @@ fn paint_expanded(window: &mut Window, frame: super::Frame, scene: &Scene, inks:
             dimple.stroke * frame.u,
         );
     }
-    for bubble in bubbles_at(scene.rise) {
+}
+
+/// Paints the five rising bubbles at `rise`.
+fn paint_bubbles(window: &mut Window, frame: super::Frame, rise: f64, light: u32) {
+    for bubble in bubbles_at(rise) {
         fill_disc(
             window,
             &frame,
@@ -585,6 +604,17 @@ fn paint_expanded(window: &mut Window, frame: super::Frame, scene: &Scene, inks:
             BUBBLE_ALPHA,
         );
     }
+}
+
+/// Paints the expanded glass plate in the Atlas's order: the field gradient,
+/// the label plane, the lens, its rim, the centre disc, the glint, the dimples
+/// and the rising bubbles (Atlas `volumeArt`, `ix === 15`).
+fn paint_expanded(window: &mut Window, frame: super::Frame, scene: &Scene, inks: Inks) {
+    paint_field(window, frame, inks);
+    paint_lens(window, frame, scene, inks);
+    paint_glint(window, frame, scene.cut, inks.ground);
+    paint_dimples(window, frame, scene.form, inks);
+    paint_bubbles(window, frame, scene.rise, inks.ground);
 }
 
 /// Paints the folded tab's 28-unit mini lens: the gradient lens, `C`'s rim, the

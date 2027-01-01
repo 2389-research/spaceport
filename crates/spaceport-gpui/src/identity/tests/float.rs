@@ -254,6 +254,11 @@ fn the_folded_tab_keeps_the_lens_box_and_pill_corners() {
 }
 
 #[test]
+#[allow(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "2027-01-01: pins one Atlas case table exhaustively in a single test"
+)]
 fn the_lens_rims_and_glint_follow_the_four_cuts() {
     // The rim at radius 33: clear, dark (6), light (6) or heavy dark (15).
     assert_eq!(float::LENS_RIM_RADIUS, 33.);
@@ -342,6 +347,11 @@ fn the_folded_tab_rims_glint_and_dimple_polarity_follow_the_cuts() {
 }
 
 #[test]
+#[allow(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "2027-01-01: pins one Atlas case table exhaustively in a single test"
+)]
 fn the_dimples_are_one_large_or_one_plus_f_around_the_lens() {
     // F = 0 centres one 13-unit dimple; F = 1…4 places 1 + F 9-unit dimples on
     // radius 15 about (48, 46).
@@ -437,6 +447,11 @@ fn the_bubbles_rise_only_on_the_expanded_plate() {
 }
 
 #[test]
+#[allow(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "2027-01-01: pins one Atlas case table exhaustively in a single test"
+)]
 fn the_gradients_pin_their_stops_and_segments() {
     let light = 0xE6F4FF;
     let accent = 0xFF5B23;
@@ -542,6 +557,11 @@ fn the_gradients_pin_their_stops_and_segments() {
 }
 
 #[test]
+#[allow(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "2027-01-01: pins one Atlas case table exhaustively in a single test"
+)]
 fn the_inks_follow_the_volume_ink_model() {
     let theme = Theme::builtin("Default").expect("the default theme");
     let light = Theme::builtin("Catppuccin Latte").expect("a light theme");
@@ -753,8 +773,8 @@ fn the_primitive_bound_covers_every_plate() {
 #[test]
 fn float_is_style_thirty_one_and_pins_the_sibling_fallbacks() {
     // Treatment 31 is Float; 26 Herbarium, 27 Breakwater, 28 Bower, 29 Gold
-    // Seam, 30 Fair Isle and 33 Palace are their own, and 32 Cut & Paste is
-    // not drawn by this branch yet so it falls back to Callsign.
+    // Seam, 30 Fair Isle, 32 Cut & Paste, 33 Palace and 35 Raster Rush are
+    // their own, and 34/36 fall back to Callsign on this branch.
     assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Float);
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
