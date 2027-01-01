@@ -163,6 +163,11 @@
 //!   sky, sun, three terrain bands, `1 + F` trees and 680 fixed grain
 //!   particles, a 26-unit glint sweeping the aperture at 41 units a second, and
 //!   the folded tab's mountain, sun and `C` knockout bands.
+//! - [`bower`] is treatment 28's drawing (PRD §53, Atlas `volumeArt`
+//!   `ix = 12`): a 393 × 116 px Arts and Crafts plate with a 60-tile botanical
+//!   field, a paper label of solid ground behind the centred project and host
+//!   lines with a double gold border, two medallions whose blossoms swing, and
+//!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
 
 //! - [`phaseportrait`] is treatment 25's drawing (PRD §50): a 386 × 108 px
 //!   analog oscilloscope with a 119 × 94 scope, a ten-by-eight graticule and
@@ -190,6 +195,10 @@ pub(crate) mod afterimage;
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
+/// Treatment 28's bower: the 60-tile botanical field, the paper label, its
+/// double gold border, the two swinging medallions and the folded flower
+/// (#1992).
+pub(crate) mod bower;
 /// Treatment 18's broadside: the dyed disc, the cross diagonal wedges, the
 /// shard group and the folded shards (#1946).
 pub(crate) mod broadside;

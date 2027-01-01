@@ -12,9 +12,9 @@
 //! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris,
 //! Gridline, Truss, Rose Window, Cassette, Primary, International, Broadside,
 //! Confetti,
-//! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay and Phase Portrait
-//! differ in geometry and art (PRD §26–§50) and state the same facts in the
-//! same order, so the list a painter draws is composed here once.
+//! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait and
+//! Bower differ in geometry and art (PRD §26–§53) and state the same facts in
+//! the same order, so the list a painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -28,6 +28,7 @@
 use spaceport_settings::Treatment;
 
 use super::afterimage;
+use super::bower;
 use super::broadside;
 use super::cassette;
 use super::confetti;
@@ -143,8 +144,8 @@ impl Density {
 /// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
 /// 19 Confetti, 20
 /// Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet, 24 Patchbay, 25
-/// Phase Portrait, and Callsign for 01 or any treatment this build does not
-/// draw.
+/// Phase Portrait, 28 Bower, and Callsign for 01 or any treatment this build
+/// does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -218,6 +219,10 @@ pub(crate) enum Style {
     /// Treatment 25, Phase Portrait: the analog oscilloscope with its scope,
     /// graticule, phase curve and moving point.
     PhasePortrait,
+    /// Treatment 28, Bower: the Arts and Crafts plate with its 60-tile
+    /// botanical field, paper label of solid ground behind the words, double
+    /// gold border, two swinging medallions and folded flower.
+    Bower,
 }
 
 impl Style {
@@ -227,7 +232,8 @@ impl Style {
     /// Truss for 13, Rose Window for 14, Cassette for 15, Primary for 16,
     /// Broadside for 18, Confetti for 19, Afterimage for 20, Interchange for
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
-    /// Portrait for 25, and Callsign for every other treatment (PRD EN-03).
+    /// Portrait for 25, Bower for 28, and Callsign for every other treatment
+    /// (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -254,6 +260,7 @@ impl Style {
             contactsheet::TREATMENT => Self::ContactSheet,
             patchbay::TREATMENT => Self::Patchbay,
             phaseportrait::TREATMENT => Self::PhasePortrait,
+            bower::TREATMENT => Self::Bower,
             _ => Self::Callsign,
         }
     }
@@ -295,6 +302,7 @@ impl Style {
             Self::ContactSheet => Self::pick(density, contactsheet::EXPANDED, contactsheet::TAB),
             Self::Patchbay => Self::pick(density, patchbay::EXPANDED, patchbay::TAB),
             Self::PhasePortrait => Self::pick(density, phaseportrait::EXPANDED, phaseportrait::TAB),
+            Self::Bower => Self::pick(density, bower::EXPANDED, bower::TAB),
         }
     }
 
@@ -314,8 +322,9 @@ impl Style {
     /// draws it at 1.0× (PRD §45), Interchange draws it at the body size (Atlas
     /// `mono(proj, 87, 67, 14)`), Flyback draws it at 1.8824× (PRD §47),
     /// Contact Sheet draws it at 1.875× (PRD §48), Patchbay draws it at 2.125×
-    /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), and Callsign
-    /// draws it at the body size.
+    /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), Bower draws it
+    /// at 2.125× (the Atlas `center(name, …, 34, …)` over its 16 px detail),
+    /// and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -343,6 +352,7 @@ impl Style {
             Self::ContactSheet => text_size * contactsheet::PROJECT_SCALE,
             Self::Patchbay => text_size * patchbay::PROJECT_SCALE,
             Self::PhasePortrait => text_size * phaseportrait::PROJECT_SCALE,
+            Self::Bower => text_size * bower::PROJECT_SCALE,
         }
     }
 
@@ -351,7 +361,7 @@ impl Style {
     /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline, Truss,
     /// Rose Window, Cassette, Primary, Broadside, Confetti, Afterimage,
     /// Interchange, Flyback, Contact Sheet,
-    /// Patchbay and Phase Portrait.
+    /// Patchbay, Phase Portrait and Bower.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -377,7 +387,8 @@ impl Style {
             | Self::Flyback
             | Self::ContactSheet
             | Self::Patchbay
-            | Self::PhasePortrait => 0.,
+            | Self::PhasePortrait
+            | Self::Bower => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -401,7 +412,8 @@ impl Style {
     /// origin on the 399 px plate (`type(host, 85, 47, 41, …)`), Flyback's
     /// 128 px text lead
     /// (PRD §47), Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's
-    /// 142 px (PRD §49) or Phase Portrait's 144 px text lead (PRD §50).
+    /// 142 px (PRD §49), Phase Portrait's 144 px text lead (PRD §50) or
+    /// Bower's 84 px lead of its 225 px centred text column at x = 196.5.
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -428,6 +440,7 @@ impl Style {
             Self::ContactSheet => contactsheet::TEXT_LEAD,
             Self::Patchbay => patchbay::TEXT_LEAD,
             Self::PhasePortrait => phaseportrait::TEXT_LEAD,
+            Self::Bower => bower::TEXT_LEAD,
         }
     }
 
@@ -445,8 +458,9 @@ impl Style {
     /// centred text column (PRD §45), Interchange's 86 px, the ordinal's own box
     /// at x = 313
     /// (`type('#' + num, 313, 54, 24, …)`), Flyback's 32 px past the rule's end
-    /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49)
-    /// or Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
+    /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49),
+    /// Phase Portrait's 34 px past the project's 208-unit column (PRD §50) or
+    /// Bower's 84 px trailing margin beside its centred text column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -475,6 +489,7 @@ impl Style {
             Self::ContactSheet => contactsheet::TEXT_TRAIL,
             Self::Patchbay => patchbay::TEXT_TRAIL,
             Self::PhasePortrait => phaseportrait::TEXT_TRAIL,
+            Self::Bower => bower::TEXT_TRAIL,
         }
     }
 
@@ -482,9 +497,9 @@ impl Style {
     /// plate's inset, except Orrery's, Sprite's, Silk's, Pennant's, Punchcard's,
     /// Relief's, Departures', Waterfall's, Ex Libris's, Gridline's, Truss's,
     /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
-    /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's and
-    /// Phase Portrait's 12 px, whose insets are their text leads
-    /// (PRD §28–§50).
+    /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
+    /// Phase Portrait's and Bower's 12 px, whose insets are their text leads
+    /// (PRD §28–§53).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -511,6 +526,7 @@ impl Style {
             Self::ContactSheet => contactsheet::V_PAD,
             Self::Patchbay => patchbay::V_PAD,
             Self::PhasePortrait => phaseportrait::V_PAD,
+            Self::Bower => bower::V_PAD,
         }
     }
 }

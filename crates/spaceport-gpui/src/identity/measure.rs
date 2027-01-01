@@ -32,6 +32,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::afterimage;
+use super::bower;
 use super::broadside;
 use super::cassette;
 use super::confetti;
@@ -298,7 +299,8 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// zone (the host row keeps the room the symbol and its gap leaves),
 /// Interchange's mono row clear of the ordinal's own box at x = 313 with the
 /// pane's code beside the project, International's lower row clear of the
-/// registration bar and the code beside it (PRD §42), or every other
+/// registration bar and the code beside it (PRD §42), Bower's 208 px Atlas
+/// name maximum inside its 225 px centred column (PRD §53), or every other
 /// treatment's host column.
 fn expanded_project_room(
     style: Style,
@@ -332,6 +334,7 @@ fn expanded_project_room(
                 });
             (code <= lower).then(|| (lower - code).max(0.))
         }
+        Style::Bower => Some(bower::PROJECT_MAX_WIDTH),
         _ => Some(room),
     }
 }
@@ -361,9 +364,11 @@ fn expanded_project_room(
 /// ordinal line, Interchange's 399 × 101
 /// wayfinding plate whose 85 px lead and 86 px ordinal box leave 228 px,
 /// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
-/// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
-/// plate whose 144 px text lead and 34 px trailing margin leave 208 px
-/// (PRD §26–§50, LY-01).
+/// trailing margin leave 210 px, Phase Portrait's 386 × 108 oscilloscope
+/// plate whose 144 px text lead and 34 px trailing margin leave 208 px or
+/// Bower's 393 × 116 Arts and Crafts plate whose 84 px lead and 84 px trailing
+/// margin leave 225 px, the project elided to the Atlas name maximum of 208
+/// (PRD §26–§53, LY-01).
 /// Fit the expanded project row into `project_room`: Sprite measures titles in
 /// whole bitmap cells where it can (falling back to the shaped advance),
 /// Departures sets the project in fixed cells (PRD §34), and every other style
@@ -551,11 +556,15 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// never reaches the head band (AX-02). Afterimage measures its 40/14 host and
 /// the project/ordinal line, so the plate grows once those outgrow the 108 px
 /// sheet. Confetti grows its plate until the scaled 70-unit label face holds
-/// its centred column with the tilt's rise (AX-02).
+/// its centred column with the tilt's rise (AX-02). Bower grows its plate until
+/// the scaled 287 × 74 inner gold border holds its centred column (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
         return confetti::plate_height(text_size);
+    }
+    if style == Style::Bower {
+        return bower::plate_height(text_size);
     }
     if style == Style::Afterimage {
         let content =
@@ -649,9 +658,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// Interchange's wayfinding plate and its tab's 26 px sign box on the 28-unit
 /// mini canvas, Flyback's chronograph plate and its tab's 26 px watch box,
 /// Contact Sheet's film plate and its tab's 26 px landscape box, Patchbay's
-/// modular plate and its tab's 26 px socket box or Phase Portrait's
-/// oscilloscope plate and its tab's 26 px scope box, which stay on the physical
-/// left in every locale (PRD §27–§50).
+/// modular plate and its tab's 26 px socket box, Phase Portrait's
+/// oscilloscope plate and its tab's 26 px scope box or Bower's Arts and Crafts
+/// plate and its tab's 26 px flower box, which stay on the physical left in
+/// every locale (PRD §27–§53).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -707,6 +717,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
+        (Style::Bower, Density::Expanded) => bower::art_box(rect),
+        (Style::Bower, Density::Tab) => bower::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

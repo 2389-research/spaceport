@@ -28,10 +28,12 @@
 //! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Contact Sheet
 //! its dark film stock (PRD §48), Phase Portrait its dark oscilloscope stock
 //! (PRD §50), Interchange its dark wayfinding paper (PRD §46: the Atlas
-//! `volumeInk` `k = 20` reads `lum(#101a29) < .32`), and Punchcard, Gridline,
-//! Cassette, Primary, Broadside, Confetti and Afterimage always draw their
-//! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so those materials are
-//! derived on the field their sheet states whichever theme the window is in.
+//! `volumeInk` `k = 20` reads `lum(#101a29) < .32`), Bower its dark paper (PRD
+//! §53: the Atlas `volumeInk` `k = 27` reads `lum(#13382b) < .32`), and
+//! Punchcard, Gridline, Cassette, Primary, Broadside, Confetti and Afterimage
+//! always draw their pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so
+//! those materials are derived on the field their sheet states whichever theme
+//! the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -84,8 +86,9 @@ pub(crate) struct Ink<'a> {
     /// Cassette's teeth, International's knockout, Broadside's paper wedge,
     /// Confetti's motif, Afterimage's checker field, Interchange's marker,
     /// Flyback's sweep hand, Contact
-    /// Sheet's glint, Patchbay's chasing lamps and Phase Portrait's moving
-    /// point read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
+    /// Sheet's glint, Patchbay's chasing lamps, Phase Portrait's moving point
+    /// and Bower's medallions read it; Callsign, Waybill, Ex Libris and
+    /// Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -138,11 +141,13 @@ pub(crate) fn badge(
         Style::ContactSheet => super::contactsheet::body(placement, metrics, reading, ink, plate),
         Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
         Style::PhasePortrait => super::phaseportrait::body(placement, metrics, reading, ink, plate),
+        Style::Bower => super::bower::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
     // Punchcard's cut-corner card, Gridline's cut leading edge, International's
-    // square plate and Broadside's clipped `.folio.t17` plate.
+    // square plate, Broadside's clipped `.folio.t17` plate and Bower's clipped
+    // `.folio.t27` plate.
     let own_plate = matches!(
         style,
         Style::Sprite
@@ -151,6 +156,7 @@ pub(crate) fn badge(
             | Style::Gridline
             | Style::Broadside
             | Style::International
+            | Style::Bower
     ) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
@@ -161,9 +167,9 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's, Pennant's, Punchcard's, Gridline's and Broadside's expanded
-    // plates draw their own outline in their body; every other plate is the
-    // rounded box the measure step gave it.
+    // Sprite's, Pennant's, Punchcard's, Gridline's, Broadside's, International's
+    // and Bower's expanded plates draw their own outline in their body; every
+    // other plate is the rounded box the measure step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -310,7 +316,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Flyback
         | Style::ContactSheet
         | Style::Interchange
-        | Style::PhasePortrait => Field::Deep,
+        | Style::PhasePortrait
+        | Style::Bower => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -377,6 +384,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             field,
             crate::caption::dark(ink.theme),
         ),
+        Style::Bower => super::bower::stock(wash, ink.color_mode),
         _ => wash,
     })
 }
