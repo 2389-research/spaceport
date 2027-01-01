@@ -351,12 +351,7 @@ fn expanded_project_room(
 /// whole bitmap cells where it can (falling back to the shaped advance),
 /// Departures sets the project in fixed cells (PRD §34), and every other style
 /// elides with the shared advance. An empty fit clears the row.
-fn fit_project(
-    display: &mut Display,
-    style: Style,
-    project_room: f32,
-    inputs: &Inputs<'_>,
-) {
+fn fit_project(display: &mut Display, style: Style, project_room: f32, inputs: &Inputs<'_>) {
     let Some(project) = &display.project else {
         return;
     };
