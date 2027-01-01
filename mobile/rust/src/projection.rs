@@ -80,6 +80,9 @@ pub struct MobileTerminal {
     /// The focused pane's history position; a popup keeps none.
     #[uniffi(default = None)]
     pub scroll: Option<MobileScroll>,
+    /// Images to draw with these cells, lowest first.
+    #[uniffi(default = [])]
+    pub images: Vec<MobileImagePlacement>,
 }
 
 #[derive(uniffi::Record)]
@@ -789,7 +792,7 @@ impl Projection {
             terminal: self
                 .coherent()
                 .filter(|(_, frame)| !self.direct_attach || frame.popup.is_some())
-                .and_then(|(s, f)| terminal(s, f)),
+                .and_then(|(s, f)| terminal(s, f, self.drawn_images(s, f))),
             input_target: if self.direct_attach {
                 self.direct_target().or_else(|| self.target())
             } else {
@@ -814,7 +817,11 @@ fn status(agent: Option<AgentStatus>) -> &'static str {
     }
 }
 
-fn terminal(snapshot: &ClientShellSnapshot, surface: &PaneSurfaceFrame) -> Option<MobileTerminal> {
+fn terminal(
+    snapshot: &ClientShellSnapshot,
+    surface: &PaneSurfaceFrame,
+    images: Vec<MobileImagePlacement>,
+) -> Option<MobileTerminal> {
     let (frame, rect, scroll) = if let Some(popup) = &surface.popup {
         let frame = &popup.frame;
         (
@@ -868,6 +875,7 @@ fn terminal(snapshot: &ClientShellSnapshot, surface: &PaneSurfaceFrame) -> Optio
         cursor_y: cursor.map(|c| c.y - rect.y),
         hyperlinks: frame.hyperlinks.clone(),
         scroll,
+        images,
     })
 }
 
