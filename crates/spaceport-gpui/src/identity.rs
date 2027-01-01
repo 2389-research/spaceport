@@ -228,6 +228,15 @@
 //!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
 //!   with a leading icon, a centred title capped at 107 units and a trailing
 //!   shade square.
+//! - [`professional`] is treatment 41's drawing (PRD §66, Atlas `vintageArt`
+//!   `i = 5`): a 373 × 111 px Windows 2000 plate with a warm gray chassis, a
+//!   graduated title rail holding the primary machine in its icon well, the
+//!   title line and three window controls, a white document with a navy nav
+//!   strip, the oversized host, three separator rules, the primary and
+//!   secondary machines and eight signal bars that vary at 2 rad/s, a
+//!   three-part status rail and a corner grip; its folded tab is a rolled-up
+//!   strip with an icon well, a centred title capped at 111 units and one
+//!   control bevel.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -366,6 +375,10 @@ pub(crate) mod permutation;
 /// point, and the folded tab's curve (#1953).
 pub(crate) mod phaseportrait;
 pub(crate) mod primary;
+/// Treatment 41's Professional: the warm gray chassis, graduated title rail,
+/// primary machine, separator rules, signal bars and three-part status rail
+/// (#2024).
+pub(crate) mod professional;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
 pub(crate) mod punchcard;

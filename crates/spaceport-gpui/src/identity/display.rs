@@ -14,7 +14,8 @@
 //! Confetti,
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
 //! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace,
-//! Raster Rush and WindowShade differ in geometry and art (PRD §26–§55, §57–§58, §60–§61) and
+//! Raster Rush, WindowShade and Professional differ in geometry and art (PRD
+//! §26–§55, §57–§58, §60–§61, §66) and
 //! state the same facts in the same order, so the list a painter draws is
 //! composed here once.
 //!
@@ -53,6 +54,7 @@ use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
 use super::primary;
+use super::professional;
 use super::punchcard;
 use super::rasterrush;
 use super::relief;
@@ -157,8 +159,8 @@ impl Density {
 /// 19 Confetti, 20 Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet,
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
-/// 35 Raster Rush, 36 WindowShade, and Callsign for 01 or any treatment this
-/// build does not draw.
+/// 35 Raster Rush, 36 WindowShade, 41 Professional, and Callsign for 01 or any
+/// treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -276,6 +278,13 @@ pub(crate) enum Style {
     /// icon, host, ordinal, folder panel and blinking activity light, and the
     /// folded tab's rolled-up title strip.
     WindowShade,
+    /// Treatment 41, Professional: the warm gray Windows 2000 chassis with its
+    /// graduated title rail, icon well, primary machine and three window
+    /// controls, the white document with its nav strip, oversized host, three
+    /// separator rules, primary and secondary machines and eight signal bars,
+    /// the three-part status rail, and the folded tab's rolled-up strip with
+    /// its icon well and one control bevel.
+    Professional,
 }
 
 impl Style {
@@ -287,8 +296,8 @@ impl Style {
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28,
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
-    /// Raster Rush for 35, WindowShade for 36, and Callsign for every other
-    /// treatment (PRD EN-03).
+    /// Raster Rush for 35, WindowShade for 36, Professional for 41, and Callsign
+    /// for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -326,6 +335,7 @@ impl Style {
             twopass::TREATMENT => Self::TwoPass,
             rasterrush::TREATMENT => Self::RasterRush,
             windowshade::TREATMENT => Self::WindowShade,
+            professional::TREATMENT => Self::Professional,
             _ => Self::Callsign,
         }
     }
@@ -378,6 +388,7 @@ impl Style {
             Self::TwoPass => Self::pick(density, twopass::EXPANDED, twopass::TAB),
             Self::RasterRush => Self::pick(density, rasterrush::EXPANDED, rasterrush::TAB),
             Self::WindowShade => Self::pick(density, windowshade::EXPANDED, windowshade::TAB),
+            Self::Professional => Self::pick(density, professional::EXPANDED, professional::TAB),
         }
     }
 
@@ -409,7 +420,9 @@ impl Style {
     /// num2, 195, 87, 13, 'Data', F, 218)`), Raster Rush draws it at the body
     /// size (Atlas `mono(proj, 17, 80, 14, F)`), WindowShade draws it at
     /// 1.2308× the body (Atlas `ctr(project, W / 2, 20, 16, 'UI', …)` against
-    /// its 13 px ordinal line), and Callsign draws it at the body size.
+    /// its 13 px ordinal line), Professional draws it at 1.25× the body (Atlas
+    /// `txt(project + '  –  ' + tag, 31, 20, 15, 'UI', …)` against its 12 px
+    /// status line), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -448,6 +461,7 @@ impl Style {
             Self::TwoPass => text_size * twopass::PROJECT_SCALE,
             Self::RasterRush => text_size * rasterrush::PROJECT_SCALE,
             Self::WindowShade => text_size * windowshade::PROJECT_SCALE,
+            Self::Professional => text_size * professional::PROJECT_SCALE,
         }
     }
 
@@ -458,7 +472,7 @@ impl Style {
     /// Interchange, Flyback, Contact Sheet,
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
-    /// Isle, Cut & Paste, Palace and Raster Rush.
+    /// Isle, Cut & Paste, Palace, Raster Rush, WindowShade and Professional.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -495,7 +509,8 @@ impl Style {
             | Self::Palace
             | Self::TwoPass
             | Self::RasterRush
-            | Self::WindowShade => 0.,
+            | Self::WindowShade
+            | Self::Professional => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -527,8 +542,10 @@ impl Style {
     /// (Atlas `type(name, 16, 54, 29, …)`), Cut & Paste's 25 px host-slip lead,
     /// Palace's 86 px lead of its 218 px centred text column at x = 195 (Atlas
     /// `center(cap + '   /   ' + num2, 195, 87, 13, …)`) or Raster Rush's
-    /// 17 px text lead (Atlas `mono(proj, 17, 80, 14, F)`) or WindowShade's
-    /// 109.5 px lead of its 123-unit centred title column at x = 171.
+    /// 17 px text lead (Atlas `mono(proj, 17, 80, 14, F)`), WindowShade's
+    /// 109.5 px lead of its 123-unit centred title column at x = 171 or
+    /// Professional's 31 px title-rail lead (Atlas `txt(project + '  –  ' + tag,
+    /// 31, 20, 15, …)`).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -566,6 +583,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_LEAD,
             Self::RasterRush => rasterrush::TEXT_LEAD,
             Self::WindowShade => windowshade::TEXT_LEAD,
+            Self::Professional => professional::TEXT_LEAD,
         }
     }
 
@@ -592,8 +610,9 @@ impl Style {
     /// project column, Cut & Paste's 59 px trailing margin past its 306-unit
     /// host band, Palace's 86 px trailing margin beside its 218 px centred
     /// text column or Raster Rush's 188 px past its 199-unit plain-strip
-    /// project column or WindowShade's 109.5 px trailing margin beside its
-    /// centred 123-unit title column.
+    /// project column, WindowShade's 109.5 px trailing margin beside its
+    /// centred 123-unit title column or Professional's 69 px trailing margin
+    /// beside its 273-unit title column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -633,6 +652,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_TRAIL,
             Self::RasterRush => rasterrush::TEXT_TRAIL,
             Self::WindowShade => windowshade::TEXT_TRAIL,
+            Self::Professional => professional::TEXT_TRAIL,
         }
     }
 
@@ -642,9 +662,9 @@ impl Style {
     /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
     /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
     /// Phase Portrait's, Herbarium's, Breakwater's, Bower's, Gold Seam's, Fair
-    /// Isle's, Cut & Paste's, Palace's and Raster Rush's 12 px and
-    /// WindowShade's 10 px sheet pad, whose insets are their text leads
-    /// (PRD §28–§55, §57–§58, §60–§61).
+    /// Isle's, Cut & Paste's, Palace's and Raster Rush's 12 px, WindowShade's
+    /// 10 px sheet pad and Professional's 5 px document pad, whose insets are
+    /// their text leads (PRD §28–§55, §57–§58, §60–§61, §66).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -682,6 +702,7 @@ impl Style {
             Self::TwoPass => twopass::V_PAD,
             Self::RasterRush => rasterrush::V_PAD,
             Self::WindowShade => windowshade::V_PAD,
+            Self::Professional => professional::V_PAD,
         }
     }
 }
