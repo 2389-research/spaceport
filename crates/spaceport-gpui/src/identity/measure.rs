@@ -69,6 +69,7 @@ use super::rosewindow;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
+use super::tracker;
 use super::truss;
 use super::twopass;
 use super::waterfall;
@@ -573,6 +574,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::WindowShade {
         return windowshade::plate_height(text_size);
     }
+    if style == Style::Tracker {
+        return tracker::plate_height(text_size);
+    }
     if style == Style::Pinstripe {
         return pinstripe::plate_height(text_size);
     }
@@ -757,6 +761,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::WindowShade, Density::Expanded) => windowshade::art_box(rect),
         (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
+        (Style::Tracker, Density::Expanded) => tracker::art_box(rect),
+        (Style::Tracker, Density::Tab) => tracker::tab_box(rect, metrics),
         (Style::Pinstripe, Density::Expanded) => pinstripe::art_box(rect),
         (Style::Pinstripe, Density::Tab) => pinstripe::tab_box(rect, metrics),
         (Style::Professional, Density::Expanded) => professional::art_box(rect),

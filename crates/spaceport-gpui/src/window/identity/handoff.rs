@@ -90,8 +90,9 @@ impl SpaceportWindow {
     /// Herbarium's sprig, Breakwater's foreground sea, Bower's medallions,
     /// Gold Seam's diagonal glint, Fair Isle's bright stitch, Cut & Paste's
     /// underline, Palace's chasing bulbs, Raster Rush's scrolling grid lines
-    /// and glint, WindowShade's activity light, Pinstripe's barber pole,
-    /// Professional's signal bars, Workplace's pointer and Inspector's status
+    /// and glint, WindowShade's activity light, Tracker's three-bar meter,
+    /// Pinstripe's barber pole, Professional's signal bars, Workplace's pointer
+    /// and Inspector's status
     /// light do so only on the expanded plate, their folded tabs drawing no
     /// motion. They ask for the corner's frames as a travel does
     /// (ID-05, MT-02,
@@ -135,6 +136,7 @@ impl SpaceportWindow {
             | Style::TwoPass
             | Style::RasterRush
             | Style::WindowShade
+            | Style::Tracker
             | Style::Pinstripe
             | Style::Professional
             | Style::Workplace
