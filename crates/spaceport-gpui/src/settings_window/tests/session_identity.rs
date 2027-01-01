@@ -46,6 +46,7 @@ mod truss;
 mod twopass;
 mod waterfall;
 mod windowshade;
+mod workbench;
 mod workplace;
 
 pub(crate) use support::*;
