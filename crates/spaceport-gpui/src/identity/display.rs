@@ -256,106 +256,43 @@ impl Style {
         }
     }
 
+    /// The geometry a style picks for `density`: one pair of metrics per
+    /// treatment, read once here so the match below stays flat.
+    fn pick(density: Density, expanded: Metrics, tab: Metrics) -> Metrics {
+        match density {
+            Density::Expanded => expanded,
+            Density::Tab => tab,
+        }
+    }
+
     /// The geometry this style draws at `density`.
     pub(crate) fn metrics(self, density: Density) -> Metrics {
         match self {
             Self::Callsign => density.metrics(),
-            Self::Waybill => match density {
-                Density::Expanded => waybill::EXPANDED,
-                Density::Tab => waybill::TAB,
-            },
-            Self::Orrery => match density {
-                Density::Expanded => orrery::EXPANDED,
-                Density::Tab => orrery::TAB,
-            },
-            Self::Sprite => match density {
-                Density::Expanded => sprite::EXPANDED,
-                Density::Tab => sprite::TAB,
-            },
-            Self::Silk => match density {
-                Density::Expanded => silk::EXPANDED,
-                Density::Tab => silk::TAB,
-            },
-            Self::Pennant => match density {
-                Density::Expanded => pennant::EXPANDED,
-                Density::Tab => pennant::TAB,
-            },
-            Self::Punchcard => match density {
-                Density::Expanded => punchcard::EXPANDED,
-                Density::Tab => punchcard::TAB,
-            },
-            Self::Relief => match density {
-                Density::Expanded => relief::EXPANDED,
-                Density::Tab => relief::TAB,
-            },
-            Self::Departures => match density {
-                Density::Expanded => departures::EXPANDED,
-                Density::Tab => departures::TAB,
-            },
-            Self::Waterfall => match density {
-                Density::Expanded => waterfall::EXPANDED,
-                Density::Tab => waterfall::TAB,
-            },
-            Self::ExLibris => match density {
-                Density::Expanded => exlibris::EXPANDED,
-                Density::Tab => exlibris::TAB,
-            },
-            Self::Gridline => match density {
-                Density::Expanded => gridline::EXPANDED,
-                Density::Tab => gridline::TAB,
-            },
-            Self::Truss => match density {
-                Density::Expanded => truss::EXPANDED,
-                Density::Tab => truss::TAB,
-            },
-            Self::RoseWindow => match density {
-                Density::Expanded => rosewindow::EXPANDED,
-                Density::Tab => rosewindow::TAB,
-            },
-            Self::Cassette => match density {
-                Density::Expanded => cassette::EXPANDED,
-                Density::Tab => cassette::TAB,
-            },
-            Self::Primary => match density {
-                Density::Expanded => primary::EXPANDED,
-                Density::Tab => primary::TAB,
-            },
-            Self::International => match density {
-                Density::Expanded => international::EXPANDED,
-                Density::Tab => international::TAB,
-            },
-            Self::Broadside => match density {
-                Density::Expanded => broadside::EXPANDED,
-                Density::Tab => broadside::TAB,
-            },
-            Self::Confetti => match density {
-                Density::Expanded => confetti::EXPANDED,
-                Density::Tab => confetti::TAB,
-            },
-            Self::Afterimage => match density {
-                Density::Expanded => afterimage::EXPANDED,
-                Density::Tab => afterimage::TAB,
-            },
-            Self::Interchange => match density {
-                Density::Expanded => interchange::EXPANDED,
-                Density::Tab => interchange::TAB,
-            },
-            Self::Flyback => match density {
-                Density::Expanded => flyback::EXPANDED,
-                Density::Tab => flyback::TAB,
-            },
-            Self::ContactSheet => match density {
-                Density::Expanded => contactsheet::EXPANDED,
-                Density::Tab => contactsheet::TAB,
-            },
-            Self::Patchbay => match density {
-                Density::Expanded => patchbay::EXPANDED,
-                Density::Tab => patchbay::TAB,
-            },
-            Self::PhasePortrait => match density {
-                Density::Expanded => phaseportrait::EXPANDED,
-                Density::Tab => phaseportrait::TAB,
-            },
+            Self::Waybill => Self::pick(density, waybill::EXPANDED, waybill::TAB),
+            Self::Orrery => Self::pick(density, orrery::EXPANDED, orrery::TAB),
+            Self::Sprite => Self::pick(density, sprite::EXPANDED, sprite::TAB),
+            Self::Silk => Self::pick(density, silk::EXPANDED, silk::TAB),
+            Self::Pennant => Self::pick(density, pennant::EXPANDED, pennant::TAB),
+            Self::Punchcard => Self::pick(density, punchcard::EXPANDED, punchcard::TAB),
+            Self::Relief => Self::pick(density, relief::EXPANDED, relief::TAB),
+            Self::Departures => Self::pick(density, departures::EXPANDED, departures::TAB),
+            Self::Waterfall => Self::pick(density, waterfall::EXPANDED, waterfall::TAB),
+            Self::ExLibris => Self::pick(density, exlibris::EXPANDED, exlibris::TAB),
+            Self::Gridline => Self::pick(density, gridline::EXPANDED, gridline::TAB),
+            Self::Truss => Self::pick(density, truss::EXPANDED, truss::TAB),
+            Self::RoseWindow => Self::pick(density, rosewindow::EXPANDED, rosewindow::TAB),
+            Self::Cassette => Self::pick(density, cassette::EXPANDED, cassette::TAB),
+            Self::Primary => Self::pick(density, primary::EXPANDED, primary::TAB),
+            Self::International => Self::pick(density, international::EXPANDED, international::TAB),
+            Self::Broadside => Self::pick(density, broadside::EXPANDED, broadside::TAB),
+            Self::Confetti => Self::pick(density, confetti::EXPANDED, confetti::TAB),
+            Self::Afterimage => Self::pick(density, afterimage::EXPANDED, afterimage::TAB),
+            Self::Interchange => Self::pick(density, interchange::EXPANDED, interchange::TAB),
+            Self::Flyback => Self::pick(density, flyback::EXPANDED, flyback::TAB),
+            Self::ContactSheet => Self::pick(density, contactsheet::EXPANDED, contactsheet::TAB),
+            Self::Patchbay => Self::pick(density, patchbay::EXPANDED, patchbay::TAB),
+            Self::PhasePortrait => Self::pick(density, phaseportrait::EXPANDED, phaseportrait::TAB),
         }
     }
 
