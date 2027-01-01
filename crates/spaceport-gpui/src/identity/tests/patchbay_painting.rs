@@ -110,6 +110,11 @@ fn patchbay_draws_the_folded_tab_with_its_box(cx: &mut TestAppContext) {
 /// study's paper at full alpha: a palette `0xRRGGBB` colour passed to `rgba`,
 /// which reads `0xRRGGBBAA`, would shift every channel and leave the plate
 /// translucent (the #1956 Primary regression, found in Patchbay's review).
+///
+/// Coverage limit: GPUI 0.3.0's test window exposes `painted_quads()` only, so
+/// this pins the plate stock and the socket shell bands; the discs, lamps and
+/// cable strokes go through `paint_path` and are pinned by the code read
+/// against the Atlas instead.
 #[gpui::test]
 fn every_solid_quad_is_painted_opaque_in_the_study_paper(cx: &mut TestAppContext) {
     use palette::{Reading, Wash};
@@ -153,9 +158,11 @@ fn every_solid_quad_is_painted_opaque_in_the_study_paper(cx: &mut TestAppContext
             {
                 continue;
             }
-            // A fully transparent quad paints nothing: GPUI emits one for the
-            // rounded plate's own mask. Anything else in the plate must be
-            // opaque.
+            // A fully transparent, plate-wide quad paints nothing: GPUI emits
+            // one for the rounded plate's own mask. It cannot hide this bug:
+            // read as rrggbbaa, the palette colours' alpha byte would be their
+            // blue channel (0xd5 paper, 0x1a ink, 0x23 dye, 0xc0 companion),
+            // never 0.
             if solid.a == 0. && (width - patchbay::PLATE_WIDTH).abs() <= 1.5 {
                 continue;
             }

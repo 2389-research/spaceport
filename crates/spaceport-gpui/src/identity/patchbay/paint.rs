@@ -446,7 +446,7 @@ fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, inks: &Inks) {
         stroke_path(
             window,
             &[(ux, uy), (dx, dy)],
-            inks.node,
+            opaque(inks.node),
             TAB_RUN_WIDTH * frame.u,
         );
         disc(window, ux, uy, TAB_PLUG * frame.u, opaque(inks.dye));
