@@ -77,9 +77,9 @@
 //! - **Text path.** The Atlas sets the host in its `Pen` brush face at 53 px
 //!   and the project line in its `Data` mono face at 15 px. The app draws the
 //!   host in the configured mono face at [`HOST_SCALE`] (`53 / 15` of the
-//!   body, semibold's mono weight) and the project line in the configured
-//!   project face at [`PROJECT_SCALE`] (the body size, semibold) through the
-//!   shared role map, rather than the Atlas `F` and `L` inks. The Atlas's
+//!   body, at the mono face's configured weight) and the project line in the
+//!   configured project face at [`PROJECT_SCALE`] (the body size, semibold)
+//!   through the shared role map, rather than the Atlas `F` and `L` inks. The Atlas's
 //!   `proj` string states `name + "   #" + num`; the app's display list states
 //!   the project, ordinal and code as separate `Role` parts, fitted and elided
 //!   by the shared measure step rather than squashed by canvas `maxWidth`, and
@@ -88,13 +88,16 @@
 //!   only the host and the `project   ordinal` line the Atlas branch draws;
 //!   `Role::Code` stays in the display list for the accessible wording and the
 //!   folded tab's line.
-//! - **Text room.** The Atlas's 190-unit host maximum is
-//!   [`HOST_MAX_WIDTH`] and its 182-unit project-line maximum is
-//!   [`NAME_MAX`], which the shared 21-unit lead and 165-unit trailing margin
-//!   make the expanded project's room. The lower line steps two units in from
-//!   the host's origin ([`LINE_LEAD`]), as in the Atlas (`mono(proj, 23, …)`
-//!   against `type(host, 21, …)`), and the three spaces before the ordinal are
-//!   [`SEPARATOR`].
+//! - **Text room.** The Atlas's 190-unit host maximum is [`HOST_MAX_WIDTH`]
+//!   and its 182-unit project-line maximum is [`NAME_MAX`], which the shared
+//!   21-unit lead and 165-unit trailing margin make the expanded project's
+//!   room. The lower line steps two units in from the host's origin
+//!   ([`LINE_LEAD`]), as in the Atlas (`mono(proj, 23, …)` against
+//!   `type(host, 21, …)`), and the three spaces before the ordinal are
+//!   [`SEPARATOR`]. The host maximum bounds the glyph run alone: the bidi
+//!   isolate pair the shared list wraps a host in measures 0.6 em in the app's
+//!   fallback face but paints as nothing, and at 200% text counting it would
+//!   leave room for one glyph and its ellipsis.
 //! - **Vertical text.** The two lines are centred as a column with the shared
 //!   10 px line gap rather than placed on the Atlas baselines y = 60 and y = 85
 //!   (25 apart, 15 of them the mono line's own box); at 200% text the plate
@@ -227,8 +230,7 @@ pub(crate) const TAB: Metrics = Metrics {
 };
 
 /// The plate the volume art draws in: the canvas is the plate's own size
-/// (Atlas `W = mini ? 28 : info[4]`, `info = [.., 368, 104]`), so one unit is
-/// one logical pixel and there is nothing to stretch.
+/// (Atlas `W = mini ? 28 : info[4]`), so one unit is one logical pixel.
 pub(crate) const PLATE_WIDTH: f32 = 368.;
 pub(crate) const PLATE_HEIGHT: f32 = 104.;
 pub(crate) const CANVAS_WIDTH: f32 = PLATE_WIDTH;
@@ -238,16 +240,15 @@ pub(crate) const CANVAS_HEIGHT: f32 = PLATE_HEIGHT;
 pub(crate) const MINI_BOX: f32 = 28.;
 
 /// The `.folio.t28:not(.mini)` clip-path `polygon(0 16%, 9% 0, 100% 0, 100%
-/// 86%, 93% 100%, 0 100%)`: the leading edge is cut 16% down from the top, the
-/// top edge 9% in from the left, the trailing edge 86% down and the bottom
-/// edge 93% across.
+/// 86%, 93% 100%, 0 100%)`: the top-left corner cut 16% down and 9% across and
+/// the bottom-right corner cut 14% up and 7% in.
 pub(crate) const LEADING_CUT: f32 = 0.16;
 pub(crate) const TOP_CUT: f32 = 0.09;
 pub(crate) const TRAILING_CUT: f32 = 0.86;
 pub(crate) const BOTTOM_CUT: f32 = 0.93;
 
-/// The 63 glaze speckles `D` places: `for(let i=0;i<63;i++)disk(rand()*W,
-/// rand()*H, 2 + rand()*32, F+'04')`, the ink at `0x04`.
+/// The 63 glaze speckles `D` places (`disk(rand()*W, rand()*H, 2 + rand()*32,
+/// F+'04')`), the ink at `0x04`.
 pub(crate) const GLAZE_COUNT: usize = 63;
 pub(crate) const GLAZE_MIN_RADIUS: f32 = 2.;
 pub(crate) const GLAZE_RADIUS_SPAN: f32 = 32.;
@@ -257,8 +258,7 @@ pub(crate) const GLAZE_ALPHA: u32 = 0x04;
 pub(crate) const CIRCLE_SAMPLES: usize = 64;
 
 /// The main repairs: `F + 2` trees from `(298, 56)` to `(298 + 70·cos a,
-/// 56 + 72·sin a)` at `a = i·2π/(F + 2) + 0.31F + 0.48C`, `4` subdivisions
-/// deep and `2 + 0.73C` wide.
+/// 56 + 72·sin a)`, `4` subdivisions deep and `2 + 0.73C` wide.
 pub(crate) const BRANCH_BASE: usize = 2;
 pub(crate) const REPAIR_ORIGIN: (f32, f32) = (298., 56.);
 pub(crate) const REPAIR_REACH_X: f32 = 70.;
@@ -270,8 +270,8 @@ pub(crate) const BRANCH_ANGLE_FORM: f32 = 0.31;
 pub(crate) const BRANCH_ANGLE_CUT: f32 = 0.48;
 
 /// The midpoint's jitter: `rand()*6 − 3` across and `rand()*9 − 4` down. The
-/// issue states ±4.5 down; the Atlas branch draws `9·r − 4`, and the Atlas is
-/// the design source of truth.
+/// issue states ±4.5 down; the Atlas branch draws `9·r − 4` and is the design
+/// source of truth.
 pub(crate) const MIDPOINT_SPAN_X: f32 = 6.;
 pub(crate) const MIDPOINT_JITTER_X: f32 = 3.;
 pub(crate) const MIDPOINT_SPAN_Y: f32 = 9.;
@@ -327,14 +327,13 @@ pub(crate) const REPAIR_LEAVES: usize = 1 << REPAIR_LEVEL;
 pub(crate) const BOUNDARY_LEAVES: usize = 32 + 16 + 8;
 
 /// The folded tab's cracks: `F + 2` of the polyline `(0, 0), (4, −4), (6, −1),
-/// (14, −4)` turned about `(14, 14)` by the branch angle, stroked
-/// `[2, 3.4, 1.4, 4][C]` wide.
+/// (14, −4)` turned about `(14, 14)`, stroked `[2, 3.4, 1.4, 4][C]` wide.
 pub(crate) const TAB_CENTRE: (f32, f32) = (14., 14.);
 pub(crate) const TAB_CRACK: [(f32, f32); 4] = [(0., 0.), (4., -4.), (6., -1.), (14., -4.)];
 pub(crate) const TAB_WIDTHS: [f32; 4] = [2., 3.4, 1.4, 4.];
 
-/// The clipped glint that runs the long boundary diagonal: `x = 254 + (19t mod
-/// 124)` and `y = 84 − (x − 250)·0.39`, radius 15, `0x85` at its centre.
+/// The clipped glint on the long boundary diagonal: `x = 254 + (19t mod 124)`
+/// and `y = 84 − (x − 250)·0.39`, radius 15, `0x85` at its centre.
 pub(crate) const GLINT_SPEED: f64 = 19.;
 pub(crate) const GLINT_SPAN: f64 = 124.;
 pub(crate) const GLINT_X_BASE: f32 = 254.;
@@ -921,8 +920,7 @@ pub(crate) fn study_is_dark() -> bool {
     spaceport_settings::contrast::luminance(STUDY_PAPER) < 0.32
 }
 
-/// Where one plate's sheet stands, in the plate's own pixels: the canvas
-/// origin and one sheet unit across and down.
+/// Where one plate's sheet stands: the canvas origin and one sheet unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Frame {
     /// The canvas origin across the plate.
