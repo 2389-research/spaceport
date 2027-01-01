@@ -11,9 +11,10 @@ fn reply() -> Reply {
 }
 
 #[test]
-fn tombstones_keep_the_call_bound_until_the_late_answer() {
+fn timed_out_calls_do_not_wedge_subsequent_requests() {
     let mut worker = abandoned::answer_worker();
-    for id in 0..MAX_IN_FLIGHT as u64 {
+    let total = MAX_IN_FLIGHT as u64 + 10;
+    for id in 0..total {
         let answer = worker
             .shared
             .register(id, Method::EventsSubscribe, false)
@@ -26,21 +27,37 @@ fn tombstones_keep_the_call_bound_until_the_late_answer() {
             Err(Error::Timeout(Method::EventsSubscribe))
         ));
     }
-    assert!(matches!(
-        worker
-            .shared
-            .register(MAX_IN_FLIGHT as u64, Method::TerminalList, false),
-        Err(Error::Busy)
-    ));
+    assert!(locked(&worker.shared.pending).is_empty());
+
+    // A late stream answer for an earlier timed-out call still closes its channel.
     worker
         .answer(br#"{"id":0,"result":{"channel":7}}"#)
         .unwrap();
-    let answer = worker
-        .shared
-        .register(MAX_IN_FLIGHT as u64, Method::TerminalList, false)
-        .unwrap();
-    assert_eq!(locked(&worker.shared.pending).len(), MAX_IN_FLIGHT);
-    drop(answer);
+    let mut decoder = Decoder::default();
+    decoder.push(worker.stream.get_ref());
+    let close = decoder
+        .next_frame()
+        .unwrap()
+        .expect("late timed-out stream answer must close its channel");
+    assert_eq!((close.channel, close.kind), (7, Kind::Close));
+
+    // Live concurrent in-flight calls still enforce MAX_IN_FLIGHT.
+    let mut live = Vec::new();
+    for id in total..total + MAX_IN_FLIGHT as u64 {
+        live.push(
+            worker
+                .shared
+                .register(id, Method::TerminalList, false)
+                .unwrap(),
+        );
+    }
+    assert!(matches!(
+        worker
+            .shared
+            .register(total + MAX_IN_FLIGHT as u64, Method::TerminalList, false),
+        Err(Error::Busy)
+    ));
+    drop(live);
 }
 
 #[test]

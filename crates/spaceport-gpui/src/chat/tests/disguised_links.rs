@@ -148,3 +148,54 @@ fn a_bare_url_in_the_plain_text_fallback_opens_without_a_question(cx: &mut TestA
         Some("https://example.net/login")
     );
 }
+
+#[gpui::test]
+fn a_single_label_host_spoof_in_chat_asks_first(cx: &mut TestAppContext) {
+    let source = "[https://localhost](https://localhost.attacker.com/login)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let link = first_character(cx);
+    answers_question(&view, link, "https://localhost.attacker.com/login", cx);
+}
+
+#[gpui::test]
+fn a_single_label_host_spoof_in_the_plain_text_fallback_asks_first(cx: &mut TestAppContext) {
+    let source = long_answer("[https://github](https://github.attacker.com/login)");
+    let (view, _peer, _program, _stream, cx) = shown(&source, cx);
+    let link = link_line(cx);
+    answers_question(&view, link, "https://github.attacker.com/login", cx);
+}
+
+#[gpui::test]
+fn a_malformed_url_in_the_plain_text_fallback_opens_nothing(cx: &mut TestAppContext) {
+    let source = long_answer("[docs](https://[bad)");
+    let (view, _peer, _program, _stream, cx) = shown(&source, cx);
+    let link = link_line(cx);
+    cx.simulate_click(link, Modifiers::default());
+    assert_eq!(page(&view, cx), None);
+    assert!(cx.opened_url().is_none());
+}
+
+#[gpui::test]
+fn a_chat_link_with_newline_after_bare_site_asks_first(cx: &mut TestAppContext) {
+    let source = "[github.com\nlogin](https://evil.net/)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let link = first_character(cx);
+    answers_question(&view, link, "https://evil.net/", cx);
+}
+
+#[gpui::test]
+fn a_chat_link_with_hard_break_after_bare_site_asks_first(cx: &mut TestAppContext) {
+    let source = "[github.com  \nlogin](https://evil.net/)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let prose = cx.debug_bounds("chat-prose").unwrap();
+    let link = point(prose.origin.x + px(8.), prose.origin.y + px(8.));
+    answers_question(&view, link, "https://evil.net/", cx);
+}
+
+#[gpui::test]
+fn a_chat_link_with_tab_after_bare_site_asks_first(cx: &mut TestAppContext) {
+    let source = "[github.com\tlogin](https://evil.net/)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let link = first_character(cx);
+    answers_question(&view, link, "https://evil.net/", cx);
+}

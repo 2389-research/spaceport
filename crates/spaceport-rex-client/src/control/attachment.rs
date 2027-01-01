@@ -40,6 +40,7 @@ pub struct Terminal {
 
 struct Data {
     frame_ready: bool,
+    read_timeout: Option<Duration>,
     socket: WebSocket<Channel>,
     tail: Option<tungstenite::Bytes>,
 }
@@ -233,17 +234,22 @@ impl Control<Channel> {
     // Service control pings even when the program only produces output.
     pub(super) fn drain(&mut self) -> Result<()> {
         self.socket.get_ref().set_nonblocking(true)?;
-        let result = self.read_events();
+        let mut pong_pending = false;
+        let result = self.read_events(&mut pong_pending);
         self.socket.get_ref().set_nonblocking(false)?;
-        result
+        result?;
+        if pong_pending {
+            self.socket.flush().map_err(Error::from)?;
+        }
+        Ok(())
     }
 
-    fn read_events(&mut self) -> Result<()> {
+    fn read_events(&mut self, pong_pending: &mut bool) -> Result<()> {
         for _ in 0..32 {
             match self.socket.read().map_err(Error::from) {
                 Err(err) if err.is_timeout() => return Ok(()),
                 Err(err) => return Err(err.into()),
-                Ok(Message::Ping(_)) => self.socket.flush().map_err(Error::from)?,
+                Ok(Message::Ping(_)) => *pong_pending = true,
                 Ok(Message::Pong(_)) => {}
                 Ok(Message::Text(text)) => {
                     self.inbox.receive(&text, "")?;
@@ -261,8 +267,27 @@ impl Data {
     fn new(socket: WebSocket<Channel>) -> Self {
         Self {
             frame_ready: false,
+            read_timeout: None,
             socket,
             tail: None,
+        }
+    }
+
+    fn apply_read_timeout(&mut self, timeout: Duration) -> Result<()> {
+        let timeout = timeout.max(Duration::from_micros(1));
+        if self.read_timeout == Some(timeout) {
+            return Ok(());
+        }
+        match self.socket.get_ref().set_read_timeout(Some(timeout)) {
+            Ok(()) => {
+                self.read_timeout = Some(timeout);
+                Ok(())
+            }
+            // macOS returns EINVAL (`InvalidInput`) when setting `SO_RCVTIMEO`
+            // on a socket whose peer already closed. Proceed so buffered frames
+            // such as `ChildExited` are still read before EOF.
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => Ok(()),
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -287,12 +312,22 @@ impl Data {
             return Ok(false);
         }
         self.socket.get_ref().set_nonblocking(true)?;
-        let result = self.drain(display, purpose);
+        let mut pong_pending = false;
+        let result = self.drain(display, purpose, &mut pong_pending);
         self.socket.get_ref().set_nonblocking(false)?;
-        result
+        let ready = result?;
+        if pong_pending {
+            self.socket.flush().map_err(Error::from)?;
+        }
+        Ok(ready)
     }
 
-    fn drain(&mut self, display: &mut Stream, purpose: Drain) -> Result<bool> {
+    fn drain(
+        &mut self,
+        display: &mut Stream,
+        purpose: Drain,
+        pong_pending: &mut bool,
+    ) -> Result<bool> {
         let budget = match purpose {
             Drain::Command | Drain::WorkerInput => 32,
             // The blocking read already consumed one frame. Never wait for a batch.
@@ -305,7 +340,7 @@ impl Data {
                     Drain::WorkerInput | Drain::Paint => Ok(false),
                 };
             }
-            match self.read() {
+            match self.read_frame(pong_pending) {
                 Ok(Some(bytes)) => {
                     if matches!(purpose, Drain::Command) {
                         display.feed(&bytes)?;
@@ -327,20 +362,29 @@ impl Data {
         }
     }
 
-    fn read(&mut self) -> Result<Option<tungstenite::Bytes>> {
+    fn read_frame(&mut self, pong_pending: &mut bool) -> Result<Option<tungstenite::Bytes>> {
         if let Some(tail) = self.tail.take() {
             return Ok(Some(tail));
         }
         match self.socket.read().map_err(Error::from)? {
             Message::Binary(bytes) if (1..=LIMIT).contains(&bytes.len()) => Ok(Some(bytes)),
             Message::Ping(_) => {
-                self.socket.flush().map_err(Error::from)?;
+                *pong_pending = true;
                 Ok(None)
             }
             Message::Pong(_) => Ok(None),
             Message::Close(frame) => Err(super::closed(frame)),
             _ => Err(Error::Invalid.into()),
         }
+    }
+
+    fn read(&mut self) -> Result<Option<tungstenite::Bytes>> {
+        let mut pong_pending = false;
+        let frame = self.read_frame(&mut pong_pending)?;
+        if pong_pending {
+            self.socket.flush().map_err(Error::from)?;
+        }
+        Ok(frame)
     }
 
     fn initial(&mut self, ticket: Vec<u8>) -> Result<Stream> {
@@ -713,10 +757,9 @@ impl spaceport_backend::Terminal for Terminal {
         if !pending.is_empty() {
             return Ok(pending);
         }
-        self.data
-            .socket
-            .get_ref()
-            .set_read_timeout(Some(timeout.max(Duration::from_micros(1))))?;
+        if self.data.tail.is_none() {
+            self.data.apply_read_timeout(timeout)?;
+        }
         match self.data.read() {
             Ok(Some(bytes)) => {
                 self.data.feed(&mut self.display, bytes)?;

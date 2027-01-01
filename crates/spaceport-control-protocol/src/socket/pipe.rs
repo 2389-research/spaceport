@@ -30,9 +30,13 @@ use std::{
         io::{AsHandle as _, OwnedHandle},
     },
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Identity;
 
 /// How long an idle read first sleeps before peeking again. The sleep
 /// doubles up to [`MAX_RETRY`]: an answer usually comes within
@@ -101,10 +105,14 @@ impl Listener {
         }
     }
 
+    pub(super) fn identity(&self) -> Identity {
+        Identity
+    }
+
     pub(super) fn accept(&self) -> io::Result<Connection> {
         Ok(Connection {
             pipe: self.0.accept()?,
-            read_timeout: Duration::ZERO,
+            read_timeout: Mutex::new(Duration::ZERO),
         })
     }
 }
@@ -112,15 +120,26 @@ impl Listener {
 /// Nothing to remove: a pipe goes away with its last handle.
 pub(super) fn release(_: &Path) {}
 
+/// Nothing to remove: a pipe goes away with its last handle.
+pub(super) fn release_bound(_: &Path, _: Identity) {}
+
 pub(super) struct Connection {
     pub(super) pipe: Pipe,
-    read_timeout: Duration,
+    read_timeout: Mutex<Duration>,
 }
 
 impl Connection {
     /// Bounds reads. Writes have no timeout on a pipe; see the module.
     pub(super) fn prepare(&mut self, timeout: Duration) -> io::Result<()> {
-        self.read_timeout = timeout;
+        self.set_read_timeout(timeout)
+    }
+
+    /// Updates the per-read timeout bound on this pipe connection.
+    pub(super) fn set_read_timeout(&self, timeout: Duration) -> io::Result<()> {
+        *self
+            .read_timeout
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = timeout;
         Ok(())
     }
 
@@ -144,7 +163,11 @@ impl Read for &Connection {
         if buf.is_empty() {
             return Ok(0);
         }
-        let deadline = Instant::now() + self.read_timeout;
+        let timeout = *self
+            .read_timeout
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let deadline = Instant::now() + timeout;
         let mut retry = RETRY;
         loop {
             match spaceport_client::pipe_available(self.pipe.as_handle())? {
@@ -219,5 +242,8 @@ pub(super) fn connect(
             path: path.to_owned(),
         });
     }
-    Ok(Connection { pipe, read_timeout })
+    Ok(Connection {
+        pipe,
+        read_timeout: Mutex::new(read_timeout),
+    })
 }

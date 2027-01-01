@@ -18,6 +18,12 @@ on:
       - 'scripts/test_ios_fixture_images.py'
       - 'mobile/apple/**'
       - 'mobile/rust/**'
+      - 'crates/spaceport-activation/**'
+      - 'crates/spaceport-backend/**'
+      - 'crates/spaceport-client/**'
+      - 'crates/spaceport-panes/**'
+      - 'crates/spaceport-protocol/**'
+      - 'crates/spaceport-truncate/**'
 
 permissions:
   contents: read

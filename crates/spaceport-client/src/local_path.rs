@@ -2,6 +2,10 @@
 //! desktop rather than a shell: the home directory, the configuration root,
 //! Spaceport's state directory, and a `PATH` with the directories a GUI launch
 //! leaves out.
+mod resolve;
+
+pub use resolve::{Unresolved, is_remote, open_without_blocking, real_path};
+
 use std::{ffi::OsString, path::PathBuf};
 
 // Probing Linuxbrew on macOS triggers /home's automounter and directory lookups.

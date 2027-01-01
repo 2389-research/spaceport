@@ -33,3 +33,16 @@ fn an_ordinary_answer_is_not_a_summary() {
     assert!(summary(&parse("## Plan\n- one\n## Objective\n- two\n")).is_none());
     assert!(summary(&parse("No next steps on my end.")).is_none());
 }
+
+#[test]
+fn looks_like_summary_short_circuits_ordinary_and_fenced_answers() {
+    assert!(looks_like_summary(COMPACTED, 2_000));
+    assert!(!looks_like_summary(
+        "## Plan\n- one\n## Objective\n- two\n",
+        2_000
+    ));
+    assert!(!looks_like_summary(
+        "```markdown\n## Objective\n## Work State\n## Next Move\n```\n",
+        2_000
+    ));
+}

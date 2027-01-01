@@ -36,6 +36,10 @@ struct Event {
 }
 
 /// One long line as the bridge needs it; `None` when it is not JSON.
+///
+/// Streams `message`, `messages`, and `toolResults` directly through [`Kept`]
+/// and [`IgnoredAny`] without bounding the full line, so an `agent_end` with
+/// tens of megabytes of screenshots still finishes the turn.
 pub(super) fn read(line: &mut dyn Read) -> Option<Value> {
     let Event {
         message,

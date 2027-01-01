@@ -131,13 +131,28 @@ impl Catalog {
     /// What a load found, when one finished since the last poll.
     pub fn poll(&mut self) -> Option<Result<CatalogUpdate>> {
         let development = self.development?;
-        if let Some(result) = self.pending.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.pending = None;
-            self.next_poll = Instant::now() + Duration::from_secs(2);
-            if let Some(failure) = self.new_failure(&result) {
-                failure.warn("Host catalog"); // i18n: data
+        if let Some(rx) = self.pending.as_ref() {
+            match rx.try_recv() {
+                Ok(result) => {
+                    self.pending = None;
+                    self.next_poll = Instant::now() + Duration::from_secs(2);
+                    if let Some(failure) = self.new_failure(&result) {
+                        failure.warn("Host catalog"); // i18n: data
+                    }
+                    return Some(result);
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.pending = None;
+                    self.next_poll = Instant::now() + Duration::from_secs(2);
+                    tracing::warn!("Host catalog worker disconnected before replying");
+                    return Some(Err(std::io::Error::new(
+                        std::io::ErrorKind::BrokenPipe,
+                        "catalog worker disconnected", // i18n: data
+                    )
+                    .into()));
+                }
             }
-            return Some(result);
         }
         if self.pending.is_none() && Instant::now() >= self.next_poll {
             let (tx, rx) = mpsc::sync_channel(1);
@@ -213,9 +228,25 @@ impl Catalog {
     pub fn poll_write(&mut self) -> Option<Error> {
         let development = self.development?;
         let mut error = None;
-        if let Some(result) = self.writing.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.writing = None;
-            error = result.err();
+        if let Some(rx) = self.writing.as_ref() {
+            match rx.try_recv() {
+                Ok(result) => {
+                    self.writing = None;
+                    error = result.err();
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.writing = None;
+                    tracing::warn!("Host selection worker disconnected before replying");
+                    error = Some(
+                        std::io::Error::new(
+                            std::io::ErrorKind::BrokenPipe,
+                            "selection worker disconnected", // i18n: data
+                        )
+                        .into(),
+                    );
+                }
+            }
         }
         // Serialize this client's writes so rapid choices cannot finish backwards.
         if self.writing.is_none()

@@ -228,6 +228,45 @@ fn late_parked_readings_cannot_reset_the_primary_windows_clock() {
 }
 
 #[test]
+fn reconnect_saves_new_idle_even_when_the_previous_client_had_more_snapshots() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("idle.json");
+    let target = ConnectTarget::Socket(dir.path().join("private.sock"));
+    let (history, old) = launch(&path, target.clone());
+    // Working panes do not consume the saved idle budget or hide later changes.
+    let report = |revision, sequence, status| {
+        let mut snap = snapshot(revision, status);
+        let agents = &mut Arc::make_mut(&mut snap).agents;
+        let mut tracked = agents.pop().unwrap();
+        tracked.state_change_seq = sequence;
+        for i in 1..=idle::MAX_AGENTS {
+            let mut other = tracked.clone();
+            other.pane_id = format!("p{i}");
+            other.agent_status = AgentStatus::Working;
+            other.state_change_seq = 1;
+            agents.push(other);
+        }
+        agents.push(tracked);
+        snap
+    };
+    deliver(&old, report(50, 50, AgentStatus::Working), 100);
+
+    let mut current = ConnectionBridge::new(target.clone());
+    current.history = history.session(&target);
+    let idle = report(1, 51, AgentStatus::Idle);
+    let expected = deliver(&current, idle.clone(), 200)
+        .agent_idle("p0")
+        .unwrap();
+    // A parked client can deliver an older report with a higher local revision.
+    deliver(&old, report(52, 50, AgentStatus::Working), 300);
+    history.finish();
+
+    let (history, reader) = launch(&path, target);
+    assert_eq!(deliver(&reader, idle, 400).agent_idle("p0"), Some(expected));
+    history.finish();
+}
+
+#[test]
 fn history_limits_do_not_hide_live_agents() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("idle.json");

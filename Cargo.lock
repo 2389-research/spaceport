@@ -8081,6 +8081,7 @@ dependencies = [
  "spaceport-client",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
  "unicode-width",
  "url",
  "uuid",
@@ -8210,6 +8211,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "interprocess",
+ "nix",
  "serde",
  "serde_json",
  "spaceport-backend",
@@ -8504,6 +8506,7 @@ name = "spaceport-release-notes"
 version = "0.1.0"
 dependencies = [
  "spaceport-client",
+ "spaceport-web-url",
 ]
 
 [[package]]

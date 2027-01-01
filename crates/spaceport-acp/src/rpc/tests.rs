@@ -221,3 +221,55 @@ fn a_real_child_round_trips_through_reader_and_writer() {
     assert!(matches!(closed, Inbound::Closed(None)));
     child.wait().unwrap();
 }
+
+/// Streams a synthetic oversized JSON line without allocating the whole line
+/// in memory, followed by a valid trailing JSON-RPC message.
+struct OversizedStream {
+    prefix: &'static [u8],
+    fill_remaining: usize,
+    suffix: &'static [u8],
+}
+
+impl Read for OversizedStream {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if !self.prefix.is_empty() {
+            let take = self.prefix.len().min(out.len());
+            out[..take].copy_from_slice(&self.prefix[..take]);
+            self.prefix = &self.prefix[take..];
+            return Ok(take);
+        }
+        if self.fill_remaining > 0 {
+            let take = self.fill_remaining.min(out.len());
+            out[..take].fill(b'A');
+            self.fill_remaining -= take;
+            return Ok(take);
+        }
+        if !self.suffix.is_empty() {
+            let take = self.suffix.len().min(out.len());
+            out[..take].copy_from_slice(&self.suffix[..take]);
+            self.suffix = &self.suffix[take..];
+            return Ok(take);
+        }
+        Ok(0)
+    }
+}
+
+#[test]
+fn an_oversized_long_line_is_skipped_and_later_lines_still_parse() {
+    let stream = OversizedStream {
+        prefix: br#"{"jsonrpc":"2.0","method":"huge","params":""#,
+        fill_remaining: MAX_LONG_LINE + 1024,
+        suffix: b"\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":null}\n",
+    };
+    let (sender, receiver) = bounded(8);
+    spawn_reader(stream, move |inbound| sender.send(inbound).is_ok()).unwrap();
+    let next = || receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(matches!(
+        next(),
+        Inbound::Response {
+            id: wire::RequestId::Number(2),
+            result: Ok(Value::Null),
+        }
+    ));
+    assert!(matches!(next(), Inbound::Closed(None)));
+}

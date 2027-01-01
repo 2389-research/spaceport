@@ -85,12 +85,12 @@ pub(crate) trait Translator: Send + 'static {
     fn on_harness(&mut self, message: &Value) -> Vec<Out>;
     /// A line longer than [`rpc::BUFFERED_LINE`], read as it streams on the
     /// reader's thread: as much of the message as [`Self::on_harness`] reads,
-    /// or `None` to skip it. All of it by default.
+    /// or `None` to skip it. Bounded by [`rpc::MAX_LONG_LINE`] by default.
     fn read_long(line: &mut dyn Read) -> Option<Value>
     where
         Self: Sized,
     {
-        serde_json::from_reader(line).ok()
+        rpc::read_long_json(line)
     }
 }
 

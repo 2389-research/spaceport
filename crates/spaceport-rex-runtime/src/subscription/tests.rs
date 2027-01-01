@@ -140,6 +140,37 @@ fn the_first_delivery_arrives_without_a_round_trip_through_the_slot() {
 }
 
 #[test]
+fn first_waits_for_a_contended_slot_instead_of_returning_none() {
+    let (publish, feed, _) = opened("local://");
+    assert!(publish.publish(Delivered::Roster(7)).is_ok());
+    let held = feed.latest.clone();
+    let guard = held.lock().ok();
+    assert!(guard.is_some(), "slot lock must be held");
+    let (done_tx, done_rx) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let _ = done_tx.send(feed.first());
+    });
+    // Wait until `first()` consumes the queued wake signal, proving it has
+    // reached the slot lock while this thread still holds `guard`.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while publish.signal.try_send(()).is_err() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "first() never consumed the wake signal"
+        );
+        std::thread::yield_now();
+    }
+    assert!(
+        matches!(done_rx.try_recv(), Err(TryRecvError::Empty)),
+        "first() must block on the slot rather than returning None under contention"
+    );
+    drop(guard);
+    let delivered = done_rx.recv_timeout(Duration::from_secs(5));
+    assert!(matches!(delivered, Ok(Some(Delivered::Roster(7)))));
+    assert!(reader.join().is_ok());
+}
+
+#[test]
 fn a_connection_starts_shown_and_the_window_tells_it_when_it_is_hidden() {
     let (publish, feed, _) = opened("local://");
     assert!(publish.shown(), "a fresh connection is foreground");

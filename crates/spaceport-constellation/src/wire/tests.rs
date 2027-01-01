@@ -70,3 +70,43 @@ fn a_chunk_whose_signature_does_not_match_is_unreadable() {
     assert!(answer.records.is_empty());
     assert_eq!(answer.unreadable, 1);
 }
+
+#[test]
+fn a_chunk_with_an_invalid_or_max_lifetime_is_unreadable() {
+    let valid = signing();
+    let stretched = signing();
+    let empty = signing();
+    let stretched_record = PresenceRecord::sign(
+        Presence {
+            instance: stretched.instance(),
+            tier: Tier::Presence,
+            counts: Counts::default(),
+            issued_at: NOW,
+            expires_at: u64::MAX,
+            sequence: 1,
+        },
+        &stretched,
+    )
+    .unwrap_or_else(|error| failed("a record signed", error));
+    let empty_record = PresenceRecord::sign(
+        Presence {
+            instance: empty.instance(),
+            tier: Tier::Presence,
+            counts: Counts::default(),
+            issued_at: NOW,
+            expires_at: NOW,
+            sequence: 1,
+        },
+        &empty,
+    )
+    .unwrap_or_else(|error| failed("a record signed", error));
+
+    let mut bytes = stretched_record.to_bytes().to_vec();
+    bytes.extend_from_slice(&empty_record.to_bytes());
+    bytes.extend_from_slice(&record_bytes(&valid, 1));
+
+    let answer = read_answer(&bytes);
+    assert_eq!(answer.records.len(), 1);
+    assert_eq!(answer.records[0].presence().instance, valid.instance());
+    assert_eq!(answer.unreadable, 2);
+}

@@ -86,11 +86,15 @@ impl SpaceportWindow {
     /// Waterfall's playhead, Truss's pitch, Rose Window's facets, Cassette's
     /// teeth, Broadside's white wedge, Confetti's motif, Afterimage's checker
     /// field, Interchange's marker, Flyback's sweep hand, Contact Sheet's
-    /// glint, Patchbay's chasing lamps and Phase Portrait's moving point do so
-    /// only on the expanded plate, their folded tabs drawing no motion. They
-    /// ask for the corner's frames as a travel does (ID-05, MT-02,
-    /// PRD §28–§35, §38–§40, §43–§50). Ex Libris holds its engraving still and
-    /// Gridline its livery: neither asks for frames (PRD §36, §37).
+    /// glint, Patchbay's chasing lamps, Phase Portrait's moving point,
+    /// Herbarium's sprig, Breakwater's foreground sea, Bower's medallions,
+    /// Gold Seam's diagonal glint, Fair Isle's bright stitch, Cut & Paste's
+    /// underline, Palace's chasing bulbs and Raster Rush's scrolling grid lines
+    /// and glint do so only on the expanded plate, their folded tabs drawing no
+    /// motion. They ask for the corner's frames as a travel does (ID-05, MT-02,
+    /// PRD §28–§35, §38–§40, §43–§54, §55, §57, §58, §60). Ex Libris holds its
+    /// engraving still and Gridline its livery: neither asks for frames
+    /// (PRD §36, §37).
     pub(crate) fn identity_spinning(
         &self,
         treatment: Treatment,
@@ -110,6 +114,7 @@ impl SpaceportWindow {
             | Style::RoseWindow
             | Style::Cassette
             | Style::Primary
+            | Style::International
             | Style::Broadside
             | Style::Confetti
             | Style::Afterimage
@@ -117,7 +122,17 @@ impl SpaceportWindow {
             | Style::Flyback
             | Style::ContactSheet
             | Style::Patchbay
-            | Style::PhasePortrait => density == Density::Expanded,
+            | Style::PhasePortrait
+            | Style::Herbarium
+            | Style::Breakwater
+            | Style::Bower
+            | Style::GoldSeam
+            | Style::FairIsle
+            | Style::Float
+            | Style::CutPaste
+            | Style::Palace
+            | Style::TwoPass
+            | Style::RasterRush => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves

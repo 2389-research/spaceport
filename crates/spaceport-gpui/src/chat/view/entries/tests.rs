@@ -33,3 +33,28 @@ fn expanded_tool_content_keeps_long_lines_and_every_diff_line() {
         ))
     );
 }
+
+#[::std::prelude::v1::test]
+fn page_written_ignores_network_paths() {
+    let tool = |location: &str| Tool {
+        call_id: "edit".into(),
+        content: Vec::new(),
+        detail: None,
+        kind: ToolKind::Edit,
+        locations: vec![location.into()],
+        parent: None,
+        started_ms: None,
+        status: ToolStatus::Completed,
+        title: "Write HTML".into(),
+    };
+    assert!(page_written(&tool("//server/share/report.html")).is_none());
+    assert!(page_written(&tool(r"\\server\share\report.html")).is_none());
+    #[cfg(unix)]
+    {
+        assert!(page_written(&tool("/net/host/share/report.html")).is_none());
+        assert_eq!(
+            page_written(&tool("/tmp/report.html:12")),
+            Some(std::path::PathBuf::from("/tmp/report.html"))
+        );
+    }
+}

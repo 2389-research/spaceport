@@ -9,22 +9,34 @@ use crate::presence::peers::{self as merge, PeerHistory, PeersPoll, Tick};
 use crate::presence::{ClaimRow, LapsedRow};
 use spaceport_client::LocalNetworkAccess;
 use spaceport_constellation::{EndpointAddr, EndpointId};
-use spaceport_control_protocol::presence::{DirectoryError, MAX_RECORDS, Presence, SigningKey};
+use spaceport_control_protocol::presence::{
+    DirectoryError, MAX_CLOCK_SKEW_SECS, MAX_RECORDS, Presence, SigningKey,
+};
 
 fn signing() -> SigningKey {
     SigningKey::generate().unwrap()
 }
 
-fn record(key: &SigningKey, sequence: u64, counts: Counts, expires_at: u64) -> PresenceRecord {
+fn record_at(
+    key: &SigningKey,
+    sequence: u64,
+    counts: Counts,
+    issued_at: u64,
+    expires_at: u64,
+) -> PresenceRecord {
     let presence = Presence {
         instance: key.instance(),
         tier: Tier::Presence,
         counts,
-        issued_at: NOW,
+        issued_at,
         expires_at,
         sequence,
     };
     PresenceRecord::sign(presence, key).unwrap()
+}
+
+fn record(key: &SigningKey, sequence: u64, counts: Counts, expires_at: u64) -> PresenceRecord {
+    record_at(key, sequence, counts, NOW, expires_at)
 }
 
 fn poll(records: Vec<PresenceRecord>, unreadable: usize, expired: usize, skipped: usize) -> Poll {
@@ -118,7 +130,13 @@ fn a_returning_record_clears_its_lapsed_row() {
     assert_eq!(lapsed.lapsed.len(), 1);
 
     let renewed = poll(
-        vec![record(&key, 2, counted(3, 0, 0, 3), NOW + 190)],
+        vec![record_at(
+            &key,
+            2,
+            counted(3, 0, 0, 3),
+            NOW + 100,
+            NOW + 190,
+        )],
         0,
         0,
         0,
@@ -217,7 +235,7 @@ fn a_lapsed_row_older_than_the_retention_window_leaves_while_a_fresh_one_stays()
     let local = poll(
         vec![
             record(&old, 1, counted(1, 0, 0, 1), NOW + 90),
-            record(&fresh, 1, counted(1, 0, 0, 1), NOW + 390),
+            record(&fresh, 1, counted(1, 0, 0, 1), NOW + 90),
         ],
         0,
         0,
@@ -226,6 +244,25 @@ fn a_lapsed_row_older_than_the_retention_window_leaves_while_a_fresh_one_stays()
     let mut history = PeerHistory::default();
     let first = merge::snapshot(&mut history, &tick(&local, PeersPoll::Unconfigured, NOW));
     assert_eq!(first.claims.len(), 2);
+
+    let renewed_fresh = poll(
+        vec![record_at(
+            &fresh,
+            2,
+            counted(1, 0, 0, 1),
+            NOW + 300,
+            NOW + 390,
+        )],
+        0,
+        1,
+        0,
+    );
+    let mid = merge::snapshot(
+        &mut history,
+        &tick(&renewed_fresh, PeersPoll::Unconfigured, NOW + 300),
+    );
+    assert_eq!(mid.claims.len(), 1);
+    assert_eq!(mid.lapsed.len(), 1);
 
     let expired = poll(Vec::new(), 0, 2, 0);
     let later = NOW + 500;
@@ -532,4 +569,172 @@ fn the_local_network_answer_is_cached_between_peer_ticks_and_reprobed_each_time(
         "a later probe recovers on its own"
     );
     assert_eq!(probes, 2);
+}
+
+#[test]
+fn snapshot_rejects_future_issued_and_max_expiry_records_as_unreadable() {
+    let future_key = signing();
+    let stretched_key = signing();
+    let valid_key = signing();
+    let future_issued = NOW + MAX_CLOCK_SKEW_SECS + 1;
+    let peer = poll(
+        vec![
+            record_at(
+                &future_key,
+                1,
+                counted(1, 0, 0, 1),
+                future_issued,
+                future_issued + 90,
+            ),
+            record_at(&stretched_key, 1, counted(2, 0, 0, 2), NOW, u64::MAX),
+            record(&valid_key, 1, counted(3, 0, 0, 3), NOW + 90),
+        ],
+        0,
+        0,
+        0,
+    );
+    let empty_local = poll(Vec::new(), 0, 0, 0);
+    let mut history = PeerHistory::default();
+
+    let view = merge::snapshot(
+        &mut history,
+        &tick(&empty_local, PeersPoll::Answered(peer), NOW),
+    );
+    assert_eq!(view.claims.len(), 1);
+    assert_eq!(view.claims[0].instance, valid_key.instance());
+    assert_eq!(view.unreadable, 2);
+    assert_eq!(history.seen_len(), 1);
+    assert_eq!(history.known_len(), 1);
+}
+
+#[test]
+fn replaying_an_older_sequence_or_equivocating_across_ticks_is_rejected() {
+    let key = signing();
+    let empty_local = poll(Vec::new(), 0, 0, 0);
+    let seq2 = record(&key, 2, counted(3, 1, 0, 2), NOW + 90);
+    let seq1 = record(&key, 1, counted(1, 0, 0, 1), NOW + 90);
+    let equivocated_seq2 = record(&key, 2, counted(9, 0, 0, 9), NOW + 90);
+    let mut history = PeerHistory::default();
+
+    // Open sequence 2 on tick 0.
+    let first = merge::snapshot(
+        &mut history,
+        &tick(
+            &empty_local,
+            PeersPoll::Answered(poll(vec![seq2], 0, 0, 0)),
+            NOW,
+        ),
+    );
+    assert_eq!(first.claims.len(), 1);
+    assert_eq!(first.claims[0].counts, counted(3, 1, 0, 2));
+    assert_eq!(first.unreadable, 0);
+
+    // Repeating the exact same standing claim on tick 1 keeps it standing.
+    let same = merge::snapshot(
+        &mut history,
+        &tick(
+            &empty_local,
+            PeersPoll::Answered(poll(vec![seq2], 0, 0, 0)),
+            NOW + 5,
+        ),
+    );
+    assert_eq!(same.claims.len(), 1);
+    assert_eq!(same.claims[0].renews_in, 85);
+    assert_eq!(same.unreadable, 0);
+
+    // Replaying older sequence 1 on tick 2 is rejected as unreadable.
+    let replayed = merge::snapshot(
+        &mut history,
+        &tick(
+            &empty_local,
+            PeersPoll::Answered(poll(vec![seq1], 0, 0, 0)),
+            NOW + 10,
+        ),
+    );
+    assert!(replayed.claims.is_empty());
+    assert_eq!(replayed.unreadable, 1);
+
+    // Equivocating with different counts at sequence 2 is also rejected.
+    let equivocated = merge::snapshot(
+        &mut history,
+        &tick(
+            &empty_local,
+            PeersPoll::Answered(poll(vec![equivocated_seq2], 0, 0, 0)),
+            NOW + 11,
+        ),
+    );
+    assert!(equivocated.claims.is_empty());
+    assert_eq!(equivocated.unreadable, 1);
+
+    // Advancing to sequence 3 succeeds.
+    let seq3 = record_at(&key, 3, counted(4, 0, 0, 3), NOW + 12, NOW + 102);
+    let advanced = merge::snapshot(
+        &mut history,
+        &tick(
+            &empty_local,
+            PeersPoll::Answered(poll(vec![seq3], 0, 0, 0)),
+            NOW + 12,
+        ),
+    );
+    assert_eq!(advanced.claims.len(), 1);
+    assert_eq!(advanced.claims[0].counts, counted(4, 0, 0, 3));
+    assert_eq!(advanced.unreadable, 0);
+}
+
+#[test]
+fn peer_history_stays_bounded_under_rotating_distinct_keys() {
+    let empty_local = poll(Vec::new(), 0, 0, 0);
+    let mut history = PeerHistory::default();
+
+    // Feed three disjoint waves of MAX_RECORDS + 8 distinct keys across ticks
+    // before any wave expires, then let them expire into lapsed.
+    for wave in 0..3u64 {
+        let now = NOW + wave * 5;
+        let records: Vec<PresenceRecord> = (0..MAX_RECORDS + 8)
+            .map(|_| {
+                let key = signing();
+                record_at(&key, 1, counted(1, 0, 0, 1), now, now + 90)
+            })
+            .collect();
+        let view = merge::snapshot(
+            &mut history,
+            &tick(
+                &empty_local,
+                PeersPoll::Answered(poll(records, 0, 0, 0)),
+                now,
+            ),
+        );
+        assert_eq!(view.claims.len(), MAX_RECORDS);
+        assert_eq!(view.skipped, 8);
+        assert!(history.seen_len() <= MAX_RECORDS);
+        assert!(history.lapsed_len() <= MAX_RECORDS);
+        assert!(history.known_len() <= MAX_RECORDS * 2);
+    }
+
+    // Expire the standing wave and rotate another wave to exercise lapsed cap.
+    for wave in 0..3u64 {
+        let now = NOW + 120 + wave * 100;
+        let records: Vec<PresenceRecord> = (0..MAX_RECORDS)
+            .map(|_| {
+                let key = signing();
+                record_at(&key, 1, counted(1, 0, 0, 1), now, now + 90)
+            })
+            .collect();
+        merge::snapshot(
+            &mut history,
+            &tick(
+                &empty_local,
+                PeersPoll::Answered(poll(records, 0, 0, 0)),
+                now,
+            ),
+        );
+        let expired_view = merge::snapshot(
+            &mut history,
+            &tick(&empty_local, PeersPoll::Unconfigured, now + 95),
+        );
+        assert!(expired_view.lapsed.len() <= MAX_RECORDS);
+        assert!(history.seen_len() <= MAX_RECORDS);
+        assert!(history.lapsed_len() <= MAX_RECORDS);
+        assert!(history.known_len() <= MAX_RECORDS * 2);
+    }
 }

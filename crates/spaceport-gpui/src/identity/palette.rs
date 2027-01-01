@@ -285,8 +285,9 @@ fn scan_edge_on_pale(edge: u32, ground: u32, background: u32) -> u32 {
 }
 
 /// `ink` over `backing`, moving `backing` toward `extreme` only as far as
-/// `target` needs (AX-02: adjust the backing before the ink).
-fn nudge(ink: u32, backing: u32, extreme: u32, target: f32) -> u32 {
+/// `target` needs (AX-02: adjust the backing before the ink). Shared with
+/// International's dye block, which holds its reversed type the same way.
+pub(crate) fn nudge(ink: u32, backing: u32, extreme: u32, target: f32) -> u32 {
     if ratio(ink, backing) >= target {
         return backing;
     }

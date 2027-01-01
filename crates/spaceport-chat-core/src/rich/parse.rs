@@ -5,10 +5,12 @@ use spaceport_client::text::unsafe_char;
 use spaceport_release_notes::{MAX_URL, bare_url};
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
+/// Bytes of one rich fragment; a longer one uses the plain line renderer.
+pub(super) const MAX_RICH_BYTES: usize = 64 * 1024;
 /// Words of one rich fragment; a longer one uses the plain line renderer.
 const MAX_WORDS: usize = 4_096;
 /// Markdown events of one rich fragment; a longer one is not rich.
-const MAX_EVENTS: usize = 16_384;
+pub(super) const MAX_EVENTS: usize = 16_384;
 /// Rows and columns of one table; a larger table makes the fragment plain.
 const MAX_TABLE_ROWS: usize = 128;
 const MAX_TABLE_COLUMNS: usize = 16;
@@ -33,10 +35,13 @@ pub fn parse(
 ) -> Option<Vec<Block>> {
     // Inline layout creates native word elements. Oversized rich fragments
     // use the existing bounded source renderer instead of building a huge tree.
-    if text.split_whitespace().take(MAX_WORDS + 1).count() > MAX_WORDS {
+    if text.len() > MAX_RICH_BYTES
+        || text.split_whitespace().take(MAX_WORDS + 1).count() > MAX_WORDS
+    {
         return None;
     }
-    let display = super::math_input::protect_display(&normalize_math(text));
+    let normalized = try_normalize_math(text)?;
+    let display = super::math_input::protect_display(&normalized);
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_MATH
         | Options::ENABLE_STRIKETHROUGH
@@ -412,11 +417,16 @@ impl<'a> Builder<'a> {
 }
 
 fn push_text(content: &mut Vec<Inline>, text: &str, style: &Style) {
-    // The fragment is already bounded by message(). Keep line breaks in
-    // literal image/HTML source; stripping them can concatenate its tokens.
+    // The fragment is already bounded by message(). Keep line breaks and turn
+    // tabs into spaces; stripping them can concatenate adjacent tokens.
     let text: String = text
         .chars()
-        .filter(|ch| *ch == '\n' || !unsafe_char(*ch))
+        .filter_map(|ch| match ch {
+            '\t' => Some(' '),
+            '\n' => Some('\n'),
+            ch if !unsafe_char(ch) => Some(ch),
+            _ => None,
+        })
         .collect();
     if let Some(Inline::Text(previous, previous_style)) = content.last_mut()
         && previous_style == style
@@ -459,12 +469,24 @@ fn push_linked_text(content: &mut Vec<Inline>, text: &str, style: &Style) {
     }
 }
 
+/// Accept the other common TeX delimiters, without rewriting code or HTML,
+/// returning `None` if scanning protected regions exceeds [`MAX_EVENTS`].
+fn try_normalize_math(text: &str) -> Option<Normalized> {
+    let protected = super::math_input::protected_ranges(text, MAX_EVENTS)?;
+    Some(normalize_math_with(text, protected))
+}
+
+#[cfg(test)]
+pub(super) fn normalize_math(text: &str) -> Normalized {
+    let protected = super::math_input::protected_ranges(text, usize::MAX).unwrap_or_default();
+    normalize_math_with(text, protected)
+}
+
 /// Accept the other common TeX delimiters, without rewriting code or HTML.
 /// Only complete pairs are converted, so unfinished streamed formulas remain source.
 /// The code and HTML it left alone are located in the result, so the display
 /// pass need not parse the Markdown again.
-pub(super) fn normalize_math(text: &str) -> Normalized {
-    let protected = super::math_input::protected_ranges(text);
+fn normalize_math_with(text: &str, protected: Vec<Range<usize>>) -> Normalized {
     let mut result = String::with_capacity(text.len());
     let mut kept = Vec::with_capacity(protected.len());
     let mut cursor = 0;

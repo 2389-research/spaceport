@@ -848,10 +848,25 @@ pub(crate) fn entry_size(entry: &spaceport_chat_protocol::Entry) -> usize {
                     .iter()
                     .map(|content| content_size(content).0)
                     .sum::<usize>()
+                + tool.detail.as_deref().map_or(0, detail_size)
         }
         EntryKind::Turn(_) => 32,
         kind => kind.text().map_or(0, str::len),
     }
+}
+
+/// The bytes a tool call's structured detail adds to a snapshot.
+fn detail_size(detail: &spaceport_chat_protocol::ToolDetail) -> usize {
+    detail.command.as_ref().map_or(0, String::len)
+        + detail.name.as_ref().map_or(0, String::len)
+        + detail
+            .input
+            .as_ref()
+            .map_or(0, |payload| payload.text.len())
+        + detail
+            .output
+            .as_ref()
+            .map_or(0, |payload| payload.text.len())
 }
 
 /// The bytes of text and of image data one item of tool content adds to a

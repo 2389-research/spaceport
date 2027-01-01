@@ -163,6 +163,7 @@ fn the_master_is_private_to_the_forward_and_the_request_binds_loopback_only() {
         "StrictHostKeyChecking=yes",
         "ControlMaster=yes",
         "ControlPersist=no",
+        "ForkAfterAuthentication=no",
         "ExitOnForwardFailure=no",
         // A literal `%` is not an SSH token.
         "ControlPath=/tmp/herdr-fwd-1-1/c%%h",
@@ -664,4 +665,145 @@ fn dropping_a_direct_forward_kills_its_child() {
     drop(forward);
     wait_until(|| !running(&pid), "a dropped direct child was left running");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_failed_exit_watcher_spawn_kills_and_reaps_the_master() {
+    let slot = Arc::new(Mutex::new(Slot::default()));
+    let (events, _rx) = mpsc::sync_channel(2);
+    let spawned_pid = Arc::new(Mutex::new(None));
+    let slot_for_watcher = Arc::clone(&slot);
+    let pid_for_watcher = Arc::clone(&spawned_pid);
+
+    let outcome = run_with(
+        &slot,
+        None,
+        WAIT,
+        |_, _| {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", "exec sleep 30"]);
+            command
+        },
+        |_, _| unreachable!("watcher failed before forwarding"),
+        &events,
+        move |_stdout, _wake| {
+            let pid = lock(&slot_for_watcher).child.as_ref().unwrap().id();
+            *pid_for_watcher.lock().unwrap() = Some(pid);
+            Err(Error::ForwardSpawn(std::io::Error::other(
+                "simulated watcher spawn failure",
+            )))
+        },
+    );
+
+    assert!(matches!(outcome, Err(Error::ForwardSpawn(_))));
+    assert!(lock(&slot).child.is_none());
+    let pid = spawned_pid.lock().unwrap().unwrap().to_string();
+    assert!(
+        !running(&pid),
+        "failed watcher spawn must kill and reap the master process"
+    );
+}
+
+#[test]
+fn fallback_master_command_omits_only_fork_after_authentication() {
+    let socket = Path::new("/tmp/herdr-fwd-1-1/c");
+    let fallback = master_command_with("penso@box", socket, false);
+    let args: Vec<&OsStr> = fallback.get_args().collect();
+    assert!(!args.contains(&OsStr::new("ForkAfterAuthentication=no")));
+    for option in [
+        "BatchMode=yes",
+        "StrictHostKeyChecking=yes",
+        "ControlMaster=yes",
+        "ControlPersist=no",
+        "ExitOnForwardFailure=no",
+        "ControlPath=/tmp/herdr-fwd-1-1/c",
+    ] {
+        assert!(args.contains(&OsStr::new(option)), "{option}");
+    }
+    assert_eq!(&args[args.len() - 2..], ["--", "penso@box"]);
+}
+
+#[test]
+fn openssh_before_8_7_retries_master_without_fork_after_authentication() {
+    let dir = scratch("openssh-old");
+    let dir_for_master = dir.clone();
+    let attempts = dir.join("attempts");
+    let forward = PortForward::start_with_master(
+        Some(3000),
+        WAIT,
+        move |socket, fork_after_auth| {
+            let mut command = Command::new("/bin/sh");
+            command
+                .args([
+                    "-c",
+                    r#"echo "$3" >> "$1/attempts"
+if [ "$3" = "1" ]; then
+    echo "command-line: line 0: Bad configuration option: forkafterauthentication" >&2
+    exit 255
+fi
+echo $$ > "$1/pid"
+: > "$2"
+exec sleep 30"#,
+                    "old-ssh-master",
+                ])
+                .arg(&dir_for_master)
+                .arg(socket)
+                .arg(if fork_after_auth { "1" } else { "0" });
+            command
+        },
+        grant(&dir, 0),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        next_event(&forward),
+        ForwardEvent::Listening { local_port: 3000 }
+    ));
+    assert_eq!(std::fs::read_to_string(&attempts).unwrap(), "1\n0\n");
+    let pid = read(&dir.join("pid"));
+    assert!(running(&pid));
+    drop(forward);
+    wait_until(|| !running(&pid), "fallback master outlived its forward");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn openssh_fallback_retries_at_most_once_and_does_not_retry_unrelated_exit_255() {
+    let dir = scratch("openssh-no-loop");
+    let dir_for_master = dir.clone();
+    let attempts = dir.join("attempts");
+    let forward = PortForward::start_with_master(
+        Some(3000),
+        WAIT,
+        move |_, fork_after_auth| {
+            let mut command = Command::new("/bin/sh");
+            command
+                .args([
+                    "-c",
+                    r#"echo "$2" >> "$1/attempts"
+echo "command-line: line 0: Bad configuration option: forkafterauthentication" >&2
+exit 255"#,
+                    "always-bad-option",
+                ])
+                .arg(&dir_for_master)
+                .arg(if fork_after_auth { "1" } else { "0" });
+            command
+        },
+        |_, _| unreachable!("master never became ready"),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        next_event(&forward),
+        ForwardEvent::Ended(Error::ForwardExit(status)) if status.code() == Some(255)
+    ));
+    assert_eq!(std::fs::read_to_string(&attempts).unwrap(), "1\n0\n");
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(!unsupported_fork_after_auth(
+        b"Permission denied (publickey).\n"
+    ));
+    assert!(unsupported_fork_after_auth(
+        b"command-line line 0: Bad configuration option: ForkAfterAuthentication\n"
+    ));
 }

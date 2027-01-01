@@ -31,29 +31,43 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
+mod rooms;
+pub(crate) use rooms::isolate_overhead;
+use rooms::{expanded_project_room, fit_oversized_host, oversized_host};
+
 use super::afterimage;
+use super::bower;
+use super::breakwater;
 use super::broadside;
 use super::cassette;
 use super::confetti;
 use super::contactsheet;
+use super::cutpaste;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
+use super::fairisle;
 use super::flyback;
+use super::goldseam;
 use super::gridline;
+use super::herbarium;
 use super::interchange;
+use super::international;
 use super::orrery;
+use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
 use super::primary;
 use super::punchcard;
+use super::rasterrush;
 use super::relief;
 use super::rosewindow;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
 use super::truss;
+use super::twopass;
 use super::waterfall;
 use super::waybill;
 
@@ -309,16 +323,92 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
-/// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px,
-/// Confetti's 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave
-/// 148 px, Afterimage's 379 × 108 op-art plate whose centred 240 px
-/// nameplate's margin and 10 px pad leave 220 px, Interchange's 399 × 101
-/// wayfinding plate whose 42 px lead past the station sign and 12 px trailing
-/// room leave 345 px, less the ordinal it stands apart at the far end,
+/// 108 plate whose 243 px caption lead and 12 px trailing margin leave 135 px
+/// for the caption and whose 219 px title-box maximum is the line's room,
+/// Confetti's 366 × 105 Memphis plate whose 219 px centred text column at
+/// x = 178 leaves 68.5 px lead and 78.5 px trail, Afterimage's 379 × 108 op-art
+/// plate whose 190 px centred text column at x = 132 leaves 37 px lead and
+/// 152 px trail, with the 188 px host line above the 190 px project and
+/// ordinal line, Interchange's 399 × 101
+/// wayfinding plate whose 85 px lead and 86 px ordinal box leave 228 px,
 /// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
-/// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
-/// plate whose 144 px text lead and 34 px trailing margin leave 208 px
-/// (PRD §26–§50, LY-01).
+/// trailing margin leave 210 px, Phase Portrait's 386 × 108 oscilloscope
+/// plate whose 144 px text lead and 34 px trailing margin leave 208 px,
+/// Herbarium's 374 × 114 botanical plate whose 18 px text lead and 163 px
+/// trailing margin leave 193 px, Breakwater's 392 × 116 woodblock plate whose
+/// 17 px text lead and 161 px trailing margin leave the Atlas title's 214 px
+/// column, Bower's 393 × 116 Arts and Crafts plate whose 84 px lead and 84 px
+/// trailing margin leave 225 px, the project elided to the Atlas name maximum
+/// of 208, or Fair Isle's 374 × 108 knitted plate whose 16 px text lead and
+/// 170 px trailing margin leave the Atlas title's 188 px column
+/// (PRD §26–§55, LY-01).
+/// Fit the expanded project row into `project_room`: Sprite measures titles in
+/// whole bitmap cells where it can (falling back to the shaped advance),
+/// Departures sets the project in fixed cells (PRD §34), and every other style
+/// elides with the shared advance. An empty fit clears the row.
+fn fit_project(display: &mut Display, style: Style, project_room: f32, inputs: &Inputs<'_>) {
+    let Some(project) = &display.project else {
+        return;
+    };
+    let project_size = style.project_size(inputs.text_size);
+    let fitted = if style == Style::Sprite {
+        // A Sprite title the bitmap font carries is measured in whole
+        // glyph cells; one it cannot carry falls back to the shaped width
+        // the rest of the app measures.
+        let sprite_advance = |role: Role, text: &str, at: f32| -> f32 {
+            if role == Role::Project
+                && let Some(width) = sprite::bitmap_width(text, at)
+            {
+                return width;
+            }
+            (inputs.advance)(role, text, at)
+        };
+        let sprite_inputs = Inputs {
+            advance: &sprite_advance,
+            obstacles: inputs.obstacles,
+            rtl: inputs.rtl,
+            start: inputs.start,
+            text_size: inputs.text_size,
+            usable: inputs.usable,
+        };
+        elide(
+            project,
+            project_room,
+            &sprite_inputs,
+            Role::Project,
+            project_size,
+        )
+    } else if style == Style::Departures {
+        // Departures sets the project in fixed cells, one per uppercased
+        // character, so the room it takes is the cells it fills rather than
+        // the shaped width the project face gives (PRD §34).
+        let flap_advance = |role: Role, text: &str, at: f32| -> f32 {
+            if role == Role::Project {
+                return departures::project_width(text);
+            }
+            (inputs.advance)(role, text, at)
+        };
+        let flap_inputs = Inputs {
+            advance: &flap_advance,
+            obstacles: inputs.obstacles,
+            rtl: inputs.rtl,
+            start: inputs.start,
+            text_size: inputs.text_size,
+            usable: inputs.usable,
+        };
+        elide(
+            project,
+            project_room,
+            &flap_inputs,
+            Role::Project,
+            project_size,
+        )
+    } else {
+        elide(project, project_room, inputs, Role::Project, project_size)
+    };
+    display.project = Some(fitted).filter(|line| !line.is_empty());
+}
+
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -331,20 +421,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     }
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     let room = metrics.width - style.lead() - style.trail();
-    // Waybill's project row has no symbol in front of it, so it takes the whole
-    // main zone; the host row keeps the room the symbol and its gap leave.
-    // Interchange stands its ordinal apart at the far end, so its project row
-    // stops where the ordinal's own measured width and gap begin, while the
-    // host row shares the column the whole line fits in. Every other
-    // treatment's project row takes the same column as its host.
-    let project_room = match style {
-        Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
-        Style::Interchange => match far_ordinal(&display, inputs) {
-            Some(width) => room - width - metrics.gap,
-            None => room,
-        },
-        _ => room,
-    };
+    let project_room = expanded_project_room(style, metrics, &display, room, inputs)?;
     // Waybill's stub carries the authoritative tab number, so it is measured at
     // the size it is painted at: an ordinal that cannot fit the stub refuses
     // the expanded rung and lets the caller fold to the tab.
@@ -358,66 +435,25 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
             return None;
         }
     }
-    if let Some(project) = &display.project {
-        let project_size = style.project_size(inputs.text_size);
-        let fitted = if style == Style::Sprite {
-            // A Sprite title the bitmap font carries is measured in whole
-            // glyph cells; one it cannot carry falls back to the shaped width
-            // the rest of the app measures.
-            let sprite_advance = |role: Role, text: &str, at: f32| -> f32 {
-                if role == Role::Project
-                    && let Some(width) = sprite::bitmap_width(text, at)
-                {
-                    return width;
-                }
-                (inputs.advance)(role, text, at)
-            };
-            let sprite_inputs = Inputs {
-                advance: &sprite_advance,
-                obstacles: inputs.obstacles,
-                rtl: inputs.rtl,
-                start: inputs.start,
-                text_size: inputs.text_size,
-                usable: inputs.usable,
-            };
-            elide(
-                project,
-                project_room,
-                &sprite_inputs,
-                Role::Project,
-                project_size,
-            )
-        } else if style == Style::Departures {
-            // Departures sets the project in fixed cells, one per uppercased
-            // character, so the room it takes is the cells it fills rather than
-            // the shaped width the project face gives (PRD §34).
-            let flap_advance = |role: Role, text: &str, at: f32| -> f32 {
-                if role == Role::Project {
-                    return departures::project_width(text);
-                }
-                (inputs.advance)(role, text, at)
-            };
-            let flap_inputs = Inputs {
-                advance: &flap_advance,
-                obstacles: inputs.obstacles,
-                rtl: inputs.rtl,
-                start: inputs.start,
-                text_size: inputs.text_size,
-                usable: inputs.usable,
-            };
-            elide(
-                project,
-                project_room,
-                &flap_inputs,
-                Role::Project,
-                project_size,
-            )
-        } else {
-            elide(project, project_room, inputs, Role::Project, project_size)
-        };
-        display.project = Some(fitted).filter(|line| !line.is_empty());
-    }
-    if !fit_line(&mut display.line, room, metrics, inputs) {
+    fit_project(&mut display, style, project_room, inputs);
+    // Broadside draws its oversized host in the tilted 244-unit title box,
+    // whose Atlas maximum width is 219 units, rather than in the caption column
+    // the project and the code share: the line (host, ordinal and code) is
+    // fitted to the title box's room, so the host is elided to the box instead
+    // of vanishing inside the 135 px caption room (PRD §43, AX-02).
+    let line_room = match style {
+        Style::Broadside => broadside::TITLE_MAX_WIDTH,
+        _ => room,
+    };
+    if let Some((size, host_room)) = oversized_host(style, inputs, room) {
+        if !fit_oversized_host(&mut display, inputs, size, host_room) {
+            return None;
+        }
+    } else if style == Style::CutPaste {
+        if !cutpaste::fit_host(&mut display, inputs) {
+            return None;
+        }
+    } else if !fit_line(&mut display.line, line_room, metrics, inputs) {
         return None;
     }
     Some(placed(
@@ -472,6 +508,17 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
     text_size * 20. / 14.
 }
 
+/// The height a plate whose oversized host stands above its project line needs:
+/// the host at `host_size`, the project line at the body's own scale and the
+/// column's gap, with `style.pad()` above and below, and never less than the
+/// plate itself (AX-02). Afterimage, International and Gold Seam grow their
+/// 108, 96 and 104 px plates this way.
+fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
+    let metrics = style.metrics(Density::Expanded);
+    let content = host_size + style.project_size(text_size) + metrics.gap;
+    metrics.height.max(content + 2. * style.pad())
+}
+
 /// The expanded plate's height at `text_size`: the style's own height or the
 /// two-line content grown with the text, whichever is taller. The corner band
 /// reads this so a grown plate is still protected (LY-01, AX-02). Punchcard's
@@ -480,13 +527,61 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// strip to the content and title height rather than letting the words cross
 /// it. Gridline's racing stripe takes the lower 10/108 of its stretched
 /// canvas, so a grown plate grows the title area above the stripe by that
-/// share. Interchange's route takes a band at the plate's foot below every
-/// detour the line and its marker reach, so a grown plate keeps the words above
-/// that band. Broadside reserves the tilted title's full-room rise below the
+/// share. Interchange sets its host at the Atlas's 41 px against the 14 px mono
+/// row, both on 1.0 line boxes, and its route takes a band at the plate's foot
+/// below every detour the line and its marker reach, so a grown plate keeps the
+/// words above that band. Broadside reserves the tilted title's full-room rise
+/// below the
 /// head line whenever the text outgrows the sheet's body, so a full-room title
-/// never reaches the head band (AX-02).
+/// never reaches the head band (AX-02). Afterimage measures its 40/14 host and
+/// the project/ordinal line, so the plate grows once those outgrow the 108 px
+/// sheet. Confetti grows its plate until the scaled 70-unit label face holds
+/// its centred column with the tilt's rise (AX-02). Breakwater measures its
+/// 31/16 project line and body-size host line with the shared body line height,
+/// so it grows once those outgrow the 116 px plate at 200% text. Bower grows
+/// its plate until the scaled 287 × 74 inner gold border holds its centred
+/// column (AX-02). Gold Seam measures its 53/15 host above the body-size
+/// project line the same way, so it grows once those outgrow its 104 px plate.
+/// Fair Isle measures its 29/15 project line and body-size host line the same
+/// way, so it grows once those outgrow the 108 px plate at 200% text. Palace
+/// measures its 47/13 host above the body-size project and ordinal line the
+/// same way, so it grows once those outgrow its 117 px plate, as Raster Rush (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
+    if style == Style::Confetti {
+        return confetti::plate_height(text_size);
+    }
+    if style == Style::Bower {
+        return bower::plate_height(text_size);
+    }
+    if style == Style::CutPaste {
+        return cutpaste::plate_height(text_size);
+    }
+    if style == Style::RasterRush {
+        return rasterrush::plate_height(text_size);
+    }
+    if style == Style::Afterimage {
+        return oversized_height(style, afterimage::host_size(text_size), text_size);
+    }
+    if style == Style::Interchange {
+        let band = interchange::ART_BAND;
+        let content =
+            interchange::host_size(text_size) + style.project_size(text_size) + metrics.gap;
+        return if content <= metrics.height - band {
+            metrics.height
+        } else {
+            content + 2. * style.pad() + band
+        };
+    }
+    if style == Style::GoldSeam {
+        return oversized_height(style, goldseam::host_size(text_size), text_size);
+    }
+    if style == Style::Palace {
+        return oversized_height(style, palace::host_size(text_size), text_size);
+    }
+    if style == Style::International {
+        return oversized_height(style, international::host_size(text_size), text_size);
+    }
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
     let standard = content + 2. * style.pad();
     if style == Style::Punchcard {
@@ -511,14 +606,6 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             metrics.height
         } else {
             standard * gridline::CANVAS_HEIGHT / gridline::STRIPE_TOP
-        };
-    }
-    if style == Style::Interchange {
-        let band = interchange::ART_BAND;
-        return if content <= metrics.height - band {
-            metrics.height
-        } else {
-            standard + band
         };
     }
     if style == Style::Broadside {
@@ -564,11 +651,15 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// plate and its tab's 26 px study box, Broadside's Constructivist plate and
 /// its tab's 26 px shard box, Confetti's Memphis plate and its tab's 26 px
 /// motif box, Afterimage's op-art plate and its tab's 28 px checker box,
-/// Interchange's wayfinding plate and its tab's 26 px sign box, Flyback's
-/// chronograph plate and its tab's 26 px watch box, Contact Sheet's film plate
-/// and its tab's 26 px landscape box, Patchbay's modular plate and its tab's
-/// 26 px socket box or Phase Portrait's oscilloscope plate and its tab's 26 px
-/// scope box, which stay on the physical left in every locale (PRD §27–§50).
+/// Interchange's wayfinding plate and its tab's 26 px sign box on the 28-unit
+/// mini canvas, Flyback's chronograph plate and its tab's 26 px watch box,
+/// Contact Sheet's film plate and its tab's 26 px landscape box, Patchbay's
+/// modular plate and its tab's 26 px socket box, Phase Portrait's
+/// oscilloscope plate and its tab's 26 px scope box, Herbarium's botanical
+/// plate and its tab's 26 px botanical box, Breakwater's woodblock plate and
+/// its tab's 26 px canvas box, Bower's Arts and Crafts plate and its tab's
+/// 26 px flower box, or Fair Isle's knitted plate and its tab's 26 px canvas
+/// box, which stay on the physical left in every locale (PRD §27–§55).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -622,6 +713,28 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
         (Style::PhasePortrait, Density::Expanded) => phaseportrait::art_box(rect),
         (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
+        (Style::Herbarium, Density::Expanded) => herbarium::art_box(rect),
+        (Style::Herbarium, Density::Tab) => herbarium::tab_box(rect, metrics),
+        (Style::Breakwater, Density::Expanded) => breakwater::art_box(rect),
+        (Style::Breakwater, Density::Tab) => breakwater::tab_box(rect, metrics),
+        (Style::GoldSeam, Density::Expanded) => goldseam::art_box(rect),
+        (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
+        (Style::Palace, Density::Expanded) => palace::art_box(rect),
+        (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
+        (Style::TwoPass, Density::Expanded) => twopass::art_box(rect),
+        (Style::TwoPass, Density::Tab) => twopass::tab_box(rect, metrics),
+        (Style::Float, Density::Expanded) => crate::identity::float::art_box(rect),
+        (Style::Float, Density::Tab) => crate::identity::float::tab_box(rect, metrics),
+        (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
+        (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
+        (Style::RasterRush, Density::Expanded) => rasterrush::art_box(rect),
+        (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
+        (Style::International, Density::Expanded) => international::art_box(rect),
+        (Style::International, Density::Tab) => international::tab_box(rect, metrics),
+        (Style::Bower, Density::Expanded) => bower::art_box(rect),
+        (Style::Bower, Density::Tab) => bower::tab_box(rect, metrics),
+        (Style::CutPaste, Density::Expanded) => cutpaste::art_box(rect),
+        (Style::CutPaste, Density::Tab) => cutpaste::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
@@ -637,22 +750,6 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         mask,
         rect,
     }
-}
-
-/// The width the ordinal Interchange draws apart at the far end takes, in its
-/// own face at the size the line is shaped at; `None` where the plate draws no
-/// ordinal at all. The measured width is what the project row of the expanded
-/// plate stops short of (PRD §46: "a separate ordinal at the far end").
-fn far_ordinal(display: &Display, inputs: &Inputs<'_>) -> Option<f32> {
-    let part = display
-        .line
-        .iter()
-        .find(|part| part.role == Role::Ordinal)?;
-    Some((inputs.advance)(
-        part.role,
-        &part.shaped(),
-        inputs.text_size,
-    ))
 }
 
 /// The measured width of one line of parts, gaps included.
@@ -695,7 +792,7 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
     let budget = room
         - line_width_without(line, index, metrics, inputs)
         - metrics.gap
-        - isolation_overhead(Role::Host, inputs);
+        - isolate_overhead(Role::Host, inputs, inputs.text_size);
     let host = elide(
         &line[index].text,
         budget,
@@ -711,23 +808,12 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
     line_width(line, metrics, inputs) <= room
 }
 
-/// What isolating a part adds to its shaped width, measured with the same
-/// advance the line uses, so an isolate the font draws with width is budgeted.
-fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
-    let sample = Part {
-        role,
-        text: "a".to_owned(),
-    };
-    (inputs.advance)(role, &sample.shaped(), inputs.text_size)
-        - (inputs.advance)(role, "a", inputs.text_size)
-}
-
 /// `text` cut to fit `room`, between grapheme clusters and marked with an
 /// ellipsis in the middle when anything was dropped (AX-02: "trim the middle
 /// with distinct ends"). The cut point is measured — the longest prefix and
 /// suffix that fit with their ellipsis — and the ends are whole grapheme
 /// clusters, so neither a glyph width nor a character count is assumed.
-fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
+pub(crate) fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();
     }

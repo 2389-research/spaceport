@@ -13,7 +13,7 @@ mod error;
 
 pub use error::Error;
 
-use super::{InstanceKey, MAX_BYTES, PresenceRecord};
+use super::{InstanceKey, MAX_BYTES, MAX_CLOCK_SKEW_SECS, PresenceRecord};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -153,7 +153,7 @@ impl RecordDirectory {
             .map_err(|source| self.failed("read", path, source))?;
         Ok(PresenceRecord::from_bytes(&bytes)
             .ok()
-            .filter(PresenceRecord::signature_matches))
+            .filter(|record| record.signature_matches() && record.lifetime_valid()))
     }
 }
 
@@ -231,6 +231,19 @@ impl Directory for RecordDirectory {
                     continue;
                 }
             };
+            if !record.issued_within_skew(now) {
+                let presence = record.presence();
+                tracing::warn!(
+                    instance = %presence.instance,
+                    file = name,
+                    issued_at = presence.issued_at,
+                    now,
+                    max_clock_skew_secs = MAX_CLOCK_SKEW_SECS,
+                    "rejected presence record issued too far ahead of local clock"
+                );
+                poll.unreadable += 1;
+                continue;
+            }
             if record.presence().expires_at <= now {
                 poll.expired += 1;
                 continue;

@@ -44,6 +44,14 @@ pub enum Error {
     /// record may stand for.
     #[error("A presence record claiming {seconds} seconds is outside 1..={limit}")]
     Lifetime { seconds: u64, limit: u64 },
+    /// The claim's `issued_at` is further ahead of the reader's clock than
+    /// allowed, so a peer cannot post-date a record to stretch its window.
+    #[error("A presence record issued at {issued_at} is more than {limit} seconds ahead of {now}")]
+    FutureIssued {
+        issued_at: u64,
+        now: u64,
+        limit: u64,
+    },
     /// The record's window was real and has passed. Silence at expiry is
     /// revocation, so an expired record is refused rather than held as stale.
     #[error("A presence record expired at {expired_at}, and now is {now}")]

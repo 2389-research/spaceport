@@ -94,4 +94,30 @@ fn links_never_name_a_network_share() {
         linked("![x](file://localhost/tmp/a.png)", cwd).len(),
         usize::from(cfg!(unix))
     );
+    #[cfg(unix)]
+    assert!(linked("![x](/net/host/share/a.png)", cwd).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_picture_fifo_or_network_symlink_is_ignored_without_blocking() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("trap.png");
+    let made = spaceport_client::new_command("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sent.send(read(&fifo));
+    });
+    assert_eq!(
+        received.recv_timeout(std::time::Duration::from_secs(10)),
+        Ok(None),
+        "reading a FIFO picture must not block"
+    );
+    let link = dir.path().join("remote.png");
+    std::os::unix::fs::symlink("/net/elsewhere/share/a.png", &link).unwrap();
+    assert!(read(&link).is_none());
 }

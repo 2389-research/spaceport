@@ -15,100 +15,35 @@ use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod afterimage;
+mod bower;
+mod breakwater;
 mod broadside;
 mod cassette;
 mod confetti;
 mod contactsheet;
+mod cutpaste;
 mod exlibris;
+mod fairisle;
+mod float;
 mod flyback;
+mod goldseam;
 mod gridline;
+mod herbarium;
 mod interchange;
+mod international;
+mod palace;
 mod patchbay;
 mod phaseportrait;
 mod primary;
+mod rasterrush;
 mod rosewindow;
+mod sprite;
+mod support;
 mod truss;
+mod twopass;
 mod waterfall;
 
-/// The store the Session identity page writes through in a test, with a switch
-/// that refuses the next write.
-struct Store {
-    disk: Arc<Mutex<SessionIdentity>>,
-    fail: Arc<AtomicBool>,
-    writes: Arc<Mutex<Vec<(SessionIdentity, SessionIdentity)>>>,
-}
-
-impl Store {
-    fn new() -> Self {
-        Self {
-            disk: Arc::new(Mutex::new(SessionIdentity::default())),
-            fail: Arc::new(AtomicBool::new(false)),
-            writes: Arc::new(Mutex::new(Vec::new())),
-        }
-    }
-
-    fn io(&self) -> SessionIdentityIo {
-        let disk = self.disk.clone();
-        let fail = self.fail.clone();
-        let writes = self.writes.clone();
-        let stored = self.disk.clone();
-        SessionIdentityIo {
-            write: Arc::new(move |committed, wanted| {
-                writes.lock().unwrap().push((committed, wanted));
-                if fail.load(Ordering::SeqCst) {
-                    return Err(crate::Error::MissingHome);
-                }
-                *disk.lock().unwrap() = wanted;
-                Ok(())
-            }),
-            load: Arc::new(move || {
-                let mut loaded = fixture();
-                loaded.config.session_identity = *stored.lock().unwrap();
-                Ok(loaded)
-            }),
-        }
-    }
-}
-
-/// A Settings window over the plain fixture source, with its writer seam set.
-fn settings(
-    cx: &mut TestAppContext,
-    io: SessionIdentityIo,
-) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
-    settings_over(cx, io, None)
-}
-
-/// A Settings window over a source window `focused` prepares, on the Session
-/// identity page.
-fn settings_over(
-    cx: &mut TestAppContext,
-    io: SessionIdentityIo,
-    source: Option<WindowHandle<SpaceportWindow>>,
-) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
-    let source =
-        source.unwrap_or_else(|| cx.add_window(crate::sidebar::layout_tests::fixture_window));
-    let weak = cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap());
-    cx.add_window_view(move |window, cx| {
-        let mut view = SettingsWindow::new(weak, cx);
-        view.session_identity_io = Some(io);
-        view.section = Section::SessionIdentity;
-        window.focus(&view.focus, cx);
-        view
-    })
-}
-
-fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
-}
-
-/// Hands one of the page's reports to the window, as its controls do.
-fn report(view: &Entity<SettingsWindow>, cx: &mut VisualTestContext, report: Report) {
-    cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            view.answer_session_identity(report, window, cx)
-        })
-    });
-}
+pub(crate) use support::*;
 
 /// A source change while the Session identity page is open repaints the page:
 /// the focused pane going away turns the preview back into its samples.
@@ -147,60 +82,6 @@ fn a_source_change_repaints_the_open_session_identity_page(cx: &mut TestAppConte
         "the page kept a stale preview after the source changed"
     );
     assert!(cx.debug_bounds("identity-preview-expanded").is_none());
-}
-
-/// A source window with one focused agent pane and its presented frame.
-fn source_with_focused_pane(cx: &mut TestAppContext) -> WindowHandle<SpaceportWindow> {
-    cx.add_window(|window, cx| {
-        let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
-        let mut shown = crate::sidebar::layout_tests::snapshot(1);
-        shown.focused_workspace_id = Some("w0".into());
-        shown.focused_tab_id = Some("t0".into());
-        shown.focused_pane_id = Some("p0".into());
-        view.live.snapshot = Some(Arc::new(shown.clone()));
-        view.live.surface = Some(Arc::new(surface(&shown, 100, 30)));
-        view
-    })
-}
-
-/// The frame the focused pane fills, 100 × 30 cells.
-fn surface(snapshot: &ClientShellSnapshot, cols: u16, rows: u16) -> PaneSurfaceFrame {
-    let rect = SurfaceRect {
-        x: 0,
-        y: 0,
-        width: cols,
-        height: rows,
-    };
-    PaneSurfaceFrame {
-        boot_id: snapshot.boot_id.clone(),
-        projection_revision: snapshot.revision,
-        surface_revision: 1,
-        frame: FrameData {
-            width: cols,
-            height: rows,
-            cells: Vec::new(),
-            cursor: None,
-            hyperlinks: Vec::new(),
-            graphics: Vec::new(),
-        },
-        panes: vec![PaneSurfacePane {
-            pane_id: "p0".into(),
-            content_revision: 1,
-            rect,
-            inner_rect: rect,
-            scrollbar_rect: None,
-            scroll: None,
-            focused: true,
-            mouse_reporting: false,
-            sgr_pixel_mouse: false,
-            alternate_screen_active: false,
-            pixel_width: 0,
-            pixel_height: 0,
-        }],
-        splits: Vec::new(),
-        popup: None,
-        graphics: Default::default(),
-    }
 }
 
 /// A focused pane paints the live badge at both sizes, and the draft values
@@ -869,15 +750,6 @@ fn stepping_the_treatment_previews_departures_in_both_themes(cx: &mut TestAppCon
     assert_eq!(expanded[0], expanded[1], "both themes draw the same board");
 }
 
-/// The source window's `WeakEntity`, for a fixture closure that runs after the
-/// test's source window is created.
-fn cx_update_weak(
-    cx: &mut TestAppContext,
-    source: &WindowHandle<SpaceportWindow>,
-) -> WeakEntity<SpaceportWindow> {
-    cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap())
-}
-
 /// Stepping the treatment to 02 previews Waybill's 376 × 103 ticket at the
 /// expanded size, and stepping back to 01 restores Callsign's 283 × 78 plate,
 /// without writing the file or changing the source window's own treatment.
@@ -928,62 +800,6 @@ fn stepping_the_treatment_previews_waybill_and_returns_to_callsign(cx: &mut Test
     assert_eq!(back.size.width, px(283.));
     assert_eq!(back.size.height, px(78.));
     assert!(cx.debug_bounds("identity-stub").is_none());
-    assert!(
-        store.writes.lock().unwrap().is_empty(),
-        "a preview writes nothing"
-    );
-    assert_eq!(
-        source
-            .read_with(cx, |source, _| source.config.session_identity.treatment)
-            .unwrap_or_else(|_| panic!("the source window is alive")),
-        Treatment::CALLSIGN,
-        "the source window keeps its saved treatment"
-    );
-}
-
-/// Stepping the treatment to 04 previews Sprite's 368 × 103 stepped chassis
-/// and its creature at the expanded size, without writing the file or changing
-/// the source window's own treatment.
-#[gpui::test]
-fn stepping_the_treatment_previews_sprite(cx: &mut TestAppContext) {
-    let store = Store::new();
-    let source = source_with_focused_pane(cx);
-    let weak = cx_update_weak(cx, &source);
-    let io = store.io();
-    let (view, cx) = cx.add_window_view(move |window, cx| {
-        let mut view = SettingsWindow::new(weak, cx);
-        view.session_identity_io = Some(io);
-        view.section = Section::SessionIdentity;
-        window.focus(&view.focus, cx);
-        view
-    });
-    cx.simulate_resize(size(px(960.), px(1400.)));
-    draw(cx);
-    report(
-        &view,
-        cx,
-        Report::Preview(SessionIdentityChange::Treatment(
-            Treatment::new(crate::identity::sprite::TREATMENT).unwrap(),
-        )),
-    );
-    draw(cx);
-    let sprite = cx
-        .debug_bounds("identity-preview-expanded")
-        .unwrap_or_else(|| panic!("Sprite's preview is painted"));
-    assert_eq!(sprite.size.width, px(368.));
-    assert_eq!(sprite.size.height, px(103.));
-    assert!(
-        cx.debug_bounds("identity-sprite-chassis").is_some(),
-        "the preview draws Sprite's stepped chassis"
-    );
-    assert!(
-        cx.debug_bounds("identity-sprite").is_some(),
-        "the preview draws Sprite's creature"
-    );
-    assert!(
-        cx.debug_bounds("identity-stub").is_none(),
-        "Sprite draws no Waybill stub"
-    );
     assert!(
         store.writes.lock().unwrap().is_empty(),
         "a preview writes nothing"

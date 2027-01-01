@@ -2,10 +2,12 @@
 // ABOUTME: Draws in a dark and a light theme without writing the file or moving the source window.
 use super::*;
 
-/// Stepping the treatment to 19 previews Confetti's 366 × 105 Memphis plate with
-/// its dot rail, tilted paper label and far end at the expanded size, and its
-/// 26 px burst in the folded tab, in both a dark and a light theme, without
-/// writing the file or changing the source window's own treatment.
+/// Stepping the treatment to 19 previews Confetti's Atlas `volumeArt` `ix = 3`
+/// (k = 18, Atlas class `t18`) plate: the 366 × 105 Memphis board with its
+/// yellow dot rail, slanted lines, tilted paper label, zigzag and motif, and
+/// its 28-unit mini `confetti(14, 14, 11)` in the 26 px folded-tab art box, in
+/// both a dark and a light theme, without writing the file or changing the
+/// source window's own treatment.
 #[gpui::test]
 fn stepping_the_treatment_previews_confetti_in_both_themes(cx: &mut TestAppContext) {
     let mut expanded = Vec::new();

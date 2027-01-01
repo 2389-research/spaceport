@@ -16,7 +16,10 @@ use crossbeam_channel::{Receiver, Sender, TrySendError};
 use serde::Deserialize;
 use spaceport_backend::Size;
 use std::{
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
     time::Duration,
 };
 
@@ -82,6 +85,8 @@ struct Inbox {
 /// One channel's inbox and the wake signal its reader waits on.
 pub(crate) struct Route {
     inbox: Mutex<Inbox>,
+    pending_credit: AtomicU32,
+    released: AtomicBool,
     resize_notifications: bool,
     wake: (Sender<()>, Receiver<()>),
 }
@@ -90,9 +95,42 @@ impl Route {
     pub(crate) fn new(resize_notifications: bool) -> Self {
         Self {
             inbox: Mutex::default(),
+            pending_credit: AtomicU32::new(0),
+            released: AtomicBool::new(false),
             resize_notifications,
             wake: crossbeam_channel::bounded(1),
         }
+    }
+
+    /// Accumulates consumed bytes onto this route, saturating at `u32::MAX`.
+    /// Returns `true` when pending credit moved from zero to non-zero.
+    pub(crate) fn add_credit(&self, bytes: u32) -> bool {
+        let mut current = self.pending_credit.load(Ordering::Relaxed);
+        loop {
+            let next = current.saturating_add(bytes);
+            match self.pending_credit.compare_exchange_weak(
+                current,
+                next,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return current == 0,
+                Err(observed) => current = observed,
+            }
+        }
+    }
+
+    /// Takes all accumulated pending credit for this route.
+    pub(crate) fn take_credit(&self) -> u32 {
+        self.pending_credit.swap(0, Ordering::AcqRel)
+    }
+
+    pub(crate) fn mark_released(&self) {
+        self.released.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn is_released(&self) -> bool {
+        self.released.load(Ordering::Acquire)
     }
 
     fn inbox(&self) -> MutexGuard<'_, Inbox> {
@@ -224,12 +262,11 @@ pub(crate) struct Stream {
 impl Stream {
     fn read(&self, timeout: Duration) -> Result<Chunk> {
         let chunk = self.route.take(timeout);
-        if let Ok(credit) = u32::try_from(chunk.bytes.len())
-            && credit > 0
-            && chunk.end.is_none()
-        {
-            self.link
-                .send(self.channel, Kind::Credit, &credit.to_le_bytes())?;
+        if !chunk.bytes.is_empty() && chunk.end.is_none() {
+            let credit = u32::try_from(chunk.bytes.len()).unwrap_or(u32::MAX);
+            if self.shared.credit(self.channel, &self.route, credit) {
+                self.link.wake();
+            }
         }
         Ok(chunk)
     }

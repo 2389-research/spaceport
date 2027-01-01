@@ -8,7 +8,6 @@
 //! rather than showing the file as sent.
 
 use std::{
-    fs::File,
     io::Read,
     path::{Path, PathBuf},
 };
@@ -16,6 +15,7 @@ use std::{
 use acp::v1 as wire;
 use base64::Engine as _;
 use spaceport_chat_protocol::{Attachment, Image, ImageType, MAX_IMAGE_DATA, MAX_PROMPT_SIZE};
+pub(crate) use spaceport_client::local_path::is_remote as is_network;
 
 /// Bytes of a text file embedded in a prompt; a larger one is linked. The
 /// file is sent as prompt text, so it takes the same bound as a prompt typed
@@ -81,11 +81,20 @@ pub(crate) struct Prepared {
     pub(crate) loss: Option<Loss>,
 }
 
+/// Resolves `path` one symlink step at a time, refusing network paths before
+/// anything follows them and bounding symlink depth.
+pub(crate) fn real_local_path(path: &Path) -> Option<PathBuf> {
+    spaceport_client::local_path::real_path(path).ok()
+}
+
 /// Whether `attachment` names a file this program can send: an absolute
-/// path to a regular file.
+/// path to a local regular file.
 pub(crate) fn readable(attachment: &Attachment) -> bool {
     let path = Path::new(&attachment.path);
-    path.is_absolute() && path.is_file()
+    path.is_absolute()
+        && real_local_path(path)
+            .and_then(|real| std::fs::metadata(real).ok())
+            .is_some_and(|metadata| metadata.is_file())
 }
 
 pub(crate) fn prepare(attachment: &Attachment, accepts: Accepts) -> Prepared {
@@ -163,13 +172,17 @@ pub(crate) fn image_type(path: &Path) -> Option<ImageType> {
     ImageType::from_mime(&format!("image/{extension}"))
 }
 
-/// The whole file, when it is at most `limit` bytes; otherwise the reason a
-/// prompt cannot carry it.
+/// The whole file, when it is a local regular file of at most `limit` bytes;
+/// otherwise the reason a prompt cannot carry it.
 pub(crate) fn read(path: &Path, limit: u64) -> Result<Vec<u8>, Loss> {
+    let real = real_local_path(path).ok_or(Loss::Unreadable)?;
+    let file =
+        spaceport_client::local_path::open_without_blocking(&real).map_err(|_| Loss::Unreadable)?;
+    if !file.metadata().map_err(|_| Loss::Unreadable)?.is_file() {
+        return Err(Loss::Unreadable);
+    }
     let mut bytes = Vec::new();
-    File::open(path)
-        .map_err(|_| Loss::Unreadable)?
-        .take(limit + 1)
+    file.take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| Loss::Unreadable)?;
     if bytes.len() as u64 > limit {

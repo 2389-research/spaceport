@@ -124,7 +124,7 @@ fn normalizing_math_keeps_code_and_html_where_a_fresh_parse_finds_them() {
         let normalized = normalize_math(text);
         assert_eq!(
             normalized.protected,
-            protected_ranges(&normalized.text),
+            protected_ranges(&normalized.text, parse::MAX_EVENTS).unwrap(),
             "{text}"
         );
     }

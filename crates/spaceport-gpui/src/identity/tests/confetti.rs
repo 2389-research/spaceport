@@ -1,10 +1,10 @@
-// ABOUTME: Pins Confetti (PRD §44): the 366 × 105 plate, its dot rail, tilted paper label, motif, backing and far end.
-// ABOUTME: Headless: the placements are the measure step's and the geometry is the module's own.
+// ABOUTME: Pins Confetti (Atlas volumeArt ix = 3): the 366 × 105 plate, its rail, dots, tilted label, motif, backing and far end.
+// ABOUTME: Headless: the placements are the measure step's and the geometry is the Atlas branch's own.
 use super::*;
 
 use crate::identity::confetti;
 use display::{Density, Display, Role, Style};
-use fixtures::{FIRST, FIXTURES, SCOPE, commit};
+use fixtures::{FIRST, commit};
 use measure::{Inputs, Rect, place};
 use palette::{DYES, Field, Reading, Wash};
 use spaceport_settings::{ColorMode, Theme, Tint, Treatment};
@@ -70,12 +70,18 @@ pub(super) fn confetti_identity(headline: &str) -> state::Commit {
         .at_treatment(Treatment::new(confetti::TREATMENT).unwrap())
 }
 
-/// The plate's material on the always-pale paper field (PRD §44): the 18% dyed
-/// field and the paler paper label, then the reading's floors over them.
+/// The tint hue the plate's study stops use for `tint` on `theme`.
+pub(super) fn hue_of(tint: Tint, theme: &Theme) -> u32 {
+    confetti::hue(tint, theme.primary())
+}
+
+/// The plate's material on the Atlas light study's paper: the `volumeInk` `k =
+/// 18` stock, both field and label face, then the reading's floors over it.
 pub(super) fn reading_of(dye: u8, mode: ColorMode, tint: Tint, theme: &Theme) -> Reading {
     let field = Field::Pale;
     let wash = Wash::of(dye, mode, field, tint, theme.primary()).expect("a dye");
-    Reading::of(Some(confetti::stock(wash, mode)), field, theme)
+    let hue = hue_of(tint, theme);
+    Reading::of(Some(confetti::stock(wash, mode, hue)), field, theme)
 }
 
 /// Two points within a hair of each other, for trig-sampled polygons.
@@ -90,44 +96,40 @@ fn push_corners(values: &mut Vec<u32>, points: &[(f32, f32)]) {
     }
 }
 
-/// `C`'s backing pushed into a shape signature: the cut, its square, its three
-/// lines or its dark disc at the density's own size.
+/// `C`'s backing pushed into a shape signature at the density's own radius.
 fn push_backing(values: &mut Vec<u32>, cut: u8, density: Density) {
     let centre = confetti::motif_centre(density);
-    let half = confetti::backing_half(density);
+    let radius = confetti::motif_radius(density);
     values.push(u32::from(confetti::clamped_cut(cut)));
     match confetti::cut_of(cut) {
         confetti::Cut::PlainGround => {}
         confetti::Cut::ContrastingSquare => {
-            push_corners(values, &confetti::backing_square(centre, half));
+            push_corners(values, &confetti::backing_square(centre, radius));
         }
         confetti::Cut::ThreeLines => {
-            let (pitch, thickness) = match density {
-                Density::Expanded => (confetti::LINE_PITCH, confetti::LINE_THICKNESS),
-                Density::Tab => (confetti::TAB_LINE_PITCH, confetti::TAB_LINE_THICKNESS),
-            };
-            for line in confetti::backing_lines(centre, half, pitch, thickness) {
+            let pitch = radius * confetti::LINE_PITCH;
+            for line in confetti::backing_lines(centre, radius, pitch, confetti::LINE_THICKNESS) {
                 push_corners(values, &line);
             }
         }
-        confetti::Cut::DarkDisc => push_corners(values, &confetti::backing_disc(centre, half)),
+        confetti::Cut::DarkDisc => push_corners(
+            values,
+            &confetti::backing_disc(centre, radius * confetti::DISC_RADIUS),
+        ),
     }
 }
 
-/// `F`'s motif pushed into a shape signature: its radii, points and counters at
-/// the density's own radius.
+/// `F`'s motif pushed into a shape signature at the density's own radius.
 fn push_motif(values: &mut Vec<u32>, form: u8, density: Density) {
     let centre = confetti::motif_centre(density);
     let radius = confetti::motif_radius(density);
     values.push(u32::from(confetti::clamped_form(form)));
     match confetti::form_of(form) {
         confetti::Form::RingedCircle => {
-            let (outer, ring, inner) = confetti::ringed(radius);
-            values.extend([outer.to_bits(), ring.to_bits(), inner.to_bits()]);
+            values.push(confetti::ring_width(radius).to_bits());
         }
         confetti::Form::SixPointBurst => {
             push_corners(values, &confetti::burst_points(centre, radius));
-            values.push(confetti::burst_counter(radius).to_bits());
         }
         confetti::Form::NestedTiltedSquares => {
             push_corners(
@@ -142,25 +144,13 @@ fn push_motif(values: &mut Vec<u32>, form: u8, density: Density) {
                 values,
                 &confetti::square_points(
                     centre,
-                    confetti::square_counter(radius),
-                    confetti::SQUARE_TILT,
-                ),
-            );
-            push_corners(
-                values,
-                &confetti::square_points(
-                    centre,
                     confetti::square_inner(radius),
-                    -confetti::SQUARE_TILT,
+                    confetti::SQUARE_TILT,
                 ),
             );
         }
         confetti::Form::OutlinedTriangle => {
             push_corners(values, &confetti::triangle(centre, radius));
-            push_corners(
-                values,
-                &confetti::triangle(centre, confetti::triangle_counter(radius)),
-            );
         }
         confetti::Form::PairedDots => {
             for (dot_centre, dot) in confetti::paired(centre, radius) {
@@ -174,10 +164,10 @@ fn push_motif(values: &mut Vec<u32>, form: u8, density: Density) {
     }
 }
 
-/// One plate's geometry as plain bits: the dots, the paper label, the zigzag
-/// and the cropped disc on the expanded plate, then `C`'s backing and `F`'s
-/// motif at the density's own size. Two fixtures that drew the same design would
-/// answer the same shape.
+/// One plate's geometry as plain bits: the dots, the slanted lines, the tilted
+/// label slabs, the zigzag and the cropped disc on the expanded plate, then
+/// `C`'s backing and `F`'s motif at the density's own size. Two fixtures that
+/// drew the same design would answer the same shape.
 pub(super) fn shape(form: u8, cut: u8, density: Density) -> Vec<u32> {
     let mut values = Vec::new();
     if density == Density::Expanded {
@@ -191,10 +181,17 @@ pub(super) fn shape(form: u8, cut: u8, density: Density) -> Vec<u32> {
             last.0.to_bits(),
             last.1.to_bits(),
         ]);
-        push_corners(
-            &mut values,
-            &confetti::label_quad(confetti::PLATE_HEIGHT, confetti::column_height(TEXT_SIZE)),
-        );
+        for (from, to) in confetti::slanted_lines() {
+            values.extend([
+                from.0.to_bits(),
+                from.1.to_bits(),
+                to.0.to_bits(),
+                to.1.to_bits(),
+            ]);
+        }
+        for slab in confetti::label_slabs() {
+            push_corners(&mut values, &slab);
+        }
         for point in confetti::zigzag() {
             values.extend([point.0.to_bits(), point.1.to_bits()]);
         }
@@ -210,45 +207,12 @@ pub(super) fn shape(form: u8, cut: u8, density: Density) -> Vec<u32> {
 }
 
 #[test]
-fn the_confetti_sheet_fixture_is_row_one_at_treatment_nineteen() {
-    let fixture = &FIXTURES[FIRST];
-    assert_eq!(fixture.dye, 0);
-    assert_eq!(DYES[0], 0xED4816);
-    // Treatment 19 prints P = 14320 (PRD §11 table, §44), so P = [1, 4, 3, 2,
-    // 0] and R = 0 reads F = 1, C = 0, E = 1 with D = 375863394 (PRD §44).
-    let treatment = Treatment::new(19).unwrap();
-    assert_eq!(permutation::permutation(treatment), [1, 4, 3, 2, 0]);
-    let printed: String = permutation::permutation(treatment)
-        .iter()
-        .map(|digit| char::from(b'0' + digit))
-        .collect();
-    assert_eq!(printed, "14320");
-    let inputs = permutation::Inputs::of(SCOPE, fixture.id, treatment, expected(FIRST));
-    assert_eq!(
-        inputs,
-        permutation::Inputs {
-            cut: 0,
-            detail: 375_863_394,
-            dye: 0,
-            form: 1,
-            index: 1,
-        }
-    );
-    // F = 1 is the six-point burst and C = 0 the plain ground.
-    assert_eq!(
-        confetti::form_of(inputs.form),
-        confetti::Form::SixPointBurst
-    );
-    assert_eq!(confetti::cut_of(inputs.cut), confetti::Cut::PlainGround);
-    assert_eq!(confetti::bounce_at(0.), 0.);
-}
-
-#[test]
-fn the_confetti_plate_pins_the_366_by_105_plate() {
+fn the_confetti_plate_pins_the_atlas_geometry() {
     let expanded = confetti::EXPANDED;
     assert_eq!(expanded.width, 366.);
     assert_eq!(expanded.height, 105.);
     assert_eq!((expanded.narrowest, expanded.widest), (366., 366.));
+    // Atlas k = 18 is the CSS class t18: `.folio.t18 { border-radius: 0 }`.
     assert_eq!(
         (
             expanded.corners_left,
@@ -257,89 +221,105 @@ fn the_confetti_plate_pins_the_366_by_105_plate() {
         ),
         (0., 0., 0.)
     );
+    assert_eq!(expanded.gap, confetti::LINE_GAP);
     assert_eq!(expanded.gap, 6.);
     assert_eq!(expanded.inset, confetti::TEXT_LEAD);
     assert_eq!((expanded.mark, expanded.mark_gap), (0., 0.));
     assert_eq!(confetti::V_PAD, 12.);
-    assert_eq!(confetti::PLATE_WIDTH, 366.);
-    assert_eq!(confetti::PLATE_HEIGHT, 105.);
-    assert_eq!(confetti::CANVAS_WIDTH, 366.);
-    assert_eq!(confetti::CANVAS_HEIGHT, 105.);
-    assert_eq!(confetti::PROJECT_SCALE, 1.7);
-    // The rail, the motif's rest line and its bounce are PRD §44's own.
+    assert_eq!(
+        (
+            confetti::PLATE_WIDTH,
+            confetti::PLATE_HEIGHT,
+            confetti::CANVAS_WIDTH,
+            confetti::CANVAS_HEIGHT
+        ),
+        (366., 105., 366., 105.)
+    );
+    // The Atlas draws the project at 31 px against the detail's 16 px.
+    assert_eq!(confetti::PROJECT_SIZE, 31.);
+    assert_eq!(confetti::DETAIL_SIZE, 16.);
+    assert!((confetti::PROJECT_SCALE - 1.9375).abs() < 1e-6);
+    assert_eq!(confetti::BASELINE_SPAN, 22.);
+    assert_eq!(
+        confetti::LINE_GAP,
+        confetti::BASELINE_SPAN - confetti::DETAIL_SIZE
+    );
+    // The Atlas `ix === 3` bounds and motif: (33, 39), radius 22, bounce 7 at
+    // 2 radians a second, and the tab's (14, 14) at radius 11.
     assert_eq!(confetti::RAIL_WIDTH, 70.);
-    assert_eq!(confetti::MOTIF_Y, 39.);
-    assert_eq!(confetti::BOUNCE, 7.);
+    assert_eq!((confetti::MOTIF_X, confetti::MOTIF_Y), (33., 39.));
+    assert_eq!(confetti::TAB_CENTRE, (14., 14.));
+    assert_eq!(confetti::MOTIF_RADIUS, 22.);
     assert_eq!(confetti::TAB_MOTIF_RADIUS, 11.);
+    assert_eq!(confetti::BOUNCE, 7.);
+    assert_eq!(confetti::BOUNCE_RATE, 2.);
 }
 
 #[test]
-fn the_confetti_lead_and_trail_pin_the_room() {
-    // The text column starts after the 70-unit rail, the 26-unit backing, two
-    // 6-unit gaps and the label's 8-unit pad: 142 px. It keeps the far end's 68
-    // units and the label's 8-unit pad clear: 76 px. 366 − 142 − 76 = 148 px.
-    assert_eq!(confetti::TEXT_LEAD, 142.);
-    assert_eq!(confetti::TEXT_TRAIL, 76.);
-    let room = 366. - confetti::TEXT_LEAD - confetti::TEXT_TRAIL;
-    assert!((room - 148.).abs() < 1e-3, "{room}");
-    // The paper label's 8-unit pad is exactly the text room's bounds.
-    assert_eq!(confetti::LABEL_LEFT, confetti::TEXT_LEAD - 8.);
-    assert_eq!(confetti::LABEL_RIGHT, 366. - confetti::TEXT_TRAIL + 8.);
-    assert_eq!((confetti::LABEL_LEFT, confetti::LABEL_RIGHT), (134., 298.));
-    // The backing ends 6 units before the label, and the label ends before the
-    // far end begins.
-    let backing_right = confetti::MOTIF_X + confetti::BACKING;
-    assert!((confetti::LABEL_LEFT - backing_right - 6.).abs() < 1e-4);
-    assert_eq!(backing_right, 128.);
-    const {
-        assert!(confetti::LABEL_RIGHT < confetti::ZIGZAG_X);
-        assert!(confetti::LABEL_RIGHT < confetti::CROPPED_CENTRE.0 - confetti::CROPPED_RADIUS);
-    }
+fn the_volume_ink_row_pins_the_study_stops() {
+    // The Atlas `volumeInk` row for k = 18 is `ffb5cf 161426 16c9ba 7346db
+    // ffe63b`, with the Full-colour field literals odd teal and even pink.
+    assert_eq!(confetti::STUDY_PAPER, 0xFFB5CF);
+    assert_eq!(confetti::STUDY_INK, 0x161426);
+    assert_eq!(confetti::STUDY_A, 0x16C9BA);
+    assert_eq!(confetti::STUDY_B, 0x7346DB);
+    assert_eq!(confetti::STUDY_Y, 0xFFE63B);
+    assert_eq!(confetti::FIELD_ODD, 0xA4E8EA);
+    assert_eq!(confetti::FIELD_EVEN, 0xFFB1C8);
+    assert_eq!(confetti::PAPER_DYE_SHARE, 0.18);
+    assert_eq!(confetti::INK_DYE_SHARE, 0.11);
+    assert_eq!(confetti::SOFT_SHARE, 0.52);
+    assert_eq!(confetti::A_SHARE, 0.14);
+    assert_eq!(confetti::B_SHARE, 0.22);
+    assert_eq!(confetti::Y_SHARE, 0.45);
 }
 
 #[test]
-fn the_folded_tab_keeps_the_motif_box_and_radius() {
+fn the_folded_tab_keeps_the_atlas_mini_box_and_square_corners() {
     let tab = confetti::TAB;
     assert_eq!(tab.width, 148.);
     assert_eq!(tab.height, 32.);
     assert_eq!((tab.narrowest, tab.widest), (112., 240.));
+    // Atlas k = 18 is `t18`: the mini rule gives 0 px corners.
     assert_eq!(tab.corners_left, 0.);
     assert_eq!(tab.corners_right, 0.);
     assert_eq!(tab.corners_bottom_right, 0.);
+    assert_eq!(confetti::TAB_CORNER, 0.);
     assert_eq!(tab.gap, 7.);
     assert_eq!((tab.inset, tab.mark, tab.mark_gap), (8., 26., 7.));
     assert_eq!(Style::Confetti.metrics(Density::Tab), confetti::TAB);
-    // The 26 × 26 canvas fills the 26 px art box, so one unit is one logical
-    // pixel and the motif's 11-unit radius fits inside it.
+    // The 28 × 28 mini canvas fills the 26 px art box at 26 / 28 per unit.
     let frame = confetti::Frame::tab(tab);
-    assert_eq!(frame.ux, 1.);
-    assert_eq!(frame.uy, 1.);
-    assert_eq!(confetti::TAB_BOX, 26.);
+    let unit = 26. / 28.;
+    assert!((frame.ux - unit).abs() < 1e-6);
+    assert!((frame.uy - unit).abs() < 1e-6);
+    assert_eq!(confetti::TAB_BOX, 28.);
     assert_eq!(confetti::TAB_MOTIF_RADIUS, 11.);
-    assert_eq!(confetti::TAB_BACKING, 13.);
     let rect = Rect::new(100., 20., 148., 32.);
     let mask = confetti::tab_box(rect, tab);
     assert_eq!(
         mask,
         Rect::new(108., 23., 26., 26.),
-        "the 26 px motif box leads at the 8 px inset"
+        "the 26 px art box leads at the 8 px inset"
     );
 }
 
 #[test]
-fn the_left_rail_pins_its_dots() {
-    // A 70-unit rail filled with a 5 × 7 grid of 14-unit pitch, starting at
-    // (7, 8), with 3.5-unit dots.
+fn the_left_rail_pins_the_atlas_dots() {
+    // `dots(9, 6, 56, 96, 9, 1.7, F)`: seven columns on a 9-unit pitch from
+    // (9, 6), eleven rows, odd rows inset 4.5, dots of radius 1.7.
     assert_eq!(confetti::RAIL_WIDTH, 70.);
-    assert_eq!(confetti::DOT_COLUMNS, 5);
-    assert_eq!(confetti::DOT_ROWS, 7);
-    assert_eq!(confetti::DOTS, 35);
-    assert_eq!(confetti::DOT_RADIUS, 3.5);
-    assert_eq!(confetti::DOT_PITCH_X, 14.);
-    assert_eq!(confetti::DOT_PITCH_Y, 14.);
-    assert_eq!(confetti::dot(0), (7., 8.));
-    assert_eq!(confetti::dot(4), (63., 8.));
-    assert_eq!(confetti::dot(confetti::DOTS - 1), (63., 92.));
+    assert_eq!(confetti::DOT_COLUMNS, 7);
+    assert_eq!(confetti::DOT_ROWS, 11);
+    assert_eq!(confetti::DOTS, 77);
+    assert_eq!(confetti::DOT_RADIUS, 1.7);
+    assert_eq!(confetti::DOT_X, 9.);
+    assert_eq!(confetti::DOT_Y, 6.);
+    assert_eq!(confetti::DOT_PITCH, 9.);
+    assert_eq!(confetti::dot(0), (9., 6.));
+    assert_eq!(confetti::dot(6), (63., 6.));
+    assert_eq!(confetti::dot(7), (13.5, 15.));
+    assert_eq!(confetti::dot(confetti::DOTS - 1), (63., 96.));
     for index in 0..confetti::DOTS {
         let (x, y) = confetti::dot(index);
         let r = confetti::DOT_RADIUS;
@@ -347,159 +327,141 @@ fn the_left_rail_pins_its_dots() {
             x - r >= 0. && x + r <= confetti::RAIL_WIDTH,
             "dot {index}: {x}"
         );
-        assert!(
-            y - r >= confetti::BORDER && y + r <= confetti::PLATE_HEIGHT - confetti::BORDER,
-            "dot {index}: {y}"
-        );
+        assert!(y + r <= confetti::PLATE_HEIGHT, "dot {index}: {y}");
     }
-    // Every dot is one step from its neighbours in its row and column.
     for column in 0..confetti::DOT_COLUMNS {
         let (x, _) = confetti::dot(column);
-        assert_eq!(x, confetti::DOT_X + column as f32 * confetti::DOT_PITCH_X);
+        assert_eq!(x, confetti::DOT_X + column as f32 * confetti::DOT_PITCH);
     }
     for row in 0..confetti::DOT_ROWS {
         let (_, y) = confetti::dot(row * confetti::DOT_COLUMNS);
-        assert_eq!(y, confetti::DOT_Y + row as f32 * confetti::DOT_PITCH_Y);
+        assert_eq!(y, confetti::DOT_Y + row as f32 * confetti::DOT_PITCH);
+        let inset = if row % 2 == 0 {
+            0.
+        } else {
+            confetti::DOT_PITCH / 2.
+        };
+        let (x, _) = confetti::dot(row * confetti::DOT_COLUMNS);
+        assert_eq!(x, confetti::DOT_X + inset);
     }
 }
 
 #[test]
-fn the_paper_label_is_slightly_tilted_over_the_field() {
-    // The paper label spans x = 134..298 at −0.035 radians about the plate's
-    // vertical centre.
-    assert_eq!((confetti::LABEL_LEFT, confetti::LABEL_RIGHT), (134., 298.));
-    assert_eq!(confetti::LABEL_TILT, -0.035);
+fn the_slanted_lines_pin_the_atlas_geometry() {
+    // `for (i = 0; i < 6; i++) ln(215 + 18i, 0, 228 + 18i, 22, F, 3)`.
+    let lines = confetti::slanted_lines();
+    assert_eq!(lines.len(), confetti::STROKE_LINES);
+    assert_eq!(confetti::STROKE_LINES, 6);
+    assert_eq!(confetti::LINE_STROKE, 3.);
+    assert_eq!(lines[0], ((215., 0.), (228., 22.)));
+    assert_eq!(lines[5], ((305., 0.), (318., 22.)));
+    for (index, &(from, to)) in lines.iter().enumerate() {
+        let x = confetti::LINE_X + index as f32 * confetti::LINE_STEP;
+        assert_eq!(from, (x, 0.));
+        assert_eq!(to, (x + confetti::LINE_SKEW, confetti::LINE_HEIGHT));
+        assert_eq!(confetti::LINE_STEP, 18.);
+        assert_eq!(confetti::LINE_SKEW, 13.);
+        assert_eq!(confetti::LINE_HEIGHT, 22.);
+    }
+}
+
+#[test]
+fn the_paper_label_slabs_pin_the_atlas_tilt() {
+    // `at(180, 50, −.035)`: the two ink slabs and the paper face in its frame.
+    assert_eq!(confetti::LABEL_CENTRE, (180., 50.));
+    assert!((confetti::LABEL_TILT + 0.035).abs() < 1e-6);
+    assert_eq!(
+        confetti::LABEL_SLABS,
+        [
+            (-114., -32., 237., 78.),
+            (-119., -37., 234., 76.),
+            (-116., -34., 228., 70.)
+        ]
+    );
+    assert_eq!(confetti::LABEL_FACE_WIDTH, 228.);
+    assert_eq!(confetti::LABEL_FACE_HEIGHT, 70.);
+    assert!(near(confetti::label_point(0., 0.), (180., 50.)));
+    let slabs = confetti::label_slabs();
+    for slab in slabs {
+        for (x, y) in slab {
+            assert!(
+                (0. ..=confetti::PLATE_WIDTH).contains(&x)
+                    && (0. ..=confetti::PLATE_HEIGHT).contains(&y),
+                "slab point ({x}, {y}) left the plate"
+            );
+        }
+    }
+    // The paper face's centre is the frame's local (−2, 1).
+    let centre = confetti::label_face_centre();
+    assert!(near(
+        centre,
+        confetti::label_point(
+            confetti::LABEL_SLABS[2].0 + confetti::LABEL_FACE_WIDTH / 2.,
+            confetti::LABEL_SLABS[2].1 + confetti::LABEL_FACE_HEIGHT / 2.
+        )
+    ));
+    assert!(confetti::inside_label_face(centre));
+    assert!(!confetti::inside_label_face((0., 0.)));
+    // The column spans 68.5..287.5 and stays inside the tilted face at the
+    // top and bottom of its 41.25 px column at 100% text.
     let column = confetti::column_height(TEXT_SIZE);
-    assert!((column - 52.2857).abs() < 1e-3, "{column}");
-    let label = confetti::label_quad(confetti::PLATE_HEIGHT, column);
-    // The top edge rises to the right by 164 · sin(0.035) ≈ 5.74.
-    let rise = (label[0].1 - label[1].1).abs();
-    assert!((rise - 164. * 0.035_f32.sin()).abs() < 1e-3, "{rise}");
-    assert!(rise > 5. && rise < 6., "the label is tilted slightly");
-    for (x, y) in label {
-        assert!((confetti::BORDER..confetti::PLATE_WIDTH - confetti::BORDER).contains(&x));
-        assert!((confetti::BORDER..confetti::PLATE_HEIGHT - confetti::BORDER).contains(&y));
-    }
-    // At 100% text the label is 74 units tall about the plate's centre.
-    let half = confetti::label_half_height(confetti::PLATE_HEIGHT, column);
-    assert!((half - 37.).abs() < 0.01, "{half}");
-    assert!((confetti::CANVAS_HEIGHT / 2. - half - 15.5).abs() < 0.01);
-    // The label sits past the backing and before the far end.
-    assert!(
-        label
-            .iter()
-            .all(|&(x, _)| x > confetti::MOTIF_X + confetti::BACKING)
-    );
-}
-
-#[test]
-fn the_paper_label_grows_with_the_text_and_contains_both_lines() {
-    // At 100% and 200% text the rotated label contains the whole word column
-    // (x 142..290, the column's top and bottom) and its own corners stay
-    // inside the plate's 105-unit canvas.
-    for (text_size, plate_height) in [
-        (TEXT_SIZE, confetti::PLATE_HEIGHT),
-        (
-            TEXT_SIZE * 2.,
-            confetti::column_height(TEXT_SIZE * 2.) + 2. * confetti::V_PAD,
-        ),
+    let band = confetti::label_band(confetti::PLATE_HEIGHT);
+    for x in [
+        confetti::TEXT_LEAD,
+        confetti::TEXT_LEAD + confetti::TEXT_COLUMN_WIDTH,
     ] {
-        let column = confetti::column_height(text_size);
-        let uy = plate_height / confetti::CANVAS_HEIGHT;
-        let half = confetti::label_half_height(plate_height, column);
-        let label = confetti::label_quad(plate_height, column);
-        for &(x, y) in &label {
+        for y in [centre.1 - band / 2., centre.1 + band / 2.] {
             assert!(
-                (0. ..=confetti::PLATE_WIDTH).contains(&x),
-                "{text_size}: {x}"
-            );
-            assert!(
-                (0. ..=confetti::CANVAS_HEIGHT).contains(&y),
-                "{text_size}: {y}"
+                confetti::inside_label_face((x, y)),
+                "({x}, {y}) outside the tilted face"
             );
         }
-        let top = ((plate_height - column) / 2.) / uy;
-        let bottom = ((plate_height + column) / 2.) / uy;
-        for x in [
-            confetti::TEXT_LEAD,
-            confetti::PLATE_WIDTH - confetti::TEXT_TRAIL,
-        ] {
-            for y in [top, bottom] {
-                assert!(
-                    confetti::inside_label((x, y), plate_height, column),
-                    "text_size {text_size}: ({x}, {y}) outside the label"
-                );
-            }
-        }
-        assert!(
-            half > column / 2. / uy,
-            "the label holds the column at {text_size}"
-        );
     }
-    // At 200% the label's padding is capped so the tilted corners stay inside
-    // the plate, yet it still covers the column.
-    let big = TEXT_SIZE * 2.;
-    let plate = confetti::column_height(big) + 2. * confetti::V_PAD;
-    let half = confetti::label_half_height(plate, confetti::column_height(big));
-    let tilt_rise =
-        (confetti::LABEL_RIGHT - confetti::LABEL_LEFT) / 2. * confetti::LABEL_TILT.abs().sin();
-    assert!(
-        half + tilt_rise + confetti::LABEL_EDGE / (plate / confetti::CANVAS_HEIGHT)
-            <= confetti::CANVAS_HEIGHT / 2. + 1e-3
-    );
+    assert!(band >= column);
 }
 
 #[test]
 fn the_far_end_pins_the_zigzag() {
-    // The zigzag: seven points, x = 304 + 9i, alternating y = 18 and 27.
+    // The Atlas polyline: seven explicit points, stroked 5 units in Y.
     let zigzag = confetti::zigzag();
-    assert_eq!(zigzag.len(), confetti::ZIGZAG);
-    assert_eq!(confetti::ZIGZAG, 7);
-    assert_eq!(zigzag[0], (304., 18.));
-    assert_eq!(zigzag[1], (313., 27.));
-    assert_eq!(zigzag[6], (358., 18.));
-    assert_eq!(confetti::ZIGZAG_WIDTH, 3.);
-    for (index, &(x, y)) in zigzag.iter().enumerate() {
-        assert_eq!(x, confetti::ZIGZAG_X + index as f32 * confetti::ZIGZAG_STEP);
-        let want = if index % 2 == 0 {
-            confetti::ZIGZAG_TOP
-        } else {
-            confetti::ZIGZAG_BOTTOM
-        };
-        assert_eq!(y, want);
-        assert!(
-            (confetti::LABEL_RIGHT..=confetti::PLATE_WIDTH - confetti::BORDER).contains(&x),
-            "the zigzag stays in the far end: {x}"
-        );
+    assert_eq!(
+        zigzag,
+        [
+            (266., 81.),
+            (280., 59.),
+            (294., 76.),
+            (307., 55.),
+            (321., 72.),
+            (336., 52.),
+            (351., 67.)
+        ]
+    );
+    assert_eq!(zigzag, confetti::ZIGZAG);
+    assert_eq!(confetti::ZIGZAG_WIDTH, 5.);
+    for &(x, y) in &zigzag {
+        assert!(x <= confetti::PLATE_WIDTH && y <= confetti::PLATE_HEIGHT);
     }
 }
 
 #[test]
-fn the_far_end_pins_the_cropped_second_ink_disc() {
-    // The cropped second-ink disc: centred on the right edge at (366, 68), 24
-    // units in radius, so half of it is past the plate.
-    assert_eq!(confetti::CROPPED_CENTRE, (366., 68.));
-    assert_eq!(confetti::CROPPED_RADIUS, 24.);
+fn the_far_end_pins_the_cropped_companion_disc() {
+    // `disk(339, 79, 54, B)`: past the plate's right and foot edges.
+    assert_eq!(confetti::CROPPED_CENTRE, (339., 79.));
+    assert_eq!(confetti::CROPPED_RADIUS, 54.);
     let disc = confetti::cropped_disc();
     assert_eq!(disc.len(), confetti::CIRCLE_SAMPLES);
+    assert!(confetti::CROPPED_CENTRE.0 + confetti::CROPPED_RADIUS > confetti::PLATE_WIDTH);
+    assert!(confetti::CROPPED_CENTRE.1 + confetti::CROPPED_RADIUS > confetti::PLATE_HEIGHT);
     assert!(
-        disc.iter().any(|&(x, _)| x > confetti::PLATE_WIDTH),
-        "the disc reaches past the right edge and is cropped"
-    );
-    assert!(
-        disc.iter().any(|&(x, _)| x < confetti::PLATE_WIDTH),
+        disc.iter()
+            .any(|&(x, y)| x < confetti::PLATE_WIDTH && y < confetti::PLATE_HEIGHT),
         "the disc still shows inside the plate"
     );
     for &(x, y) in &disc {
-        let radius = ((x - 366.).powi(2) + (y - 68.).powi(2)).sqrt();
-        assert!((radius - 24.).abs() < 1e-3, "{radius}");
-        assert!(
-            (confetti::BORDER..confetti::PLATE_HEIGHT - confetti::BORDER).contains(&y),
-            "the disc stays inside the plate's height: {y}"
-        );
-    }
-    const {
-        assert!(confetti::CROPPED_CENTRE.0 + confetti::CROPPED_RADIUS > confetti::PLATE_WIDTH);
+        let radius = ((x - confetti::CROPPED_CENTRE.0).powi(2)
+            + (y - confetti::CROPPED_CENTRE.1).powi(2))
+        .sqrt();
+        assert!((radius - confetti::CROPPED_RADIUS).abs() < 1e-3, "{radius}");
     }
 }
 
@@ -510,93 +472,140 @@ fn the_five_forms_are_named_in_order() {
     assert_eq!(confetti::form_of(2), confetti::Form::NestedTiltedSquares);
     assert_eq!(confetti::form_of(3), confetti::Form::OutlinedTriangle);
     assert_eq!(confetti::form_of(4), confetti::Form::PairedDots);
-}
-
-#[test]
-fn the_ringed_circle_pins_its_radii() {
-    // The ringed circle: 15 / 9.375 / 4.2 expanded, 11 / 6.875 / 3.08 folded.
-    assert_eq!(confetti::ringed(15.), (15., 9.375, 4.2));
-    assert_eq!(confetti::ringed(11.), (11., 6.875, 3.08));
+    // The ringed circle's accent disc of radius r carries an `.16r` ink ring.
+    assert_eq!(confetti::RING_STROKE, 0.16);
+    assert!((confetti::ring_width(22.) - 3.52).abs() < 1e-4);
+    assert!((confetti::ring_width(11.) - 1.76).abs() < 1e-4);
 }
 
 #[test]
 fn the_six_point_burst_pins_its_twelve_vertices() {
-    // The six-point burst: twelve vertices alternating 15 and 6.6, the first
-    // point up, with a 3.3-unit centre counter.
-    let burst = confetti::burst_points((0., 0.), 15.);
+    // `burst(x, y, 6, r*.52, r, F)`: first point east, outer r, valleys .52r.
+    let burst = confetti::burst_points((0., 0.), 22.);
     assert_eq!(burst.len(), 12);
-    assert!(near(burst[0], (0., -15.)), "{:?}", burst[0]);
+    assert!(near(burst[0], (22., 0.)), "{:?}", burst[0]);
     for (index, &(x, y)) in burst.iter().enumerate() {
         let radius = (x * x + y * y).sqrt();
-        let want = if index % 2 == 0 { 15. } else { 15. * 0.44 };
+        let want = if index % 2 == 0 { 22. } else { 22. * 0.52 };
         assert!((radius - want).abs() < 1e-3, "{index}: {radius}");
+        let angle = index as f32 * std::f32::consts::PI / 6.;
+        assert!(near((x, y), confetti::polar((0., 0.), want, angle)));
     }
-    assert!((confetti::burst_counter(15.) - 3.3).abs() < 1e-4);
+    assert_eq!(confetti::BURST_INNER, 0.52);
 }
 
 #[test]
 fn the_nested_tilted_squares_pin_their_tilts() {
-    // The nested tilted squares: a square whose corners stand on the radius,
-    // its counter square and the inner square tilted the other way.
-    assert!((confetti::square_outer(15.) - 15. * std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
-    assert!((confetti::square_counter(15.) - 7.05).abs() < 1e-4);
-    assert!((confetti::square_inner(15.) - 4.2).abs() < 1e-4);
+    // `at(x, y, .5)`: outer 1.6r (half .8r) ink and inner 1.06r (half .53r)
+    // yellow, both turned .5 radians.
+    assert!((confetti::square_outer(22.) - 17.6).abs() < 1e-4);
+    assert!((confetti::square_inner(22.) - 11.66).abs() < 1e-4);
+    assert_eq!(confetti::SQUARE_OUTER, 0.8);
+    assert_eq!(confetti::SQUARE_INNER, 0.53);
+    assert_eq!(confetti::SQUARE_TILT, 0.5);
     let outer =
-        confetti::square_points((0., 0.), confetti::square_outer(15.), confetti::SQUARE_TILT);
+        confetti::square_points((0., 0.), confetti::square_outer(22.), confetti::SQUARE_TILT);
+    let inner =
+        confetti::square_points((0., 0.), confetti::square_inner(22.), confetti::SQUARE_TILT);
     for &(x, y) in &outer {
-        let radius = (x * x + y * y).sqrt();
         assert!(
-            (radius - 15.).abs() < 1e-3,
-            "the outer square corner on the radius: {radius}"
+            ((x * x + y * y).sqrt() - 17.6 * std::f32::consts::SQRT_2).abs() < 1e-3,
+            "outer corner on the rotated square"
         );
+        assert_eq!(outer.len(), 4);
     }
-    const {
-        assert!(confetti::SQUARE_TILT > 0.);
+    for (a, b) in outer.iter().zip(inner.iter()) {
+        let outer_angle = a.1.atan2(a.0);
+        let inner_angle = b.1.atan2(b.0);
+        assert!(
+            (outer_angle - inner_angle).abs() < 1e-4,
+            "both share .5 rad"
+        );
     }
 }
 
 #[test]
 fn the_outlined_triangle_pins_its_outline() {
-    // The outlined triangle: three points inscribed at radius 15, the first up,
-    // around a 9.9-unit stock interior.
-    let triangle = confetti::triangle((0., 0.), 15.);
-    assert_eq!(triangle.len(), 3);
-    assert!(near(triangle[0], (0., -15.)), "{:?}", triangle[0]);
-    for &(x, y) in &triangle {
-        assert!(((x * x + y * y).sqrt() - 15.).abs() < 1e-3);
-    }
-    assert!((confetti::triangle_counter(15.) - 9.9).abs() < 1e-3);
+    // `poly([[x − r, y + r], [x + r, y + r], [x, y − r]], A, F, 2)`.
+    let triangle = confetti::triangle((0., 0.), 22.);
+    assert_eq!(triangle, [(-22., 22.), (22., 22.), (0., -22.)]);
+    assert_eq!(confetti::TRIANGLE_STROKE, 2.);
 }
 
 #[test]
-fn the_paired_dots_pin_their_pair() {
-    // The paired dots: two 7.5-unit discs at x = ±7.5, their outer edge on the
-    // radius.
-    let paired = confetti::paired((0., 0.), 15.);
+fn the_paired_dots_pin_their_diagonal_pair() {
+    // `for (q of [−1, 1]) disk(x + q*r*.4, y + q*r*.4, r*.57, A, F, 1.6)`.
+    let paired = confetti::paired((0., 0.), 22.);
     assert_eq!(paired.len(), 2);
-    assert!(near(paired[0].0, (-7.5, 0.)), "{:?}", paired[0].0);
-    assert!(near(paired[1].0, (7.5, 0.)), "{:?}", paired[1].0);
-    assert_eq!(paired[0].1, 7.5);
-    assert_eq!(paired[1].1, 7.5);
+    assert!(near(paired[0].0, (-8.8, -8.8)), "{:?}", paired[0].0);
+    assert!(near(paired[1].0, (8.8, 8.8)), "{:?}", paired[1].0);
+    assert!((paired[0].1 - 12.54).abs() < 1e-3);
+    assert!((paired[1].1 - 12.54).abs() < 1e-3);
+    assert_eq!(confetti::PAIR_OFFSET, 0.4);
+    assert_eq!(confetti::PAIR_RADIUS, 0.57);
+    assert_eq!(confetti::PAIR_STROKE, 1.6);
 }
 
 #[test]
-fn every_form_fits_its_backing_and_the_tab_box() {
-    // Every form's rim fits its backing and the folded tab's 11-unit radius
-    // fits the 26 px box.
+fn every_form_and_backing_fits_the_plate_and_the_tab_box() {
     for form in 0..5u8 {
-        for density in [Density::Expanded, Density::Tab] {
-            let centre = confetti::motif_centre(density);
-            let radius = confetti::motif_radius(density);
-            let backing = confetti::backing_half(density);
-            for outline in confetti::rim_outline(form, centre, radius, confetti::rim_width(density))
-            {
-                for (x, y) in outline {
-                    let distance = ((x - centre.0).powi(2) + (y - centre.1).powi(2)).sqrt();
-                    assert!(
-                        distance <= backing + 1e-3,
-                        "form {form} {density:?} rim {distance} past the {backing} backing"
-                    );
+        for cut in 0..4u8 {
+            for density in [Density::Expanded, Density::Tab] {
+                let (base_x, base_y) = confetti::motif_centre(density);
+                let radius = confetti::motif_radius(density);
+                let (width, height) = match density {
+                    Density::Expanded => (confetti::PLATE_WIDTH, confetti::PLATE_HEIGHT),
+                    Density::Tab => (confetti::TAB_BOX, confetti::TAB_BOX),
+                };
+                let bounces: &[f32] = match density {
+                    Density::Expanded => &[-confetti::BOUNCE, 0., confetti::BOUNCE],
+                    Density::Tab => &[0.],
+                };
+                for &bounce in bounces {
+                    let centre = (base_x, base_y + bounce);
+                    let mut points = Vec::new();
+                    match confetti::cut_of(cut) {
+                        confetti::Cut::PlainGround => {}
+                        confetti::Cut::ContrastingSquare => points.extend(
+                            confetti::backing_square(centre, confetti::backing_half(density)),
+                        ),
+                        confetti::Cut::ThreeLines => {
+                            for line in confetti::backing_lines(
+                                centre,
+                                radius,
+                                radius * confetti::LINE_PITCH,
+                                confetti::LINE_THICKNESS,
+                            ) {
+                                points.extend(line);
+                            }
+                        }
+                        confetti::Cut::DarkDisc => points.extend(confetti::backing_disc(
+                            centre,
+                            confetti::backing_disc_radius(density),
+                        )),
+                    }
+                    points.extend(confetti::circle(centre, radius));
+                    points.extend(confetti::burst_points(centre, radius));
+                    points.extend(confetti::triangle(centre, radius));
+                    points.extend(confetti::square_points(
+                        centre,
+                        confetti::square_outer(radius),
+                        confetti::SQUARE_TILT,
+                    ));
+                    points.extend(confetti::square_points(
+                        centre,
+                        confetti::square_inner(radius),
+                        confetti::SQUARE_TILT,
+                    ));
+                    for (dot_centre, dot) in confetti::paired(centre, radius) {
+                        points.extend(confetti::circle(dot_centre, dot));
+                    }
+                    for (x, y) in points {
+                        assert!(
+                            (0. ..=width).contains(&x) && (0. ..=height).contains(&y),
+                            "form {form} cut {cut} {density:?} bounce {bounce}: ({x}, {y}) left the {width} × {height} canvas"
+                        );
+                    }
                 }
             }
         }
@@ -609,10 +618,10 @@ fn past_the_tables_the_first_form_and_cut_are_read() {
     assert_eq!(confetti::form_of(9), confetti::Form::RingedCircle);
     assert_eq!(confetti::clamped_cut(4), 0);
     assert_eq!(confetti::cut_of(9), confetti::Cut::PlainGround);
-    assert_eq!(confetti::motif_radius(Density::Expanded), 15.);
+    assert_eq!(confetti::motif_radius(Density::Expanded), 22.);
     assert_eq!(confetti::motif_radius(Density::Tab), 11.);
-    assert_eq!(confetti::motif_centre(Density::Expanded), (102., 39.));
-    assert_eq!(confetti::motif_centre(Density::Tab), (13., 13.));
+    assert_eq!(confetti::motif_centre(Density::Expanded), (33., 39.));
+    assert_eq!(confetti::motif_centre(Density::Tab), (14., 14.));
 }
 
 #[test]
@@ -621,173 +630,170 @@ fn the_cuts_pin_the_four_backings() {
     assert_eq!(confetti::cut_of(1), confetti::Cut::ContrastingSquare);
     assert_eq!(confetti::cut_of(2), confetti::Cut::ThreeLines);
     assert_eq!(confetti::cut_of(3), confetti::Cut::DarkDisc);
-    // The contrasting square is axis-aligned on its half-extent.
+    // C = 1: the axis-aligned 44 × 44 square.
     assert_eq!(
-        confetti::backing_square((0., 0.), 26.),
-        [(-26., -26.), (26., -26.), (26., 26.), (-26., 26.)]
+        confetti::backing_square((0., 0.), 22.),
+        [(-22., -22.), (22., -22.), (22., 22.), (-22., 22.)]
     );
-    // The three lines: 52 units long, 3 thick, on a 14-unit pitch.
-    let lines = confetti::backing_lines((0., 0.), 26., 14., 3.);
+    // C = 2: three 44-unit lines, 3 thick, at y = 0, ±.66r = ±14.52.
+    let pitch = 22. * confetti::LINE_PITCH;
+    let lines = confetti::backing_lines((0., 0.), 22., pitch, 3.);
     assert_eq!(
         lines[0],
-        [(-26., -15.5), (26., -15.5), (26., -12.5), (-26., -12.5)]
+        [
+            (-22., -pitch - 1.5),
+            (22., -pitch - 1.5),
+            (22., -pitch + 1.5),
+            (-22., -pitch + 1.5)
+        ]
     );
     assert_eq!(
         lines[1],
-        [(-26., -1.5), (26., -1.5), (26., 1.5), (-26., 1.5)]
+        [(-22., -1.5), (22., -1.5), (22., 1.5), (-22., 1.5)]
     );
     assert_eq!(
         lines[2],
-        [(-26., 12.5), (26., 12.5), (26., 15.5), (-26., 15.5)]
+        [
+            (-22., pitch - 1.5),
+            (22., pitch - 1.5),
+            (22., pitch + 1.5),
+            (-22., pitch + 1.5)
+        ]
     );
-    // The folded tab's lines: 26 units long, 2 thick, on an 8-unit pitch.
-    let tab = confetti::backing_lines((13., 13.), 13., 8., 2.);
-    assert_eq!(tab[0], [(0., 4.), (26., 4.), (26., 6.), (0., 6.)]);
-    assert_eq!(tab[1], [(0., 12.), (26., 12.), (26., 14.), (0., 14.)]);
-    assert_eq!(tab[2], [(0., 20.), (26., 20.), (26., 22.), (0., 22.)]);
-    // The dark disc: 64 sampled points on the backing radius.
-    let disc = confetti::backing_disc((0., 0.), 26.);
+    // The tab's lines: 22 long, 3 thick, at y = 14 ± 7.26.
+    let tab_pitch = 11. * confetti::LINE_PITCH;
+    let tab = confetti::backing_lines((14., 14.), 11., tab_pitch, 3.);
+    assert_eq!(tab[1], [(3., 12.5), (25., 12.5), (25., 15.5), (3., 15.5)]);
+    assert!((tab[0][0].1 - (14. - tab_pitch - 1.5)).abs() < 1e-4);
+    assert_eq!(confetti::LINE_THICKNESS, 3.);
+    // C = 3: a 1.2r ink disc, 26.4 expanded and 13.2 in the tab.
+    assert!((confetti::backing_disc_radius(Density::Expanded) - 26.4).abs() < 1e-4);
+    assert!((confetti::backing_disc_radius(Density::Tab) - 13.2).abs() < 1e-4);
+    let disc = confetti::backing_disc((0., 0.), 26.4);
     assert_eq!(disc.len(), confetti::CIRCLE_SAMPLES);
     for (x, y) in disc {
-        assert!(((x * x + y * y).sqrt() - 26.).abs() < 1e-3);
+        assert!(((x * x + y * y).sqrt() - 26.4).abs() < 1e-3);
     }
-    // The inks: the plain ground has none, the square and lines take the second
-    // ink, the dark disc the deep ink.
+    // The inks: plain ground none; the square B; the lines and the ink disc F.
     let theme = Theme::builtin("Default").expect("the default theme");
+    let hue = hue_of(Tint::Theme, &theme);
     let reading = reading_of(0, ColorMode::Full, Tint::Theme, &theme);
-    assert_eq!(confetti::backing_ink(0, reading), None);
     assert_eq!(
-        confetti::backing_ink(1, reading),
-        Some(confetti::second(reading))
+        confetti::backing_ink(0, reading, ColorMode::Full, hue),
+        None
     );
     assert_eq!(
-        confetti::backing_ink(2, reading),
-        Some(confetti::second(reading))
+        confetti::backing_ink(1, reading, ColorMode::Full, hue),
+        Some(confetti::companion(reading, ColorMode::Full, hue))
     );
     assert_eq!(
-        confetti::backing_ink(3, reading),
-        Some(confetti::deep(reading))
+        confetti::backing_ink(2, reading, ColorMode::Full, hue),
+        Some(confetti::ink(reading, ColorMode::Full, hue))
     );
-    assert_ne!(confetti::second(reading), confetti::deep(reading));
+    assert_eq!(
+        confetti::backing_ink(3, reading, ColorMode::Full, hue),
+        Some(confetti::ink(reading, ColorMode::Full, hue))
+    );
+    assert_ne!(
+        confetti::companion(reading, ColorMode::Full, hue),
+        confetti::ink(reading, ColorMode::Full, hue)
+    );
 }
 
 #[test]
-fn the_motif_bounces_by_seven_units_about_y_39_and_freezes_at_the_midpoint() {
+fn the_motif_bounces_by_seven_units_about_y_39_at_two_radians_a_second() {
     assert_eq!(confetti::BOUNCE, 7.);
     assert_eq!(confetti::MOTIF_Y, 39.);
-    assert_eq!(confetti::BOUNCE_RATE, 1.4);
+    assert_eq!(confetti::BOUNCE_RATE, 2.);
     // A plate that may not animate stands at the midpoint y = 39.
     assert_eq!(confetti::bounce(false), 0.);
     assert_eq!(confetti::bounce_at(0.), 0.);
     assert!((confetti::MOTIF_Y + confetti::bounce(false) - 39.).abs() < 1e-6);
     // The bounce reaches +7 and −7 a quarter turn apart and returns to the
     // midpoint at the full turn.
-    let period = f64::from(std::f32::consts::TAU) / confetti::BOUNCE_RATE;
+    let period = std::f64::consts::TAU / confetti::BOUNCE_RATE;
     assert!((confetti::bounce_at(period / 4.) - 7.).abs() < 1e-3);
     assert!((confetti::bounce_at(3. * period / 4.) + 7.).abs() < 1e-3);
     assert!(confetti::bounce_at(period).abs() < 1e-3);
     assert!((confetti::bounce_at(period / 4. + 1.) - confetti::bounce_at(1.)).abs() > 1e-3);
     assert!((confetti::bounce_at(1. + period) - confetti::bounce_at(1.)).abs() < 1e-4);
-    // A huge elapsed time is reduced in f64 first, so the bounce stays bounded.
     for elapsed in [1_000_003., 86_400. * 30.] {
         let offset = confetti::bounce_at(elapsed);
         assert!(offset.abs() <= 7. + 1e-3, "{elapsed}: {offset}");
     }
     let running = confetti::bounce(true);
     assert!(running.abs() <= 7. + 1e-3, "{running}");
-    // The offset actually depends on whether the plate animates: frozen at the
-    // midpoint where it may not, and moving by the bounce where it may.
     assert_eq!(confetti::bounce_elapsed(false, period / 4.), 0.);
     assert!((confetti::bounce_elapsed(true, period / 4.) - 7.).abs() < 1e-3);
     assert_ne!(
         confetti::bounce_elapsed(true, period / 4.),
         confetti::bounce_elapsed(false, period / 4.)
     );
-    // The folded tab never bounces; the expanded plate follows animates.
     assert_eq!(confetti::scene_bounce(Density::Tab, true), 0.);
     assert_eq!(confetti::scene_bounce(Density::Expanded, false), 0.);
-    // At both extremes the motif and its rim stay inside the 26-unit backing:
-    // 15-unit motif + 7-unit bounce + 2-unit rim = 24 ≤ 26.
-    let extremity = confetti::MOTIF_RADIUS + confetti::BOUNCE + confetti::RIM;
-    assert!((extremity - 24.).abs() < 1e-4);
-    assert!(extremity <= confetti::BACKING);
-    assert!(
-        confetti::MOTIF_Y - extremity >= 39. - confetti::BACKING
-            && confetti::MOTIF_Y + extremity <= 39. + confetti::BACKING
-    );
+    // The whole `confetti()` bounces, backing included: its furthest reach at
+    // either end stays inside the 105-unit plate.
+    let reach = confetti::backing_disc_radius(Density::Expanded);
+    assert!(confetti::MOTIF_Y - confetti::BOUNCE - reach >= 0.);
+    assert!(confetti::MOTIF_Y + confetti::BOUNCE + reach <= confetti::PLATE_HEIGHT);
 }
 
 #[test]
-fn the_three_bar_rim_is_clipped_to_the_bars() {
-    // `C` 2's rim is painted only where the three bars stand, so a polygon over
-    // the middle bar answers the bar's own band, and one above the bars misses
-    // the bottom bar entirely.
-    let bars = confetti::backing_lines(
-        (102., 39.),
-        confetti::BACKING,
-        confetti::LINE_PITCH,
-        confetti::LINE_THICKNESS,
-    );
-    let square = confetti::backing_square((102., 39.), 20.);
-    let clipped = confetti::clip_to_rect(&square, &bars[1]);
-    assert_eq!(clipped.len(), 4);
-    for &(x, y) in &clipped {
-        assert!((76. - 1e-3..=128. + 1e-3).contains(&x), "{x}");
-        assert!((37.5 - 1e-3..=40.5 + 1e-3).contains(&y), "{y}");
-    }
-    let above = confetti::rotated_rect((102., 10.), 4., 4., 0.);
-    assert!(confetti::clip_to_rect(&above, &bars[2]).is_empty());
-}
-
-#[test]
-fn the_burst_and_dark_disc_pair_keeps_its_outer_contour() {
-    // Fixture 20 holds R = 15, the dark brown #674937, and reads F = 1 (the
-    // six-point burst) with C = 3 (the dark disc). The burst's dye sits at
-    // 2.16:1 on the deep disc, so a rim is drawn about the burst's silhouette.
+fn the_burst_and_nested_squares_keep_a_rim_on_the_ink_backing() {
+    // Fixture 20 holds R = 15 and reads F = 1 (the burst) with C = 3 (the ink
+    // disc): the burst's F and the disc's F are the same ink at 1:1, so the
+    // burst keeps its outer contour with a paper rim.
     let theme = Theme::builtin("Default").expect("the default theme");
+    let hue = hue_of(Tint::Theme, &theme);
     let reading = reading_of(15, ColorMode::Full, Tint::Theme, &theme);
     assert_eq!(DYES[15], 0x674937);
-    let backing = confetti::backing_ink(3, reading).expect("the dark disc");
-    assert_eq!(backing, confetti::deep(reading));
+    let ink = confetti::ink(reading, ColorMode::Full, hue);
+    let backing = confetti::backing_ink(3, reading, ColorMode::Full, hue).expect("the disc");
+    assert_eq!(backing, ink);
+    assert!(spaceport_settings::contrast::ratio(ink, backing) < palette::GRAPHIC_CONTRAST);
+    assert!(confetti::needs_rim(1, 3, reading, ColorMode::Full, hue));
+    assert!(confetti::needs_rim(2, 3, reading, ColorMode::Full, hue));
+    assert!(confetti::needs_rim(1, 2, reading, ColorMode::Full, hue));
+    // The forms that keep an accent fill inside their ink contour need none.
+    for form in [0u8, 3, 4] {
+        assert!(
+            !confetti::needs_rim(form, 3, reading, ColorMode::Full, hue),
+            "form {form} keeps its accent fill"
+        );
+    }
+    let rim = confetti::rim_ink(reading, ink, backing);
     assert!(
-        confetti::merges(3, reading),
-        "the burst and the dark disc merge under the graphic floor"
-    );
-    assert!(spaceport_settings::contrast::ratio(reading.mark, backing) < palette::GRAPHIC_CONTRAST);
-    let rim = confetti::rim_ink(reading, backing);
-    assert!(
-        spaceport_settings::contrast::ratio(rim, reading.mark) >= palette::GRAPHIC_CONTRAST,
-        "the rim stands off the burst"
+        spaceport_settings::contrast::ratio(rim, ink) >= palette::GRAPHIC_CONTRAST,
+        "the rim stands off the ink motif"
     );
     assert!(
         spaceport_settings::contrast::ratio(rim, backing) >= palette::GRAPHIC_CONTRAST,
-        "the rim stands off the dark disc"
+        "the rim stands off the ink backing"
     );
-    // The rim follows the burst's own twelve points, grown by two units, and
-    // stays inside the backing at either end of the bounce.
-    let outline = confetti::rim_outline(1, (102., 39.), confetti::MOTIF_RADIUS, confetti::RIM);
-    assert_eq!(outline.len(), 1);
-    assert_eq!(outline[0].len(), 12);
-    for &(x, y) in &outline[0] {
-        let distance = ((x - 102.).powi(2) + (y - 39.).powi(2)).sqrt();
-        assert!(distance <= 17. + 1e-3, "{distance}");
-        assert!(distance + confetti::BOUNCE <= confetti::BACKING + 1e-3);
+    // The rim follows each silhouette grown by one unit and stays inside the
+    // 1.2r ink disc at the expanded radius.
+    for form in [1u8, 2] {
+        let outline = confetti::rim_outline(form, (33., 39.), 22., confetti::RIM);
+        assert_eq!(outline.len(), 1);
+        for &(x, y) in &outline[0] {
+            let distance = ((x - 33.).powi(2) + (y - 39.).powi(2)).sqrt();
+            assert!(
+                distance <= confetti::backing_disc_radius(Density::Expanded) + 1e-3,
+                "form {form}: {distance}"
+            );
+        }
     }
-    // A bright dye on the same disc already clears the floor, so no rim is
-    // needed: the rule follows the real contrast rather than the pair.
-    let bright = reading_of(12, ColorMode::Full, Tint::Theme, &theme);
-    assert!(
-        !confetti::merges(3, bright),
-        "dye 12's deep ink stands off its mark"
-    );
+    // A contrasting square (C = 1) takes the companion B, which the ink clears
+    // for this dye, so the burst needs no rim there.
+    assert!(!confetti::needs_rim(1, 1, reading, ColorMode::Full, hue));
 }
 
 #[test]
 fn confetti_is_style_nineteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 19 is Confetti; 13 is Truss, 14 is Rose Window, 15 is Cassette,
-    // 16 is Primary, 18 is Broadside, 20 is Afterimage, 21 is Interchange, 22
-    // is Flyback, 23 is Contact Sheet, 24 is Patchbay, 25 is Phase Portrait,
-    // and 17 is a treatment this build does not draw yet.
+    // 16 is Primary, 17 is International, 18 is Broadside, 20 is Afterimage, 21
+    // is Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay and 25
+    // is Phase Portrait.
     assert_eq!(Style::of(Treatment::new(19).unwrap()), Style::Confetti);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
@@ -800,20 +806,21 @@ fn confetti_is_style_nineteen_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
-    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
     assert_eq!(
         Style::Confetti.metrics(Density::Expanded),
         confetti::EXPANDED
     );
     assert_eq!(Style::Confetti.stub(), 0.);
-    assert_eq!(Style::Confetti.project_size(16.), 16. * 1.7);
+    assert_eq!(Style::Confetti.project_size(16.), 16. * 1.9375);
     assert_eq!(Style::Confetti.lead(), confetti::TEXT_LEAD);
     assert_eq!(Style::Confetti.trail(), confetti::TEXT_TRAIL);
     assert_eq!(Style::Confetti.pad(), confetti::V_PAD);
+    assert_eq!(measure::expanded_height(Style::Confetti, TEXT_SIZE), 105.);
 }
 
 #[test]
-fn the_confetti_placements_pin_the_plate_the_lead_and_the_art_box() {
+fn the_confetti_placements_pin_the_plate_the_column_and_the_art_box() {
     let identity = confetti_identity("agent-tubes");
     let expanded = placed(&identity, Density::Expanded);
     assert_eq!(expanded.rect.width(), 366.);
@@ -821,14 +828,13 @@ fn the_confetti_placements_pin_the_plate_the_lead_and_the_art_box() {
     assert_eq!(expanded.rect.right, 1200. - 12.);
     assert_eq!(expanded.rect.top, 12.);
     let text_room = expanded.rect.width() - confetti::TEXT_LEAD - confetti::TEXT_TRAIL;
-    assert!((text_room - 148.).abs() < 0.01, "{text_room}");
-    // The mask is the whole plate inside its 1 px border: the art canvas covers
-    // the plate.
+    assert!((text_room - 219.).abs() < 0.01, "{text_room}");
+    // The mask is the whole plate inside its 1 px border.
     assert_eq!(expanded.mask, confetti::art_box(expanded.rect));
     assert_eq!(expanded.mask.left, expanded.rect.left + confetti::BORDER);
     assert_eq!(expanded.mask.width(), 366. - 2. * confetti::BORDER);
     assert_eq!(expanded.mask.height(), 105. - 2. * confetti::BORDER);
-    // The folded tab keeps the 26 px motif box at the leading inset, on the
+    // The folded tab keeps the 26 px art box at the 8 px leading inset, on the
     // physical left whatever the locale.
     let tab = placed(&identity, Density::Tab);
     assert!(tab.rect.height() >= 32., "{}", tab.rect.height());
@@ -849,17 +855,15 @@ fn the_confetti_placements_pin_the_plate_the_lead_and_the_art_box() {
 }
 
 #[test]
-fn the_project_is_fitted_to_the_room_the_lead_leaves() {
+fn the_project_is_fitted_to_the_room_the_centred_column_leaves() {
     let identity = confetti_identity("agent-tubes");
     let expanded = placed(&identity, Density::Expanded);
-    let text_room = expanded.rect.width() - confetti::TEXT_LEAD - confetti::TEXT_TRAIL;
+    let text_room = 219.;
     assert_eq!(
         expanded.display.project.as_deref(),
         Some("agent-tubes"),
-        "the whole heading fits the room the rail, motif and far end leave"
+        "the whole heading fits the Atlas column"
     );
-    // A longer heading is elided in the middle, whole graphemes kept, and never
-    // crosses the far-end zone.
     let heading = confetti_identity("Sidebar rewrite and review");
     let elided = placed(&heading, Density::Expanded);
     let project = elided.display.project.as_deref().expect("a project line");
@@ -879,8 +883,8 @@ fn the_project_is_fitted_to_the_room_the_lead_leaves() {
     );
     let drawn = advance(Role::Project, project, confetti::PROJECT_SCALE * TEXT_SIZE);
     assert!(drawn <= text_room + 1e-3, "{drawn} px past {text_room} px");
-    // At 200% text the heading stays inside the grown plate's room too, even in
-    // the widest face: a one-em CJK run is elided to the same room.
+    // At 200% text the heading stays inside the centred column even in the
+    // widest face (AX-02).
     let big = TEXT_SIZE * 2.;
     let wide_inputs = Inputs {
         advance: &wide_advance,
@@ -899,18 +903,10 @@ fn the_project_is_fitted_to_the_room_the_lead_leaves() {
         .expect("the grown plate draws the project");
     let drawn = wide_advance(Role::Project, project, confetti::PROJECT_SCALE * big);
     assert!(drawn <= text_room + 1e-3, "{project:?} is {drawn} px");
-    // The grown plate keeps its words: the model's two lines and padding fit
-    // the grown height, and the grown height is the standard content height.
-    let content = measure::body_height(confetti::PROJECT_SCALE * big)
-        + measure::body_height(big)
-        + confetti::EXPANDED.gap;
-    assert!(
-        grown.rect.height() >= content + 2. * confetti::V_PAD - 1e-3,
-        "the grown plate {} is under {}",
-        grown.rect.height(),
-        content + 2. * confetti::V_PAD
+    assert_eq!(
+        measure::expanded_height(Style::Confetti, big),
+        confetti::plate_height(big)
     );
-    assert!(grown.rect.height() > confetti::EXPANDED.height);
 }
 
 #[test]
@@ -932,8 +928,6 @@ fn confetti_states_callsigns_list_with_no_stub_at_either_size() {
 
 #[test]
 fn equal_cuts_and_forms_are_different_confettis() {
-    // Equal cuts with different forms draw different motifs, and equal forms
-    // with different cuts draw different backings.
     for cut in 0..4u8 {
         let shapes: std::collections::BTreeSet<Vec<u32>> = (0..5u8)
             .map(|form| shape(form, cut, Density::Expanded))

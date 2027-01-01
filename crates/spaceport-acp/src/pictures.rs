@@ -124,14 +124,7 @@ fn local(target: &str, cwd: &Path) -> Option<PathBuf> {
 /// Whether `path` names a network share or a device rather than a file on
 /// this machine's own disks.
 fn network(path: &Path) -> bool {
-    use std::path::{Component, Prefix};
-    matches!(
-        path.components().next(),
-        Some(Component::Prefix(prefix)) if matches!(
-            prefix.kind(),
-            Prefix::UNC(..) | Prefix::VerbatimUNC(..) | Prefix::DeviceNS(..) | Prefix::Verbatim(..)
-        )
-    ) || path.as_os_str().to_string_lossy().starts_with("//")
+    crate::files::is_network(path)
 }
 
 /// The pictures a finished tool call wrote or read, from the files it

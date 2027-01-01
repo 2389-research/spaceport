@@ -98,5 +98,10 @@ fn starting_a_replacement_stops_the_agent_it_replaces() {
         rustix::process::test_kill_process(agent).is_err(),
         "the agent the chat replaced was stopped"
     );
+    assert_eq!(
+        starter.started.lock().unwrap().len(),
+        1,
+        "stopped processes are pruned when a replacement starts"
+    );
     stop_all(&starter.started);
 }

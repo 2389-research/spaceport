@@ -96,6 +96,10 @@
 //! - [`departures`] is treatment 09's drawing (PRD §34): a 379 × 92 px dark
 //!   board with split-flap project cells, the host on its lower rail, an arrow
 //!   in its housing and six lamps at two steps a second.
+//! - [`twopass`] is treatment 34's drawing (PRD §59, Atlas `volumeArt`
+//!   `ix = 18`): a 375 × 106 px two-ink plate with a solid dyed disc, a 517-dot
+//!   graduated halftone, knockout stripes swinging ±6 units at 0.84 rad/s, and
+//!   the folded tab's two offset discs and paper lines.
 //! - [`waterfall`] is treatment 10's drawing (PRD §35): a 372 × 112 px dark
 //!   spectrum plate with 122 frequency columns in a reserved lower strip, five
 //!   meter marks beside the heading and a white playhead that sweeps them in
@@ -127,25 +131,38 @@
 //!   contrasting ink, the five forms (`F`) with their four cuts (`C`), the
 //!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
 //!   heavy baseline with its square bites.
+//! - [`international`] is treatment 17's drawing (PRD §42): a 336 × 96 px
+//!   square Swiss-typographic plate with the host oversized at the left, the
+//!   project under it, a full-height 90 px dye block on the right carrying the
+//!   reversed ordinal and `F`'s × `1 + C` rule matrix, a short registration bar
+//!   with a narrow knockout moving through it at 12 px/s, and the folded tab's
+//!   25 × 22 matrix at rest.
 //! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
-//!   Constructivist plate with a dyed 52 px disc and the ordinal inside it,
-//!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
-//!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
-//!   square.
-//! - [`confetti`] is treatment 19's drawing (PRD §44): a 366 × 105 px Memphis
-//!   plate with a 70-unit left rail of dots, a slightly tilted paper label over
-//!   the field, a bobbing motif on `C`'s backing between them and a zigzag and
-//!   cropped second-ink disc at the far end, its folded tab the motif at radius
-//!   11 on the same backing.
+//!   Constructivist plate following the Atlas `volumeArt` `ix = 2` branch, with
+//!   a 52 px dyed disc, an ink slab, a dye band, a −0.172 radian ink title box
+//!   holding the host, 1 + F shards rotated by F's angle and 0.73C, a caption
+//!   with the code, a moving paper wedge and the folded tab's shards in a
+//!   20-unit square.
+//! - [`confetti`] is treatment 19's drawing (PRD §44, Atlas `volumeArt`
+//!   `ix = 3`): a 366 × 105 px Memphis plate with a yellow 70-unit dot rail,
+//!   a tilted paper label over the field, a bobbing motif with `C`'s backing,
+//!   six slanted lines and a zigzag and cropped companion disc at the far end,
+//!   and the folded tab's 28-unit mini `confetti(14, 14, 11)`.
 //! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
-//!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
-//!   nameplate centred on the host and smaller project and ordinal, and the
-//!   folded tab's rotated `2 + F` checker.
-//! - [`interchange`] is treatment 21's drawing (PRD §46): a 399 × 101 px
-//!   wayfinding plate with a 28-unit station sign ahead of the host, a
-//!   separate ordinal at the far end, a six-stop route below it in the dye
-//!   with a marker travelling it at 50 units a second, and the folded tab's
-//!   sign alone at radius 13.
+//!   op-art plate with a warped checker field under a 240 × 84 opaque pill
+//!   nameplate, the oversized host above the project and ordinal line, and the
+//!   folded tab's rotated `F + 2` checker.
+//! - [`interchange`] is treatment 21's drawing (PRD §46, Atlas `volumeArt`
+//!   `ix = 5`): a 399 × 101 px plate with a 28-unit `stopIcon(43, 40, 28)` and
+//!   its `F` arrow ahead of the 41 px host, a separate ordinal at the far end,
+//!   an edge-to-edge route with six ringed stops and a marker travelling it at
+//!   50 units a second, and the folded tab's mini `stopIcon(14, 14, 13)`.
+//! - [`float`] is treatment 31's drawing (PRD §56, Atlas `volumeArt`
+//!   `ix = 15`): a 346 × 92 px Aqua glass plate with a 40-unit lens and its
+//!   vertical gradients, `C`'s clear, dark, light or heavy dark rim, a rotating
+//!   specular ellipse, `F`'s one-to-five dimples and five rising bubbles, and
+//!   the folded tab's mini lens with a single centred or radius-6 dimple
+//!   arrangement.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -156,12 +173,53 @@
 //!   sky, sun, three terrain bands, `1 + F` trees and 680 fixed grain
 //!   particles, a 26-unit glint sweeping the aperture at 41 units a second, and
 //!   the folded tab's mountain, sun and `C` knockout bands.
-
+//!
 //! - [`phaseportrait`] is treatment 25's drawing (PRD §50): a 386 × 108 px
 //!   analog oscilloscope with a 119 × 94 scope, a ten-by-eight graticule and
 //!   crossed axes, a 401-point phase curve of `F`'s frequency pair shaped by
 //!   `C`'s amplitudes and phase, a bright point with a fading tail moving at
 //!   0.91 rad/s, and the folded tab's 121-point curve.
+//! - [`herbarium`] is treatment 26's drawing (PRD §51): a 374 × 114 px
+//!   botanical cyanotype on its dark `#063a8a` stock with 1150 fixed
+//!   speckles, a fan of `F`'s `[1, 2, 3, 5, 4]` stems turned by `C` and
+//!   carrying their leaf pairs, a fine foreground sprig swaying 0.06 radians
+//!   at 1.25 rad/s, and the folded tab's stems converged at (14, 27).
+//! - [`breakwater`] is treatment 27's drawing (PRD §52, Atlas `volumeArt`
+//!   `ix = 11`): a 392 × 116 px Japanese woodblock plate with a dyed sun at
+//!   `(263 + 22F, 34 + 4F)`, six crests in the deep ink with four paper arcs
+//!   each, a two-row foreground sea sliding at 0.9 rad/s, and the folded tab's
+//!   sun and `1 + C` sine lines.
+//! - [`bower`] is treatment 28's drawing (PRD §53, Atlas `volumeArt`
+//!   `ix = 12`): a 393 × 116 px Arts and Crafts plate with a 60-tile botanical
+//!   field, a paper label of solid ground behind the centred project and host
+//!   lines with a double gold border, two medallions whose blossoms swing, and
+//!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
+//! - [`goldseam`] is treatment 29's drawing (PRD §54, Atlas `volumeArt`
+//!   `ix = 13`): a 368 × 104 px kintsugi plate clipped by `.folio.t28`, 63
+//!   glaze speckles and `F + 2` main repairs with three stray boundary seams
+//!   of the dyed gold, a glint of radius 15 along the long diagonal, and the
+//!   folded tab's `F + 2` cracks.
+//! - [`fairisle`] is treatment 30's drawing (D3.30, Atlas `volumeArt`
+//!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
+//!   bright stitch walking its top band at 8 columns a second, and the folded
+//!   tab's mini star.
+//! - [`cutpaste`] is treatment 32's drawing (PRD §57, Atlas `volumeArt`
+//!   `ix = 16`): a 390 × 108 px torn-zine plate with the `.folio.t31` clip-path,
+//!   2400 grain boxes and a tilted accent band of 1820 halftone dots, the host
+//!   cut onto rotated paper slips from `D`'s Park-Miller stream, a paper project
+//!   strip, an ink burst of `F`'s points and `C`'s inner radius carrying the
+//!   ordinal, a flexing underline, and the folded tab's turned ink square with a
+//!   paper burst reversed out of it.
+//! - [`palace`] is treatment 33's drawing (D3.33, Atlas `volumeArt`
+//!   `ix = 17`): a 390 × 117 px stepped marquee plate with `1 + C` frames, two
+//!   five-bar fans, the centred host above the project and ordinal line and a
+//!   chase of 29 bulbs at eight steps a second, and the folded tab's mini fan
+//!   with `C` dark crossbands and its inset accent outline.
+//! - [`rasterrush`] is treatment 35's drawing (D3.35, Atlas `volumeArt`
+//!   `ix = 19`): a 404 × 117 px demoscene plate with a dyed sunset, a striped
+//!   47-unit sun, 55 seeded stars, a paper ridge, a perspective grid below
+//!   y = 83, a chrome host sheared by −0.19 and its scrolling lines and glint,
+//!   and the folded tab's striped 13-unit sun.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -175,14 +233,22 @@
 // The fit ladder (#1375) reads slots, labels, suffixes, states and the painter
 // from the window now, so the modules that are wholly read here have no
 // allowance; the ones that keep one name the item a later slice still owns.
-/// Treatment 20's afterimage: the warped checker field, its opaque nameplate
-/// and the folded tab's rotated checker (#1948).
+/// Treatment 20's afterimage: the warped checker field, its pill nameplate and
+/// the folded tab's rotated checker (#1948).
 pub(crate) mod afterimage;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
+/// Treatment 27's breakwater: the dyed sun, six paper-arc crests, sliding
+/// foreground sea and folded sun with sine lines (#1991).
+pub(crate) mod breakwater;
+
+/// Treatment 28's bower: the 60-tile botanical field, the paper label, its
+/// double gold border, the two swinging medallions and the folded flower
+/// (#1992).
+pub(crate) mod bower;
 /// Treatment 18's broadside: the dyed disc, the cross diagonal wedges, the
 /// shard group and the folded shards (#1946).
 pub(crate) mod broadside;
@@ -192,12 +258,17 @@ pub(crate) mod cache;
 /// window of two reels and the folded tab's single reel (#1847).
 pub(crate) mod cassette;
 pub(crate) mod collision;
-/// Treatment 19's confetti: the dot rail, the tilted paper label, the bobbing
-/// motif, its four backings and the far end's zigzag and cropped disc (#1947).
+/// Treatment 19's confetti: the Atlas volume-art branch's field, yellow dot
+/// rail, tilted paper label, bobbing motif, four backings, six slanted lines,
+/// zigzag and cropped companion disc (#1947).
 pub(crate) mod confetti;
 /// Treatment 23's contact sheet: the 35 mm film plate, its aperture, sun,
 /// terrain, trees, grain, glint and folded tab (#1951).
 pub(crate) mod contactsheet;
+/// Treatment 32's cut & paste: the torn `.folio.t31` plate, its grain, band,
+/// dot screen, host slips, project strip, burst, flexing underline and folded
+/// square with its reversed burst (#1996).
+pub(crate) mod cutpaste;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
 pub(crate) mod degrade;
@@ -209,15 +280,26 @@ pub mod error;
 /// Treatment 11's ex libris: the bookplate, its double hairline frame and the
 /// engraved seal (#1843).
 pub(crate) mod exlibris;
+/// Treatment 30's Fair Isle: the 62 × 18 stitch field, the bright travelling
+/// stitch and the folded star (#1994).
+pub(crate) mod fairisle;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
+/// Treatment 31's float: the 346 × 92 Aqua glass plate, its 40-unit lens,
+/// gradient field, specular ellipse, dimples, rising bubbles and folded mini
+/// lens (#1995).
+pub(crate) mod float;
 /// Treatment 22's flyback chronograph: the metallic bezel, ticks, subdials,
 /// fixed and sweep hands and the folded rim (#1950).
 pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 29's gold seam: the clipped kintsugi plate, its 63 glaze
+/// speckles, the repair network, the diagonal glint and the folded tab's
+/// cracks (#1993).
+pub(crate) mod goldseam;
 /// Treatment 12's gridline: the slanted number panel, livery, racing stripe
 /// and folded grid (#1844).
 pub(crate) mod gridline;
@@ -229,9 +311,16 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 26's herbarium: the 1150 speckles, the fan of fronds, the swaying
+/// sprig and the folded tab's stems (#1990).
+pub(crate) mod herbarium;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;
+/// Treatment 17's international: the oversized host, the full-height dye block
+/// carrying the ordinal and rules matrix, the registration bar with its moving
+/// knockout and the folded tab's matrix (#1945).
+pub(crate) mod international;
 pub(crate) mod label;
 #[allow(
     dead_code,
@@ -252,6 +341,9 @@ pub(crate) mod outline;
 )]
 pub(crate) mod owner;
 pub(crate) mod paint;
+/// Treatment 33's palace: the stepped marquee plate, its frames, fans, chasing
+/// bulbs and folded fan with crossbands (#1997).
+pub(crate) mod palace;
 pub(crate) mod palette;
 pub(crate) mod patchbay;
 /// Treatment 06's pennant: the flag cloth, its seam and second-ink strip and
@@ -269,6 +361,9 @@ pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
 pub(crate) mod punchcard;
+/// Treatment 35's Raster Rush: the dyed sunset, striped sun, seeded star field,
+/// ridge, perspective grid, sheared chrome host and folded sun (#1999).
+pub(crate) mod rasterrush;
 /// Treatment 08's relief: the nested-contour map, its fade and the survey
 /// ring (#1840).
 pub(crate) mod relief;
@@ -305,6 +400,9 @@ pub(crate) mod trace;
 /// Treatment 13's truss: the four isometric plates, their hatching and the
 /// folded stacked diamonds (#1845).
 pub(crate) mod truss;
+/// Treatment 34's Two Pass: the dyed disc, the graduated halftone, the moving
+/// knockout stripes and the folded ink discs (#1998).
+pub(crate) mod twopass;
 /// Treatment 10's waterfall: the spectrum plate, its 122 frequency columns,
 /// the five meter marks and the playhead (#1842).
 pub(crate) mod waterfall;

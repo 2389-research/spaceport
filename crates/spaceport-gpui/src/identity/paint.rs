@@ -27,10 +27,15 @@
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
 //! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Contact Sheet
 //! its dark film stock (PRD §48), Phase Portrait its dark oscilloscope stock
-//! (PRD §50) and Punchcard, Gridline, Cassette, Primary, Broadside, Confetti
-//! and Afterimage always draw their pale stock (PRD §32, §37, §40, §41, §43,
-//! §44, §45), so those materials are derived on the field their sheet states
-//! whichever theme the window is in.
+//! (PRD §50), Herbarium its dark cyanotype stock (PRD §51), Interchange its
+//! dark wayfinding paper (PRD §46: the Atlas `volumeInk` `k = 20` reads
+//! `lum(#101a29) < .32`), Bower its dark paper (PRD §53: the Atlas
+//! `volumeInk` `k = 27` reads `lum(#13382b) < .32`), Gold Seam its dark ceramic
+//! stock (PRD §54: the Atlas `volumeInk` `k = 28` reads `lum(#163531) < .32`),
+//! and Punchcard, Gridline,
+//! Cassette, Primary, Broadside, Confetti and Afterimage always draw their
+//! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so those materials are
+//! derived on the field their sheet states whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -80,10 +85,14 @@ pub(crate) struct Ink<'a> {
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
     /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
-    /// Cassette's teeth, Broadside's white wedge, Confetti's motif, Afterimage's
-    /// checker field, Interchange's marker, Flyback's sweep hand, Contact
-    /// Sheet's glint, Patchbay's chasing lamps and Phase Portrait's moving
-    /// point read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
+    /// Cassette's teeth, International's knockout, Broadside's paper wedge,
+    /// Confetti's motif, Afterimage's checker field, Interchange's marker,
+    /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
+    /// Phase Portrait's moving point, Herbarium's sprig, Breakwater's
+    /// foreground sea, Bower's medallions, Gold Seam's diagonal glint, Fair
+    /// Isle's bright stitch, Cut & Paste's underline, Palace's chasing bulbs
+    /// and Raster Rush's scrolling grid and glint read it; Callsign, Waybill,
+    /// Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -127,6 +136,7 @@ pub(crate) fn badge(
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
         Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
+        Style::International => super::international::body(placement, metrics, reading, ink, plate),
         Style::Broadside => super::broadside::body(placement, metrics, reading, ink, plate),
         Style::Confetti => super::confetti::body(placement, metrics, reading, ink, plate),
         Style::Afterimage => super::afterimage::body(placement, metrics, reading, ink, plate),
@@ -135,13 +145,36 @@ pub(crate) fn badge(
         Style::ContactSheet => super::contactsheet::body(placement, metrics, reading, ink, plate),
         Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
         Style::PhasePortrait => super::phaseportrait::body(placement, metrics, reading, ink, plate),
+        Style::Herbarium => super::herbarium::body(placement, metrics, reading, ink, plate),
+        Style::Breakwater => super::breakwater::body(placement, metrics, reading, ink, plate),
+        Style::Bower => super::bower::body(placement, metrics, reading, ink, plate),
+        Style::GoldSeam => super::goldseam::body(placement, metrics, reading, ink, plate),
+        Style::FairIsle => super::fairisle::body(placement, metrics, reading, ink, plate),
+        Style::Float => super::float::body(placement, metrics, reading, ink, plate),
+        Style::CutPaste => super::cutpaste::body(placement, metrics, reading, ink, plate),
+        Style::Palace => super::palace::body(placement, metrics, reading, ink, plate),
+        Style::TwoPass => super::twopass::body(placement, metrics, reading, ink, plate),
+        Style::RasterRush => super::rasterrush::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
-    // Punchcard's cut-corner card and Gridline's cut leading edge.
+    // Punchcard's cut-corner card, Gridline's cut leading edge, International's
+    // square plate, Broadside's clipped `.folio.t17` plate, Bower's clipped
+    // `.folio.t27` plate, Gold Seam's clipped `.folio.t28` plate, Cut &
+    // Paste's clipped `.folio.t31` plate and Palace's clipped `.folio.t32`
+    // plate.
     let own_plate = matches!(
         style,
-        Style::Sprite | Style::Pennant | Style::Punchcard | Style::Gridline
+        Style::Sprite
+            | Style::Pennant
+            | Style::Punchcard
+            | Style::Gridline
+            | Style::Broadside
+            | Style::International
+            | Style::Bower
+            | Style::GoldSeam
+            | Style::CutPaste
+            | Style::Palace
     ) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
@@ -152,9 +185,10 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's, Pennant's, Punchcard's and Gridline's expanded plates draw
-    // their own outline in their body; every other plate is the rounded box
-    // the measure step gave it.
+    // Sprite's, Pennant's, Punchcard's, Gridline's, Broadside's,
+    // International's, Bower's, Gold Seam's and Cut & Paste's expanded plates
+    // draw their own outline in their body; every other plate is the rounded
+    // box the measure step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -270,24 +304,38 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 }
 
 /// The field the treatment's plate stands on: Orrery, Sprite, Relief,
-/// Departures, Waterfall, Rose Window, Flyback, Contact Sheet and Phase
-/// Portrait always draw their dark plate (PRD §28, §29, §33, §34, §35, §39:
-/// the Atlas `newInk` `dark` for `k = 13` is in `[7,8,9,13]`, true in both
+/// Departures, Waterfall, Rose Window, Flyback, Contact Sheet, Interchange,
+/// Phase Portrait, Herbarium and Gold Seam always draw their dark plate (PRD
+/// §28, §29, §33, §34, §35,
+/// §39: the Atlas `newInk` `dark` for `k = 13` is in `[7,8,9,13]`, true in both
 /// themes; PRD §47: the Atlas `volumeInk` for `k = 21` reads `lum(#101d29) <
 /// .32`, so its stock is dark in both themes; PRD §48: the film stock
-/// `#211e20` is dark; PRD §50: `lum(#071b18) < .32` for `k = 24`);
+/// `#211e20` is dark; PRD §46: the Atlas `volumeInk` for `k = 20` reads
+/// `lum(#101a29) < .32`; PRD §50: `lum(#071b18) < .32` for `k = 24`; PRD §51:
+/// `lum(#063a8a) < .32` for `k = 25`; PRD §54: `lum(#163531) < .32` for
+/// `k = 28`);
 /// Punchcard always draws its warm stock card on a pale field (PRD §32);
 /// Gridline always draws its off-white stock (PRD §37; the Atlas `newInk`
 /// `dark` is false for `k = 11` in both themes); Cassette always draws its
 /// pale stock (PRD §40; the Atlas `newInk` `dark` is false for `k = 14` in
 /// both themes); Primary always draws its pale study (PRD §41); Broadside
-/// always draws its pale printed stock (PRD §43); Confetti draws its light
-/// paper field in both themes (PRD §44); Afterimage always draws its lightly
-/// dyed paper (PRD §45); Patchbay always draws its pale plate (PRD §49); and
-/// Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of
-/// the interface (PRD §36: Ex Libris draws on book paper in a light theme and
-/// on its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
-/// `k = 12` is `theme === 1`).
+/// always draws its pale printed stock (the Atlas `volumeInk` paper `#f3e8c8`
+/// for `k = 17` has luminance 0.63, so `dark` is false in both themes);
+/// Confetti draws its light paper field and Full-colour parity pastel in both
+/// themes (PRD §44); Afterimage always draws its lightly dyed paper (PRD §45);
+/// Patchbay always draws its pale plate (PRD §49); Breakwater always draws its
+/// pale woodblock stock (PRD §52; the Atlas `volumeInk` `k = 26` reads
+/// `lum(#f4e9cd) > .32`); Fair Isle always draws its dark knitted stock
+/// (D3.30; the Atlas `volumeInk` `k = 29` reads `lum(#8a1e32) < .32`);
+/// Cut & Paste always draws its pale torn paper (PRD §57; the Atlas
+/// `volumeInk` `k = 31` reads `lum(#eeeada) > .32`); Palace always draws its
+/// dark marquee stock (D3.33; the Atlas `volumeInk` `k = 32` reads
+/// `lum(#211c27) < .32`); Raster Rush always draws its dark demoscene stock
+/// (D3.35; the Atlas `volumeInk` `k = 34` reads `lum(#160f37) < .32`); and
+/// Callsign, Waybill, Silk, Pennant, Ex Libris and
+/// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
+/// paper in a light theme and on its deep ground in a dark one; PRD §38: the
+/// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -298,22 +346,33 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::RoseWindow
         | Style::Flyback
         | Style::ContactSheet
-        | Style::PhasePortrait => Field::Deep,
+        | Style::Interchange
+        | Style::PhasePortrait
+        | Style::Herbarium
+        | Style::Bower
+        | Style::GoldSeam
+        | Style::FairIsle
+        | Style::Palace
+        | Style::RasterRush => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
         | Style::Primary
+        | Style::International
         | Style::Broadside
         | Style::Confetti
         | Style::Afterimage
-        | Style::Patchbay => Field::Pale,
+        | Style::Patchbay
+        | Style::Breakwater
+        | Style::CutPaste
+        | Style::TwoPass
+        | Style::Float => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
         | Style::Pennant
         | Style::ExLibris
-        | Style::Truss
-        | Style::Interchange => Field::of(crate::caption::dark(ink.theme)),
+        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 
@@ -344,10 +403,20 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             super::primary::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
         }
         Style::Broadside => super::broadside::stock(wash, ink.color_mode),
-        Style::Confetti => super::confetti::stock(wash, ink.color_mode),
+        Style::International => {
+            super::international::stock(wash, ink.color_mode, crate::caption::dark(ink.theme))
+        }
+        Style::Confetti => super::confetti::stock(
+            wash,
+            ink.color_mode,
+            super::confetti::hue(ink.tint, ink.theme.primary()),
+        ),
         Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),
         Style::ContactSheet => super::contactsheet::stock(wash, ink.color_mode),
+        Style::Interchange => {
+            super::interchange::stock(wash, ink.color_mode, crate::caption::dark(ink.theme))
+        }
         Style::Patchbay => super::patchbay::stock(wash, ink.color_mode, field),
         Style::PhasePortrait => super::phaseportrait::stock(
             wash,
@@ -355,6 +424,18 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             field,
             crate::caption::dark(ink.theme),
         ),
+        Style::Herbarium => super::herbarium::stock(wash, ink.color_mode, field),
+        Style::Breakwater => super::breakwater::stock(wash, ink.color_mode, field),
+        Style::Bower => super::bower::stock(wash, ink.color_mode),
+        Style::GoldSeam => super::goldseam::stock(wash, ink.color_mode, field),
+        Style::FairIsle => super::fairisle::stock(wash, ink.color_mode, field),
+        Style::Float => {
+            super::float::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
+        }
+        Style::CutPaste => super::cutpaste::stock(wash, ink.color_mode, field),
+        Style::Palace => super::palace::stock(wash, ink.color_mode, field),
+        Style::TwoPass => super::twopass::stock(wash, ink.color_mode, field),
+        Style::RasterRush => super::rasterrush::stock(wash, ink.color_mode, field),
         _ => wash,
     })
 }

@@ -40,6 +40,12 @@ const MAX_IMAGE_SIDE: u32 = 8_192;
 const MAX_TEXTURE_SIDE: f32 = 4_096.;
 /// Device pixels per diagram point, so labels stay sharp on dense screens.
 const DIAGRAM_SCALE: f32 = 2.;
+/// Most nodes (or equivalent items) a Mermaid diagram may lay out.
+const MAX_DIAGRAM_NODES: usize = 200;
+/// Most edges (or equivalent relations) a Mermaid diagram may lay out.
+const MAX_DIAGRAM_EDGES: usize = 400;
+/// Most bytes of generated SVG passed to the rasterizer.
+const MAX_DIAGRAM_SVG_BYTES: usize = 2 * 1024 * 1024;
 
 pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -52,6 +58,8 @@ pub(crate) enum Error {
     Decode(#[source] image::ImageError),
     #[error("the diagram could not be read")]
     Diagram(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("the diagram exceeds the rendering limits")]
+    DiagramLimit,
     #[error("the picture could not be fetched")]
     Fetch(#[source] Box<ureq::Error>),
     #[error("the formula could not be drawn: {0}")]
@@ -232,23 +240,73 @@ fn decode_bytes(bytes: Vec<u8>, format: ImageFormat) -> Result<Drawn> {
     })
 }
 
+/// Counts layout nodes once even when a parser stores them in both
+/// `graph.nodes` and a diagram-specific collection (sequence, mindmap,
+/// gantt, quadrant, block).
+pub(crate) fn diagram_node_count(graph: &mermaid_rs_renderer::ir::Graph) -> usize {
+    let specialized = graph.sequence_participants.len()
+        + graph.gantt_tasks.len()
+        + graph.gitgraph.commits.len()
+        + graph.c4.shapes.len()
+        + graph.mindmap.nodes.len()
+        + graph.pie_slices.len()
+        + graph.quadrant.points.len()
+        + graph.timeline.events.len()
+        + graph.block.as_ref().map_or(0, |block| block.nodes.len());
+    graph.nodes.len().max(specialized)
+}
+
+/// Whether a parsed Mermaid graph stays within layout node and edge bounds.
+pub(crate) fn diagram_within_limits(graph: &mermaid_rs_renderer::ir::Graph) -> bool {
+    let nodes = diagram_node_count(graph);
+    let edges = graph.edges.len()
+        + graph.c4.rels.len()
+        + graph.sequence_notes.len()
+        + graph.sequence_frames.len()
+        + graph.sequence_activations.len()
+        + graph
+            .xychart
+            .series
+            .iter()
+            .map(|series| series.values.len())
+            .sum::<usize>();
+    nodes <= MAX_DIAGRAM_NODES
+        && edges <= MAX_DIAGRAM_EDGES
+        && graph.subgraphs.len() <= MAX_DIAGRAM_NODES
+}
+
+/// Validates that measured diagram dimensions are finite and positive before
+/// computing raster scale.
+pub(crate) fn valid_diagram_dimensions(width: f32, height: f32) -> Result<(f32, f32)> {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return Err(Error::DiagramLimit);
+    }
+    Ok((width.max(1.), height.max(1.)))
+}
+
 /// Lays out a Mermaid diagram and rasterizes its SVG at [`DIAGRAM_SCALE`].
 fn diagram(source: &str, style: &DiagramStyle, renderer: &SvgRenderer) -> Result<Drawn> {
     use mermaid_rs_renderer as mermaid;
     // The lenient parser, as Mermaid itself accepts participants and nodes
     // a diagram never declared.
     let parsed = mermaid::parse_mermaid(source).map_err(|error| Error::Diagram(error.into()))?;
+    if !diagram_within_limits(&parsed.graph) {
+        return Err(Error::DiagramLimit);
+    }
     let theme = mermaid_theme(style);
     let config = mermaid::LayoutConfig::default();
     let layout = mermaid::compute_layout(&parsed.graph, &theme, &config);
     let size = mermaid::measure_svg_dimensions(&layout, &config, None);
-    let (width, height) = (size.width.max(1.), size.height.max(1.));
+    let (width, height) = valid_diagram_dimensions(size.width, size.height)?;
     let svg = mermaid::render::render_svg_with_dimensions(
         &layout,
         &theme,
         &config,
         Some((width, height)),
     );
+    if svg.len() > MAX_DIAGRAM_SVG_BYTES {
+        return Err(Error::DiagramLimit);
+    }
     let scale = DIAGRAM_SCALE.min(MAX_TEXTURE_SIDE / width.max(height));
     let texture = renderer
         .render_single_frame(svg.as_bytes(), scale)

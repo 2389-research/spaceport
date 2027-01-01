@@ -97,7 +97,6 @@ enum Call {
     Registered(WaitingCall),
     Sent(WaitingCall),
     Answered,
-    Abandoned,
 }
 
 enum Delivery {
@@ -132,6 +131,8 @@ enum CallEvent<'a> {
 
 #[derive(Default)]
 pub(crate) struct Shared {
+    /// Open streams with pending credit the worker has not taken yet; see `credit`.
+    credited: Mutex<Vec<(u32, Weak<Route>)>>,
     lost: AtomicBool,
     pending: Mutex<HashMap<u64, Call>>,
     /// Dropped streams the worker has not seen yet; see `release`.
@@ -231,7 +232,6 @@ impl Shared {
                 waiting,
                 outcome,
             } => {
-                // Tombstones count too: late answers cannot grow memory without bound.
                 *outcome = if self.lost.load(Ordering::Acquire) {
                     Err(Error::Lost)
                 } else if pending.len() >= MAX_IN_FLIGHT {
@@ -269,10 +269,7 @@ impl Shared {
                         // Delivery won after recv_timeout expired. Claim it before
                         // abandoning, so a successful send cannot leak a route.
                         Some(Call::Answered) => answer.try_recv().map_err(|_| Error::Lost),
-                        Some(Call::Registered(_) | Call::Sent(_)) => {
-                            pending.insert(id, Call::Abandoned);
-                            Err(Error::Timeout(method))
-                        }
+                        Some(Call::Registered(_) | Call::Sent(_)) => Err(Error::Timeout(method)),
                         _ if self.lost.load(Ordering::Acquire) => Err(Error::Lost),
                         _ => Err(Error::Timeout(method)),
                     },
@@ -313,7 +310,7 @@ impl Shared {
                         pending.insert(id, Call::Answered);
                         Delivery::Answered
                     }
-                    Some(Call::Abandoned) | None => Delivery::Abandoned,
+                    None => Delivery::Abandoned,
                 };
             }
             CallEvent::Lost => {
@@ -323,6 +320,7 @@ impl Shared {
                 for (_, route) in locked(&self.routes).drain() {
                     route.end(End::Lost);
                 }
+                locked(&self.credited).clear();
                 locked(&self.released).clear();
             }
         }
@@ -395,6 +393,7 @@ impl Core {
         decoder.push(&rest);
         let worker = Worker {
             closing: VecDeque::new(),
+            crediting: VecDeque::new(),
             decoder,
             idle,
             queue,
@@ -662,6 +661,8 @@ fn waiting(error: &io::Error) -> bool {
 struct Worker<S> {
     /// Released routes waiting for the frames queued ahead of their CLOSE.
     closing: VecDeque<release::Closing>,
+    /// Open routes with coalesced credit waiting to be written.
+    crediting: VecDeque<(u32, Weak<Route>)>,
     decoder: Decoder,
     /// How long a wait with nothing queued lasts; a queued frame ends it.
     idle: Duration,
@@ -726,24 +727,31 @@ impl<S: wake::Waits> Worker<S> {
 }
 
 impl<S: Read + Write> Worker<S> {
-    /// Frames queued, or a CLOSE already due: work the worker must not wait on.
+    /// Frames queued, pending credit, or a CLOSE already due: work the worker
+    /// must not wait on.
     fn has_work(&self) -> bool {
         !self.queue.is_empty()
+            || !self.crediting.is_empty()
             || self
                 .closing
                 .front()
                 .is_some_and(|close| close.due <= self.written)
     }
 
-    /// Writes a bounded batch of queued frames and due CLOSEs. Stops once
-    /// the last sender and its pending releases are gone.
+    /// Writes a bounded batch of queued frames, coalesced credit, and due
+    /// CLOSEs. Stops once the last sender and its pending releases are gone.
     fn write_queued(&mut self) -> Result<bool> {
         self.take_releases();
+        self.take_credits();
         let mut open = true;
         let mut wrote = false;
         for _ in 0..WRITE_BATCH {
             if let Some(closing) = self.closing.pop_front_if(|close| close.due <= self.written) {
                 wrote |= self.close_released(closing)?;
+                continue;
+            }
+            if let Some((channel, route)) = self.crediting.pop_front() {
+                wrote |= self.credit_route(channel, route)?;
                 continue;
             }
             match self.queue.try_recv() {
@@ -855,6 +863,7 @@ fn connect_stream(path: &std::path::Path) -> io::Result<spaceport_client::Stream
     Ok(stream)
 }
 
+mod credit;
 mod release;
 pub(crate) mod wake;
 

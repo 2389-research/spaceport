@@ -66,6 +66,62 @@ fn selection_writes_are_serialized_and_failure_keeps_the_ui_choice() {
 }
 
 #[test]
+fn disconnected_catalog_and_selection_workers_clear_state_and_recover() {
+    let mut catalog = Catalog::new(&ConnectTarget::Local);
+
+    // Panicked/disconnected catalog worker clears `pending`, schedules next poll,
+    // and surfaces an error instead of wedging future polls forever.
+    let (tx, rx) = mpsc::sync_channel::<Result<CatalogUpdate>>(1);
+    drop(tx);
+    catalog.pending = Some(rx);
+    let outcome = catalog.poll();
+    assert!(
+        matches!(
+            outcome,
+            Some(Err(Error::Worker(error))) if error.kind() == std::io::ErrorKind::BrokenPipe
+        ),
+        "disconnected catalog worker must report an error"
+    );
+    assert!(catalog.pending.is_none());
+    assert!(catalog.next_poll > Instant::now());
+
+    // Subsequent loads work normally once `pending` is cleared.
+    let (tx, rx) = mpsc::sync_channel(1);
+    tx.send(Ok(CatalogUpdate {
+        hosts: vec![host("recovered", true)],
+        wsl: Vec::new(),
+        selection: None,
+    }))
+    .unwrap();
+    catalog.pending = Some(rx);
+    let recovered = catalog.poll().unwrap().unwrap();
+    assert_eq!(recovered.hosts.len(), 1);
+    assert_eq!(recovered.hosts[0].id, "recovered");
+    assert!(catalog.pending.is_none());
+
+    // Panicked/disconnected selection worker clears `writing` and reports error.
+    let (tx, rx) = mpsc::sync_channel::<Result<()>>(1);
+    drop(tx);
+    catalog.writing = Some(rx);
+    let write_error = catalog.poll_write();
+    assert!(
+        matches!(
+            write_error,
+            Some(Error::Worker(error)) if error.kind() == std::io::ErrorKind::BrokenPipe
+        ),
+        "disconnected selection worker must report an error"
+    );
+    assert!(catalog.writing.is_none());
+
+    // Subsequent writes are not wedged.
+    let (tx, rx) = mpsc::sync_channel(1);
+    tx.send(Ok(())).unwrap();
+    catalog.writing = Some(rx);
+    assert!(catalog.poll_write().is_none());
+    assert!(catalog.writing.is_none());
+}
+
+#[test]
 fn desired_selection_is_client_local_and_catalog_changes_cancel_stale_restore() {
     let update = |enabled, selection| CatalogUpdate {
         hosts: vec![host("a", enabled)],

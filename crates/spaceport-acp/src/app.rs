@@ -252,10 +252,10 @@ impl Starter {
         } = (self.command)(load)?;
         let spawned = process::spawn(&program, &args, &self.env, &self.cwd)?;
         let watched = spawned.process.clone();
-        self.started
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(watched.clone());
+        let mut started = self.started.lock().unwrap_or_else(PoisonError::into_inner);
+        started.retain(|process| !process.is_stopped());
+        started.push(watched.clone());
+        drop(started);
         let to_session = self.inputs.clone();
         let write_failed = self.inputs.clone();
         let inbound_current = self.current.clone();

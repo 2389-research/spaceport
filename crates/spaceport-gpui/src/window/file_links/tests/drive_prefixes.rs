@@ -1,6 +1,7 @@
 // ABOUTME: Resolves canonical Windows drive paths without probing incomplete prefixes.
 // ABOUTME: Keeps network and device prefixes outside the local file route.
 use super::*;
+use std::path::{Component, Prefix};
 
 #[test]
 fn canonical_drive_paths_reach_their_document() {

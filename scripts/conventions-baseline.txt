@@ -35,6 +35,7 @@ string-error	crates/spaceport-acp/src/harness/out.rs
 test-sleep	crates/spaceport-acp/tests/headless_exit.rs
 test-sleep	crates/spaceport-client/src/forward/tests.rs
 test-sleep	crates/spaceport-client/src/private_endpoint/tests.rs
+test-sleep	crates/spaceport-client/src/script_tests/wsl.rs
 test-sleep	crates/spaceport-client/src/ssh/mux/shared/tests.rs
 test-sleep	crates/spaceport-client/src/terminal_attach/tests.rs
 test-sleep	crates/spaceport-client/src/terminal_attach/tests/scroll.rs

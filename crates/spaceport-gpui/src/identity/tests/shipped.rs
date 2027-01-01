@@ -26,6 +26,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::rosewindow::TREATMENT, "rosewindow"),
     (crate::identity::cassette::TREATMENT, "cassette"),
     (crate::identity::primary::TREATMENT, "primary"),
+    (crate::identity::international::TREATMENT, "international"),
     (crate::identity::broadside::TREATMENT, "broadside"),
     (crate::identity::confetti::TREATMENT, "confetti"),
     (crate::identity::afterimage::TREATMENT, "afterimage"),
@@ -34,6 +35,16 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::contactsheet::TREATMENT, "contactsheet"),
     (crate::identity::patchbay::TREATMENT, "patchbay"),
     (crate::identity::phaseportrait::TREATMENT, "phaseportrait"),
+    (crate::identity::herbarium::TREATMENT, "herbarium"),
+    (crate::identity::breakwater::TREATMENT, "breakwater"),
+    (crate::identity::bower::TREATMENT, "bower"),
+    (crate::identity::goldseam::TREATMENT, "goldseam"),
+    (crate::identity::fairisle::TREATMENT, "fairisle"),
+    (crate::identity::float::TREATMENT, "float"),
+    (crate::identity::cutpaste::TREATMENT, "cutpaste"),
+    (crate::identity::palace::TREATMENT, "palace"),
+    (crate::identity::twopass::TREATMENT, "twopass"),
+    (crate::identity::rasterrush::TREATMENT, "rasterrush"),
 ];
 
 /// The declared list is the treatments `Style::of` draws something other than

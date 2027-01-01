@@ -4,7 +4,7 @@
 use std::{
     collections::VecDeque,
     ffi::OsString,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Read},
     path::Path,
     process::{Child, ChildStdin, ChildStdout, ExitStatus, Stdio},
     sync::{
@@ -20,6 +20,9 @@ use crate::{Error, Result};
 /// Lines of the agent's standard error kept to explain a failure.
 const STDERR_LINES: usize = 20;
 const STDERR_LINE: usize = 400;
+/// Raw bytes buffered per stderr line before discarding the rest until `\n`.
+/// Four bytes per UTF-8 character holds at least [`STDERR_LINE`] valid chars.
+const STDERR_LINE_BYTES: usize = STDERR_LINE * 4;
 const POLL: Duration = Duration::from_millis(50);
 #[cfg(unix)]
 const GRACE: Duration = Duration::from_secs(2);
@@ -44,6 +47,9 @@ pub(crate) struct AgentProcess {
     #[cfg(unix)]
     group: Option<rustix::process::Pid>,
     stderr: Arc<Mutex<VecDeque<String>>>,
+    /// Set once the agent and its process group have been stopped and reaped,
+    /// so repeat `stop()` calls never re-signal a historical or recycled PGID.
+    stopped: Arc<AtomicBool>,
 }
 
 pub(crate) fn spawn(
@@ -83,16 +89,7 @@ pub(crate) fn spawn(
         // it never draws over the chat view.
         thread::Builder::new()
             .name("acp-stderr".to_owned())
-            .spawn(move || {
-                for line in BufReader::new(errors).lines() {
-                    let Ok(line) = line else { return };
-                    let mut tail = tail.lock().unwrap_or_else(PoisonError::into_inner);
-                    if tail.len() == STDERR_LINES {
-                        tail.pop_front();
-                    }
-                    tail.push_back(line.chars().take(STDERR_LINE).collect());
-                }
-            })?;
+            .spawn(move || collect_stderr(errors, &tail))?;
     }
     Ok(Spawned {
         input,
@@ -103,8 +100,65 @@ pub(crate) fn spawn(
             #[cfg(unix)]
             group,
             stderr,
+            stopped: Arc::new(AtomicBool::new(false)),
         },
     })
+}
+
+/// Reads standard error as bounded raw-byte lines, decoding each with lossy
+/// UTF-8 so invalid bytes or oversized lines never abort draining or OOM.
+fn collect_stderr(errors: impl Read, tail: &Mutex<VecDeque<String>>) {
+    let mut reader = BufReader::new(errors);
+    let mut line = Vec::new();
+    let mut truncated = false;
+    let mut has_bytes = false;
+    let push = |line: &mut Vec<u8>, truncated: bool| {
+        if !truncated && line.last() == Some(&b'\r') {
+            line.pop();
+        }
+        let decoded: String = String::from_utf8_lossy(line)
+            .chars()
+            .take(STDERR_LINE)
+            .collect();
+        let mut tail = tail.lock().unwrap_or_else(PoisonError::into_inner);
+        if tail.len() == STDERR_LINES {
+            tail.pop_front();
+        }
+        tail.push_back(decoded);
+        line.clear();
+    };
+    loop {
+        let available = match reader.fill_buf() {
+            Ok([]) => {
+                if has_bytes {
+                    push(&mut line, truncated);
+                }
+                return;
+            }
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return,
+        };
+        let (chunk, consume, newline) = match available.iter().position(|byte| *byte == b'\n') {
+            Some(end) => (&available[..end], end + 1, true),
+            None => (available, available.len(), false),
+        };
+        if !chunk.is_empty() {
+            has_bytes = true;
+            let room = STDERR_LINE_BYTES.saturating_sub(line.len());
+            let take = chunk.len().min(room);
+            line.extend_from_slice(&chunk[..take]);
+            if take < chunk.len() {
+                truncated = true;
+            }
+        }
+        reader.consume(consume);
+        if newline {
+            push(&mut line, truncated);
+            truncated = false;
+            has_bytes = false;
+        }
+    }
 }
 
 impl AgentProcess {
@@ -148,19 +202,22 @@ impl AgentProcess {
             .collect()
     }
 
+    /// Whether the agent and its process group have already been stopped.
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
     /// Asks the agent's process group to end, then kills what is left of it
     /// after a grace period. The agent exiting is not enough: a tool it
     /// started may ignore the request, so the wait lasts until the whole
     /// group is gone.
     ///
-    /// The group id was captured at spawn, so it is the agent's group however
-    /// long ago the agent exited; a group that has been reaped and whose pid
-    /// was recycled into another group leader makes the old group gone, which
-    /// `test_kill_process_group` sees. Cleanup therefore works after the
-    /// agent has exited on its own — a tool the agent started may outlive it
-    /// — while a recycled pid can never be signalled: the probes answer for
-    /// the group the agent owned, never for the recycled pid's.
+    /// Once stopped, repeat calls are no-ops so a historical or recycled group
+    /// id is never signalled again.
     pub(crate) fn stop(&self) {
+        if self.stopped.load(Ordering::SeqCst) {
+            return;
+        }
         #[cfg(unix)]
         {
             use rustix::process::{Signal, kill_process_group, test_kill_process_group};
@@ -173,6 +230,7 @@ impl AgentProcess {
                 let agent_gone = self.gone();
                 let group_gone = group.is_none_or(|group| test_kill_process_group(group).is_err());
                 if agent_gone && group_gone {
+                    self.stopped.store(true, Ordering::SeqCst);
                     return;
                 }
                 thread::sleep(POLL);
@@ -185,6 +243,7 @@ impl AgentProcess {
         let _ = child.kill();
         let _ = child.wait();
         self.reaped.store(true, Ordering::SeqCst);
+        self.stopped.store(true, Ordering::SeqCst);
     }
 }
 

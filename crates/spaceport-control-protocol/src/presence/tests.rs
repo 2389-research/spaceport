@@ -370,3 +370,71 @@ fn counts_take_the_status_the_daemon_reports() {
         }
     );
 }
+
+#[test]
+fn a_future_issued_record_past_clock_skew_is_refused() {
+    let key = signing();
+    let mut at_boundary = claim(&key, 1);
+    at_boundary.issued_at = NOW + MAX_CLOCK_SKEW_SECS;
+    at_boundary.expires_at = at_boundary.issued_at + WINDOW;
+    assert_eq!(
+        opened(&signed(&key, at_boundary), &mut accepting(&key), NOW),
+        at_boundary
+    );
+
+    let mut too_far = claim(&key, 2);
+    too_far.issued_at = NOW + MAX_CLOCK_SKEW_SECS + 1;
+    too_far.expires_at = too_far.issued_at + WINDOW;
+    let mut known = accepting(&key);
+    assert!(matches!(
+        refused(&signed(&key, too_far), &mut known, NOW),
+        Error::FutureIssued {
+            issued_at,
+            now: NOW,
+            limit: MAX_CLOCK_SKEW_SECS,
+        } if issued_at == NOW + MAX_CLOCK_SKEW_SECS + 1
+    ));
+    assert_eq!(known.newest(key.instance()), Some(0));
+}
+
+#[test]
+fn a_record_with_max_expiry_is_refused_whether_backdated_or_postdated() {
+    let key = signing();
+    let mut stretched = claim(&key, 1);
+    stretched.expires_at = u64::MAX;
+    assert!(!signed(&key, stretched).lifetime_valid());
+    assert!(matches!(
+        refused(&signed(&key, stretched), &mut accepting(&key), NOW),
+        Error::Lifetime {
+            limit: MAX_LIFETIME_SECS,
+            ..
+        }
+    ));
+
+    let mut postdated = claim(&key, 2);
+    postdated.issued_at = u64::MAX - WINDOW;
+    postdated.expires_at = u64::MAX;
+    assert!(matches!(
+        refused(&signed(&key, postdated), &mut accepting(&key), NOW),
+        Error::FutureIssued {
+            limit: MAX_CLOCK_SKEW_SECS,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn total_agents_widens_to_u64_without_overflow() {
+    let counts = Counts {
+        working: u32::MAX,
+        blocked: 1,
+        done: u32::MAX,
+        idle: 0,
+        unknown: 2,
+        sessions: 0,
+    };
+    assert_eq!(
+        counts.total_agents(),
+        u64::from(u32::MAX) + 1 + u64::from(u32::MAX) + 2
+    );
+}

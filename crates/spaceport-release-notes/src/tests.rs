@@ -85,3 +85,12 @@ fn unmatched_markers_stay_literal() {
     assert_eq!(line.text, "a `b [c](d e **** **f");
     assert!(line.code.is_empty() && line.bold.is_empty() && line.links.is_empty());
 }
+
+#[test]
+fn malformed_web_urls_do_not_become_clickable() {
+    let line = &parse(
+        "[a](https://[bad) [b](https://example.com:99999) \
+         [c](https://:80) [d](https://\\example.com) [e](https:///example.com)",
+    )[0];
+    assert!(line.links.is_empty(), "{:?}", line.links);
+}

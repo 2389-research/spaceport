@@ -31,14 +31,45 @@ pub struct Summary {
     pub lines: Vec<Line>,
 }
 
+fn is_section_title(text: &str) -> bool {
+    SECTIONS.iter().any(|title| {
+        text.trim()
+            .trim_end_matches(':')
+            .eq_ignore_ascii_case(title)
+    })
+}
+
 fn is_section(line: &Line) -> bool {
-    line.kind == Kind::Heading
-        && SECTIONS.iter().any(|title| {
-            line.text
-                .trim()
-                .trim_end_matches(':')
-                .eq_ignore_ascii_case(title)
-        })
+    line.kind == Kind::Heading && is_section_title(&line.text)
+}
+
+/// Fast pre-check before parsing `text` as release-notes lines: a compaction
+/// summary has at least [`MIN_SECTIONS`] headings naming its sections outside
+/// fenced code blocks, so ordinary agent replies skip the full line parse.
+pub fn looks_like_summary(text: &str, max_lines: usize) -> bool {
+    let mut fenced = false;
+    let mut sections = 0;
+    for raw in text.lines().take(max_lines) {
+        let trimmed = raw.trim();
+        if trimmed.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        let heading = trimmed.trim_start_matches('#');
+        if heading.len() < trimmed.len()
+            && heading.starts_with(' ')
+            && is_section_title(heading.trim())
+        {
+            sections += 1;
+            if sections >= MIN_SECTIONS {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// `lines` as a summary, when they read like one.

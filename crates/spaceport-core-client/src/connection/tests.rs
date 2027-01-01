@@ -11,6 +11,7 @@ pub(super) fn memory_worker(capacity: usize) -> (Worker<io::Cursor<Vec<u8>>>, Li
     let (wake, wait) = wake::pair().unwrap();
     let worker = Worker {
         closing: VecDeque::new(),
+        crediting: VecDeque::new(),
         decoder: Decoder::default(),
         idle: POLL,
         queue,
@@ -26,6 +27,7 @@ pub(super) fn memory_worker(capacity: usize) -> (Worker<io::Cursor<Vec<u8>>>, Li
 }
 
 mod abandoned;
+mod credit;
 mod cycles;
 mod lifecycle;
 mod live;
