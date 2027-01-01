@@ -132,6 +132,10 @@
 //!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
 //!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
 //!   square.
+//! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
+//!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
+//!   nameplate centred on the host and smaller project and ordinal, and the
+//!   folded tab's rotated `2 + F` checker.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -161,6 +165,9 @@
 // The fit ladder (#1375) reads slots, labels, suffixes, states and the painter
 // from the window now, so the modules that are wholly read here have no
 // allowance; the ones that keep one name the item a later slice still owns.
+/// Treatment 20's afterimage: the warped checker field, its opaque nameplate
+/// and the folded tab's rotated checker (#1948).
+pub(crate) mod afterimage;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"

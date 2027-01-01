@@ -264,7 +264,8 @@ fn the_exlibris_lead_trail_and_frame_pin_the_sheet() {
 fn exlibris_is_style_eleven_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 11 is Ex Libris, and the treatments this test names beside it
     // are their own: 10 is Waterfall, 12 is Gridline, 13 is Truss, 14 is Rose
-    // Window, 15 is Cassette and 16 is not drawn yet.
+    // Window, 15 is Cassette, 16 is Primary, 20 is Afterimage, 22 is Flyback,
+    // 23 is Contact Sheet, 24 is Patchbay, and 17–19 and 21 are not drawn yet.
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
@@ -273,6 +274,10 @@ fn exlibris_is_style_eleven_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
+    assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
+    assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
+    assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
+    assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(
         Style::ExLibris.metrics(Density::Expanded),
         exlibris::EXPANDED
