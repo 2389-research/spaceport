@@ -73,6 +73,7 @@ use super::twopass;
 use super::waterfall;
 use super::waybill;
 use super::windowshade;
+use super::workplace;
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
 pub(crate) const INSET: f32 = 12.;
@@ -572,6 +573,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::Pinstripe {
         return pinstripe::plate_height(text_size);
     }
+    if style == Style::Workplace {
+        return workplace::plate_height(text_size);
+    }
     if style == Style::Inspector {
         return inspector::plate_height(text_size);
     }
@@ -749,6 +753,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
         (Style::Pinstripe, Density::Expanded) => pinstripe::art_box(rect),
         (Style::Pinstripe, Density::Tab) => pinstripe::tab_box(rect, metrics),
+        (Style::Workplace, Density::Expanded) => workplace::art_box(rect),
+        (Style::Workplace, Density::Tab) => workplace::tab_box(rect, metrics),
         (Style::Inspector, Density::Expanded) => inspector::art_box(rect),
         (Style::Inspector, Density::Tab) => inspector::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),

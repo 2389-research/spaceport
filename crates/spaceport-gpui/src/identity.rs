@@ -235,6 +235,13 @@
 //!   in `C`'s housing and `F`'s arrangement, the oversized host and ordinal and
 //!   a barber pole scrolling at 19 units a second; its folded tab is a silent
 //!   strip with the same beads at 1.24 and a title capped at 119 units.
+//! - [`workplace`] is treatment 42's drawing (D4.42, Atlas `vintageArt`
+//!   `i = 6`): a 370 × 118 px OS/2 Warp 3 notebook with a violet title bar and
+//!   system button, a sunken notebook page carrying the host and ordinal, three
+//!   labelled side index tabs, a binding of punched holes and rings, a desktop
+//!   icon selected by `C` and `F` and a violet pointer that bobs at 2 rad/s;
+//!   its folded tab is the shared strip with the raised system button, a mini
+//!   icon, a right title button and the compact line capped at 115 units.
 //! - [`inspector`] is treatment 44's drawing (Atlas `vintageArt` `i = 8`): a
 //!   345 × 98 px NeXTSTEP inspector with a black panel, an 80 × 80 application
 //!   tile carrying the desktop icon, a close box, a grey right recess, a white
@@ -443,3 +450,7 @@ pub(crate) mod waybill;
 /// raised sheet, desktop icon, folder panel and blinking activity light
 /// (#2019).
 pub(crate) mod windowshade;
+/// Treatment 42's Workplace: the OS/2 Warp 3 notebook page, its violet title
+/// bar, index tabs, binding and desktop icon, and the folded tab's raised
+/// system button (#2025).
+pub(crate) mod workplace;
