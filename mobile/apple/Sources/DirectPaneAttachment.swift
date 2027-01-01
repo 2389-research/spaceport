@@ -8,20 +8,27 @@ final class DirectPaneAttachment: ObservableObject, Identifiable {
     let target: InputTarget
     let agent: String?
     private let channel: MobilePty?
+    private let session: MobileSession
+    private var images: TerminalImages?
     private(set) var surface: GhosttyPaneSurface?
     private var startup = HerdrAttachStartup()
+    /// Ghostty's latest grid, once it has laid out.
+    private(set) var grid: Viewport?
     private var closed = false
     @Published private(set) var cachedViewport: String?
     var hasPaneOutput: Bool { startup.hasPaneOutput }
     @Published private(set) var inputWarning: String?
     @Published private(set) var failure: String?
 
-    init(session: MobileSession, target: InputTarget, size: Viewport, agent: String?, cachedViewport: String?) {
+    init(session: MobileSession, target: InputTarget, size: Viewport, agent: String?, cachedViewport: String?,
+         resized: @escaping @MainActor () -> Void) {
+        self.session = session
         self.target = target
         self.agent = agent
         self.cachedViewport = cachedViewport
         do {
-            let pty = try session.attachTerminal(target: target, cols: size.columns, rows: size.rows)
+            let pty = try session.attachTerminal(target: target, cols: size.columns, rows: size.rows,
+                                                 cellWidth: size.cellWidth, cellHeight: size.cellHeight)
             channel = pty
             let stored = UserDefaults.standard.object(forKey: TerminalPreferences.textSize) as? Int
             surface = GhosttyPaneSurface(write: { [weak self] data in
@@ -30,9 +37,15 @@ final class DirectPaneAttachment: ObservableObject, Identifiable {
                     Task { @MainActor in self?.warnInput(error) }
                     return false
                 }
-            }, resize: { viewport in
-                try? pty.resize(cols: viewport.columns, rows: viewport.rows)
+            }, resize: { [weak self] viewport in
+                try? pty.resize(cols: viewport.columns, rows: viewport.rows,
+                                cellWidth: viewport.cellWidth, cellHeight: viewport.cellHeight)
+                self?.grid = viewport
+                resized()
             }, textSize: stored)
+            images = TerminalImages(load: { session.terminalImage(serial: $0) }, changed: { [weak self] placements, pictures in
+                self?.surface?.show(placements, pictures: pictures)
+            })
         } catch {
             channel = nil
             surface = nil
@@ -56,6 +69,32 @@ final class DirectPaneAttachment: ObservableObject, Identifiable {
         await withTaskCancellationHandler {
             await reader.value
         } onCancel: { reader.cancel() }
+    }
+
+    /// Follows image positions on their own thread, so they move with the text.
+    func readImages() async {
+        guard images != nil, failure == nil, !closed else { return }
+        let session = session, pane = target.paneId
+        let reader = Task.detached(priority: .userInitiated) { [weak self] in
+            var version: UInt64 = 0
+            while !Task.isCancelled {
+                guard let scene = session.waitTerminalImages(pane: pane, after: version) else {
+                    if await self?.closed != false { return }
+                    continue
+                }
+                version = scene.version
+                guard !Task.isCancelled else { return }
+                await self?.receive(scene)
+            }
+        }
+        await withTaskCancellationHandler {
+            await reader.value
+        } onCancel: { reader.cancel() }
+    }
+
+    private func receive(_ scene: MobileImageScene) {
+        guard !closed else { return }
+        images?.receive(scene.placements)
     }
 
     private func display(_ bytes: Data) {
@@ -113,6 +152,7 @@ final class DirectPaneAttachment: ObservableObject, Identifiable {
 
     func close() {
         closed = true
+        images?.stop()
         channel?.close()
     }
 }
@@ -159,6 +199,7 @@ struct DirectPaneDisplay: View {
             }
         }
         .task(id: pane.id) { await pane.readOutput() }
+        .task(id: pane.id) { await pane.readImages() }
     }
 }
 
