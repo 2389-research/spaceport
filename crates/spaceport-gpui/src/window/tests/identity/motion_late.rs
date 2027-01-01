@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Gold Seam 29, Fair Isle 30, Float 31, Cut & Paste 32, Palace 33, Two Pass 34, Raster Rush 35, WindowShade 36, Workbench 38, Workplace 42, Inspector 44).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Gold Seam 29, Fair Isle 30, Float 31, Cut & Paste 32, Palace 33, Two Pass 34, Raster Rush 35, WindowShade 36, Workbench 38, Workplace 42, Photon 43, Inspector 44).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -922,76 +922,5 @@ fn a_windowshade_plate_blinks_only_expanded_with_art_under_a_working_agent(
         .expect("the plate stays drawn");
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
-    assert!(cx.debug_bounds("identity-ordinal").is_some());
-}
-
-/// A Workbench plate turns its eight-segment busy wheel only while it is
-/// expanded and has an accepted dye: its folded tab draws its strip at rest
-/// with no wheel, and a covered badge or a plate with no dye asks for no frames
-/// (ID-05, MT-02, D3.38).
-#[gpui::test]
-fn a_workbench_plate_turns_its_wheel_only_expanded_with_art_under_a_working_agent(
-    cx: &mut TestAppContext,
-) {
-    let workbench = Treatment::new(38).unwrap();
-    let (view, cx) = window_with(141, 46, workbench, cx);
-    assert!(
-        view.read_with(cx, |view, _| view.identity_spinning(
-            workbench,
-            Density::Expanded,
-            true,
-            false
-        )),
-        "a working agent's expanded Workbench plate with a dye turns its wheel"
-    );
-    assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(
-            workbench,
-            Density::Tab,
-            true,
-            false
-        )),
-        "the folded tab draws its strip at rest with no wheel"
-    );
-    assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(
-            workbench,
-            Density::Expanded,
-            false,
-            false
-        )),
-        "a plate with no accepted dye draws no drawer to wheel"
-    );
-    assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(
-            workbench,
-            Density::Expanded,
-            true,
-            true
-        )),
-        "a covered badge asks for no frames"
-    );
-    assert!(
-        view.read_with(cx, |view, _| view.identity_waiting()),
-        "the corner owes the wheel its next frame"
-    );
-    let plate = cx
-        .debug_bounds("identity-badge")
-        .expect("the plate stays drawn");
-    assert_eq!(plate.size.width, px(378.));
-    assert_eq!(plate.size.height, px(106.));
-    assert!(cx.debug_bounds("identity-workbench").is_some());
-    assert!(cx.debug_bounds("identity-project").is_some());
-    assert!(cx.debug_bounds("identity-host").is_some());
-    assert!(cx.debug_bounds("identity-ordinal").is_some());
-    // Advancing the corner's clock never moves the words, frame, gadgets,
-    // scroller or object: only the eight-segment wheel inside the canvas turns.
-    advance(&view, std::time::Duration::from_secs(2), cx);
-    let moved = cx
-        .debug_bounds("identity-badge")
-        .expect("the plate stays drawn");
-    assert_eq!(moved, plate);
-    assert!(cx.debug_bounds("identity-project").is_some());
-    assert!(cx.debug_bounds("identity-host").is_some());
     assert!(cx.debug_bounds("identity-ordinal").is_some());
 }

@@ -186,6 +186,7 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             tracker::host_size(inputs.text_size),
             tracker::HOST_MAX_WIDTH,
         )),
+        Style::Photon => Some((photon::host_size(inputs.text_size), photon::HOST_MAX_WIDTH)),
         Style::Pinstripe => Some((
             pinstripe::host_size(inputs.text_size),
             pinstripe::HOST_MAX_WIDTH,
@@ -228,6 +229,10 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
         ),
         Style::Workbench => ((base - workbench::TAB_TRAIL).max(0.), workbench::TAB_TRAIL),
         Style::Tracker => (base.clamp(0., tracker::TAB_TITLE_MAX), tracker::TAB_TRAIL),
+        Style::Photon => (
+            (base - photon::TAB_TRAIL).clamp(0., photon::TAB_TITLE_MAX),
+            photon::TAB_TRAIL,
+        ),
         Style::Pinstripe => (
             base.clamp(0., pinstripe::TAB_TITLE_MAX),
             pinstripe::TAB_TRAIL,

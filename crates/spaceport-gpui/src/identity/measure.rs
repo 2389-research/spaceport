@@ -59,6 +59,7 @@ use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
+use super::photon;
 use super::pinstripe;
 use super::primary;
 use super::professional;
@@ -581,6 +582,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::Tracker {
         return tracker::plate_height(text_size);
     }
+    if style == Style::Photon {
+        return photon::plate_height(text_size);
+    }
     if style == Style::Pinstripe {
         return pinstripe::plate_height(text_size);
     }
@@ -781,6 +785,8 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::Workbench, Density::Tab) => workbench::tab_box(rect, metrics),
         (Style::Tracker, Density::Expanded) => tracker::art_box(rect),
         (Style::Tracker, Density::Tab) => tracker::tab_box(rect, metrics),
+        (Style::Photon, Density::Expanded) => photon::art_box(rect),
+        (Style::Photon, Density::Tab) => photon::tab_box(rect, metrics),
         (Style::Pinstripe, Density::Expanded) => pinstripe::art_box(rect),
         (Style::Pinstripe, Density::Tab) => pinstripe::tab_box(rect, metrics),
         (Style::Professional, Density::Expanded) => professional::art_box(rect),
