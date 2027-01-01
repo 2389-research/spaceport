@@ -650,3 +650,16 @@ fn embedded_control_characters_do_not_hide_a_scheme_or_host() {
         );
     }
 }
+
+#[test]
+fn whitespace_controls_keep_word_boundaries_in_bare_site_labels() {
+    for separator in ['\t', '\n', '\x0b', '\x0c', '\r', '\u{0085}'] {
+        let text = format!("github.com{separator}login");
+        assert_eq!(
+            broken(&text, "https://evil.net/"),
+            Some(Promise::Site),
+            "{text:?}"
+        );
+        assert_eq!(broken(&text, "https://github.com/login"), None, "{text:?}");
+    }
+}

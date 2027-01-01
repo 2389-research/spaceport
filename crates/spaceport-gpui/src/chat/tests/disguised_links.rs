@@ -174,3 +174,28 @@ fn a_malformed_url_in_the_plain_text_fallback_opens_nothing(cx: &mut TestAppCont
     assert_eq!(page(&view, cx), None);
     assert!(cx.opened_url().is_none());
 }
+
+#[gpui::test]
+fn a_chat_link_with_newline_after_bare_site_asks_first(cx: &mut TestAppContext) {
+    let source = "[github.com\nlogin](https://evil.net/)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let link = first_character(cx);
+    answers_question(&view, link, "https://evil.net/", cx);
+}
+
+#[gpui::test]
+fn a_chat_link_with_hard_break_after_bare_site_asks_first(cx: &mut TestAppContext) {
+    let source = "[github.com  \nlogin](https://evil.net/)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let prose = cx.debug_bounds("chat-prose").unwrap();
+    let link = point(prose.origin.x + px(8.), prose.origin.y + px(8.));
+    answers_question(&view, link, "https://evil.net/", cx);
+}
+
+#[gpui::test]
+fn a_chat_link_with_tab_after_bare_site_asks_first(cx: &mut TestAppContext) {
+    let source = "[github.com\tlogin](https://evil.net/)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let link = first_character(cx);
+    answers_question(&view, link, "https://evil.net/", cx);
+}

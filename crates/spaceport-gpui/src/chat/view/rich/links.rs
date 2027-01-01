@@ -108,19 +108,26 @@ pub(super) fn link_text(content: &[Inline], at: usize, url: &str) -> String {
         Inline::Break => true,
         Inline::Math { .. } => false,
     };
-    let start = content[..at]
+    let mut start = content[..at]
         .iter()
         .rposition(|part| !linked(part))
         .map_or(0, |index| index + 1);
-    let end = content[at..]
+    let mut end = content[at..]
         .iter()
         .position(|part| !linked(part))
         .map_or(content.len(), |index| at + index);
+    while start < end && matches!(content[start], Inline::Break) {
+        start += 1;
+    }
+    while end > start && matches!(content[end - 1], Inline::Break) {
+        end -= 1;
+    }
     content[start..end]
         .iter()
         .filter_map(|part| match part {
             Inline::Text(text, _) => Some(text.as_str()),
-            _ => None,
+            Inline::Break => Some(" "),
+            Inline::Math { .. } => None,
         })
         .collect()
 }

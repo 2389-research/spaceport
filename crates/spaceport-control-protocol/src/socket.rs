@@ -258,8 +258,16 @@ impl<R: TimedRead, N: FnMut() -> Instant> Read for DeadlineReader<R, N> {
         if remaining.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        self.inner
-            .set_read_timeout(remaining.max(Duration::from_micros(1)))?;
+        match self
+            .inner
+            .set_read_timeout(remaining.max(Duration::from_micros(1)))
+        {
+            Ok(()) => {}
+            // macOS returns EINVAL (InvalidInput) for SO_RCVTIMEO once the
+            // peer has closed, even when unread bytes remain in the buffer.
+            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {}
+            Err(error) => return Err(error),
+        }
         match self.inner.read(buf) {
             Err(error)
                 if matches!(

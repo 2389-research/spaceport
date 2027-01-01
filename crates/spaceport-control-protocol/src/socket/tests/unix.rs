@@ -59,14 +59,32 @@ fn a_symlink_at_the_socket_path_is_not_deleted_on_bind() {
 }
 
 #[test]
-fn a_symlink_parent_directory_is_refused() {
+fn a_user_owned_symlink_parent_directory_is_allowed_and_unsafe_symlinks_are_refused() {
     let address = address();
     let real = address.path.with_extension("real");
     std::fs::create_dir(&real).unwrap();
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755)).unwrap();
     let link = address.path.with_extension("link");
     symlink(&real, &link).unwrap();
     let socket = link.join("control.sock");
-    let error = Server::bind(&socket).err().unwrap();
+    let server = Server::bind(&socket).unwrap();
+    assert_eq!(
+        std::fs::metadata(&real).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    server.lease().release();
+
+    // A symlink owned by another user is refused.
+    let uid = nix::unistd::geteuid().as_raw();
+    let foreign = transport::verify_private_dir(&link, uid.wrapping_add(1)).unwrap_err();
+    assert_eq!(foreign.kind(), io::ErrorKind::PermissionDenied);
+
+    // A symlink to a regular file is refused.
+    let file = address.path.with_extension("file");
+    std::fs::write(&file, b"not-a-dir").unwrap();
+    let file_link = address.path.with_extension("file-link");
+    symlink(&file, &file_link).unwrap();
+    let error = Server::bind(&file_link.join("control.sock")).err().unwrap();
     assert!(
         matches!(
             &error,
@@ -74,6 +92,20 @@ fn a_symlink_parent_directory_is_refused() {
         ),
         "{error:?}"
     );
+
+    // A dangling symlink is refused without creating its target.
+    let missing = address.path.with_extension("missing");
+    let dangling = address.path.with_extension("dangling");
+    symlink(&missing, &dangling).unwrap();
+    let error = Server::bind(&dangling.join("control.sock")).err().unwrap();
+    assert!(
+        matches!(
+            &error,
+            crate::Error::Io(source) if source.kind() == io::ErrorKind::PermissionDenied
+        ),
+        "{error:?}"
+    );
+    assert!(!missing.exists());
 }
 
 #[test]
@@ -121,6 +153,16 @@ fn a_silent_unix_peer_times_out_at_the_read_deadline() {
         matches!(&error, crate::Error::Io(source) if source.kind() == io::ErrorKind::TimedOut),
         "{error:?}"
     );
+}
+
+#[test]
+fn buffered_line_is_read_after_unix_peer_closes() {
+    let (_address, server, client) = pair();
+    (&client).write_all(b"{\"ok\":true}\n").unwrap();
+    (&client).flush().unwrap();
+    drop(client);
+    let line = read_line_with_timeout(&server, Duration::from_secs(1)).unwrap();
+    assert_eq!(line, b"{\"ok\":true}");
 }
 
 #[test]

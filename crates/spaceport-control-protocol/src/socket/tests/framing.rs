@@ -137,3 +137,47 @@ fn a_slow_client_that_finishes_before_the_total_deadline_succeeds() {
         ]
     );
 }
+
+struct TimeoutErrorReader {
+    bytes: &'static [u8],
+    pos: usize,
+    timeout_error: io::ErrorKind,
+}
+
+impl Read for TimeoutErrorReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let rest = &self.bytes[self.pos..];
+        let count = rest.len().min(buf.len());
+        buf[..count].copy_from_slice(&rest[..count]);
+        self.pos += count;
+        Ok(count)
+    }
+}
+
+impl TimedRead for TimeoutErrorReader {
+    fn set_read_timeout(&self, _timeout: Duration) -> io::Result<()> {
+        Err(self.timeout_error.into())
+    }
+}
+
+#[test]
+fn invalid_input_from_set_read_timeout_still_reads_buffered_bytes() {
+    let reader = TimeoutErrorReader {
+        bytes: b"{\"ok\":true}\n",
+        pos: 0,
+        timeout_error: io::ErrorKind::InvalidInput,
+    };
+    let line = read_line(reader).unwrap();
+    assert_eq!(line, b"{\"ok\":true}");
+
+    let failing = TimeoutErrorReader {
+        bytes: b"{\"ok\":true}\n",
+        pos: 0,
+        timeout_error: io::ErrorKind::PermissionDenied,
+    };
+    let error = read_line(failing).unwrap_err();
+    assert!(
+        matches!(&error, crate::Error::Io(source) if source.kind() == io::ErrorKind::PermissionDenied),
+        "{error:?}"
+    );
+}

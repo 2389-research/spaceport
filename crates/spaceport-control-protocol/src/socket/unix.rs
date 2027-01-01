@@ -78,50 +78,63 @@ impl Listener {
     }
 }
 
-/// Ensures `dir` is a real directory (not a symlink) owned by the current user
-/// with mode `0o700`.
+/// Verifies `dir` is a directory (or a symlink owned by `uid` pointing to a
+/// directory) owned by `uid` and tightens its mode to `0o700`.
+pub(super) fn verify_private_dir(dir: &Path, uid: u32) -> io::Result<()> {
+    let link_meta = fs::symlink_metadata(dir)?;
+    let meta = if link_meta.file_type().is_symlink() {
+        if link_meta.uid() != uid {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{} is not owned by this user", dir.display()),
+            ));
+        }
+        fs::metadata(dir).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!("{} does not point to an existing directory", dir.display()),
+                )
+            } else {
+                error
+            }
+        })?
+    } else {
+        link_meta
+    };
+    if !meta.file_type().is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is not a directory", dir.display()),
+        ));
+    }
+    if meta.uid() != uid {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is not owned by this user", dir.display()),
+        ));
+    }
+    if meta.mode() & 0o777 != 0o700 {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// Ensures `dir` is a directory (or a user-owned symlink to one) owned by the
+/// current user with mode `0o700`.
 fn ensure_private_dir(dir: &Path) -> io::Result<()> {
     if dir.as_os_str().is_empty() {
         return Ok(());
     }
     let uid = nix::unistd::geteuid().as_raw();
-    match fs::symlink_metadata(dir) {
-        Ok(meta) => {
-            if !meta.file_type().is_dir() {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!("{} is not a directory", dir.display()),
-                ));
-            }
-            if meta.uid() != uid {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!("{} is not owned by this user", dir.display()),
-                ));
-            }
-            if meta.mode() & 0o777 != 0o700 {
-                fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-            }
-        }
+    match verify_private_dir(dir, uid) {
+        Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-            let meta = fs::symlink_metadata(dir)?;
-            if !meta.file_type().is_dir() || meta.uid() != uid {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!(
-                        "{} is not a private directory owned by this user",
-                        dir.display()
-                    ),
-                ));
-            }
-            if meta.mode() & 0o777 != 0o700 {
-                fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-            }
+            verify_private_dir(dir, uid)
         }
-        Err(error) => return Err(error),
+        Err(error) => Err(error),
     }
-    Ok(())
 }
 
 #[cfg(any(
