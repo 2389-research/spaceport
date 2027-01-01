@@ -482,13 +482,13 @@ fn the_project_is_fitted_to_the_atlas_188_column() {
 
 #[test]
 fn fairisle_is_style_thirty_and_pins_the_sibling_fallbacks() {
-    // Treatment 30 is Fair Isle, 29 stays Callsign (Gold Seam is not on main
-    // yet), 28 is Bower, 27 is Breakwater, 26 is Herbarium, 25 stays Phase
-    // Portrait and 36 keeps Callsign until D4. (The card's `ix = 15` is the
-    // same template off-by-one as Breakwater's; the Atlas table and `Style::of`
-    // are the source of truth.)
+    // Treatment 30 is Fair Isle, 29 is Gold Seam, 28 is Bower, 27 is
+    // Breakwater, 26 is Herbarium, 25 stays Phase Portrait and 36 keeps
+    // Callsign until D4. (The card's `ix = 15` is the same template off-by-one
+    // as Breakwater's; the Atlas table and `Style::of` are the source of
+    // truth.)
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);
-    assert_eq!(Style::of(Treatment::new(29).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(29).unwrap()), Style::GoldSeam);
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);

@@ -24,6 +24,7 @@ mod contactsheet;
 mod exlibris;
 mod fairisle;
 mod flyback;
+mod goldseam;
 mod gridline;
 mod herbarium;
 mod interchange;

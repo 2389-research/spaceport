@@ -184,6 +184,11 @@
 //!   field, a paper label of solid ground behind the centred project and host
 //!   lines with a double gold border, two medallions whose blossoms swing, and
 //!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
+//! - [`goldseam`] is treatment 29's drawing (PRD §54, Atlas `volumeArt`
+//!   `ix = 13`): a 368 × 104 px kintsugi plate clipped by `.folio.t28`, 63
+//!   glaze speckles and `F + 2` main repairs with three stray boundary seams
+//!   of the dyed gold, a glint of radius 15 along the long diagonal, and the
+//!   folded tab's `F + 2` cracks.
 //! - [`fairisle`] is treatment 30's drawing (D3.30, Atlas `volumeArt`
 //!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
 //!   bright stitch walking its top band at 8 columns a second, and the folded
@@ -256,6 +261,10 @@ pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 29's gold seam: the clipped kintsugi plate, its 63 glaze
+/// speckles, the repair network, the diagonal glint and the folded tab's
+/// cracks (#1993).
+pub(crate) mod goldseam;
 /// Treatment 12's gridline: the slanted number panel, livery, racing stripe
 /// and folded grid (#1844).
 pub(crate) mod gridline;
