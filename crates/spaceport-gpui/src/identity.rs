@@ -228,6 +228,15 @@
 //!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
 //!   with a leading icon, a centred title capped at 107 units and a trailing
 //!   shade square.
+//! - [`networkneighbor`] is treatment 37's drawing (D3.37, Atlas `vintageArt`
+//!   `i = 1`): a 359 × 108 px Windows 95 plate with a raised gray frame, a
+//!   solid deep-dye title bar carrying the primary icon over its light well
+//!   and the project in white, the three window controls, a connection diagram
+//!   of the primary and `(F + 2) mod 5` companion desktop objects, the host and
+//!   ordinal lines, a 21-segment activity channel with a travelling highlight
+//!   and a travelling data block; its folded tab is a rolled-up strip with the
+//!   primary icon over its 22-unit light well, the key from x = 28 and a
+//!   reserved right bevel.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -335,6 +344,9 @@ pub(crate) mod label;
     reason = "2026-12-21: B3 asks for one rung at a time; `place` is the one-step answer the measure proofs drive"
 )]
 pub(crate) mod measure;
+/// Treatment 37's Network Neighbor: the raised frame, deep-dye title bar,
+/// connection diagram, segmented channel and folded strip (#2020).
+pub(crate) mod networkneighbor;
 /// Treatment 03's orrery: the dark sky, the ringed globe, the moons and the
 /// satellite (#1381).
 pub(crate) mod orrery;

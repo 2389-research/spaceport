@@ -404,7 +404,7 @@ fn the_project_is_fitted_to_the_atlas_214_column() {
 #[test]
 fn breakwater_is_style_twenty_seven_and_pins_the_sibling_fallbacks() {
     // Treatment 27 is Breakwater, 26 is Herbarium, 25 stays Phase Portrait,
-    // 36 is WindowShade and 37 keeps Callsign. (The issue's `26 → Breakwater` and its
+    // 36 is WindowShade and 37 is Network Neighbor. (The issue's `26 → Breakwater` and its
     // `ix = 12` are the same template off-by-one; the Atlas table and
     // `Style::of` are the source of truth.)
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
@@ -412,7 +412,10 @@ fn breakwater_is_style_twenty_seven_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
-    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
+    assert_eq!(
+        Style::of(Treatment::new(37).unwrap()),
+        Style::NetworkNeighbor
+    );
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
     assert_eq!(
         Style::Breakwater.metrics(Density::Expanded),

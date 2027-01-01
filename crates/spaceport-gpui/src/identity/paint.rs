@@ -91,7 +91,8 @@ pub(crate) struct Ink<'a> {
     /// Phase Portrait's moving point, Herbarium's sprig, Breakwater's
     /// foreground sea, Bower's medallions, Gold Seam's diagonal glint, Fair
     /// Isle's bright stitch, Cut & Paste's underline, Palace's chasing bulbs
-    /// Raster Rush's scrolling grid and glint and WindowShade's activity light
+    /// Raster Rush's scrolling grid and glint, Network Neighbor's data block and
+    /// channel sweep and WindowShade's activity light
     /// read it; Callsign, Waybill,
     /// Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
@@ -157,6 +158,9 @@ pub(crate) fn badge(
         Style::TwoPass => super::twopass::body(placement, metrics, reading, ink, plate),
         Style::RasterRush => super::rasterrush::body(placement, metrics, reading, ink, plate),
         Style::WindowShade => super::windowshade::body(placement, metrics, reading, ink, plate),
+        Style::NetworkNeighbor => {
+            super::networkneighbor::body(placement, metrics, reading, ink, plate)
+        }
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -336,7 +340,9 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// (D3.35; the Atlas `volumeInk` `k = 34` reads `lum(#160f37) < .32`);
 /// WindowShade always draws its pale dyed platinum field (D3.36; the Atlas
 /// `vintageArt` `i = 0` remaps its `#cecece` through a light body in both
-/// themes); and
+/// themes); Network Neighbor always draws its pale dyed gray field (D3.37; the
+/// Atlas `vintageArt` `i = 1` remaps its `#c0c0c0` through a light body in
+/// both themes); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
@@ -372,7 +378,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::CutPaste
         | Style::TwoPass
         | Style::Float
-        | Style::WindowShade => Field::Pale,
+        | Style::WindowShade
+        | Style::NetworkNeighbor => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -446,6 +453,11 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             wash,
             ink.color_mode,
             super::windowshade::hue(ink.tint, ink.theme),
+        ),
+        Style::NetworkNeighbor => super::networkneighbor::stock(
+            wash,
+            ink.color_mode,
+            super::networkneighbor::hue(ink.tint, ink.theme),
         ),
         _ => wash,
     })

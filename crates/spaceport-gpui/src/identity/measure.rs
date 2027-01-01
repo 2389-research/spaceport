@@ -53,6 +53,7 @@ use super::gridline;
 use super::herbarium;
 use super::interchange;
 use super::international;
+use super::networkneighbor;
 use super::orrery;
 use super::palace;
 use super::patchbay;
@@ -565,6 +566,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::WindowShade {
         return windowshade::plate_height(text_size);
     }
+    if style == Style::NetworkNeighbor {
+        return networkneighbor::plate_height(text_size);
+    }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
     }
@@ -736,6 +740,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::WindowShade, Density::Expanded) => windowshade::art_box(rect),
         (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
+        (Style::NetworkNeighbor, Density::Expanded) => networkneighbor::art_box(rect),
+        (Style::NetworkNeighbor, Density::Tab) => networkneighbor::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
