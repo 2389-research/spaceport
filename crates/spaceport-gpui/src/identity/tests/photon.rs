@@ -727,11 +727,11 @@ fn the_primitive_bound_covers_every_plate() {
 
 #[test]
 fn photon_is_style_forty_three_and_pins_the_sibling_fallbacks() {
-    // Treatment 43 is Photon; 42 and 44 (the neighbouring vintage studies) and
-    // 46 keep Callsign until their own waves land, and 36 remains WindowShade.
+    // Treatment 43 is Photon; 42 is Workplace, 44 is Inspector, 46 keeps
+    // Callsign until its wave lands, and 36 remains WindowShade.
     assert_eq!(Style::of(Treatment::new(43).unwrap()), Style::Photon);
-    assert_eq!(Style::of(Treatment::new(42).unwrap()), Style::Callsign);
-    assert_eq!(Style::of(Treatment::new(44).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(42).unwrap()), Style::Workplace);
+    assert_eq!(Style::of(Treatment::new(44).unwrap()), Style::Inspector);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
