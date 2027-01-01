@@ -21,7 +21,7 @@
 
 use gpui::{
     AnyElement, Background, Bounds, FontWeight, PathBuilder, Pixels, Window, canvas, div, fill,
-    linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba, size,
+    linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba, size, transparent_black,
 };
 use spaceport_settings::ColorMode;
 use spaceport_widgets::fonts::StyledFont;
@@ -450,15 +450,84 @@ fn bounds_of(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Option<B
 }
 
 /// One fill painted into `bounds`: a flat colour, or a vertical two-stop
-/// gradient from its top edge to its bottom edge.
-fn fill_of(fill: Fill, strokes: Strokes) -> Background {
+/// gradient from its top edge to its bottom edge. A longer ramp
+/// ([`Fill::Bands`]) is painted band by band by its caller.
+fn fill_of(fill: &Fill, strokes: Strokes) -> Background {
     match fill {
-        Fill::Flat(ink) => rgba(strokes.paint(ink)).into(),
+        Fill::Flat(ink) => rgba(strokes.paint(*ink)).into(),
         Fill::Vertical(top, bottom) => linear_gradient(
             180.,
-            linear_color_stop(rgba(strokes.paint(top)), 0.),
-            linear_color_stop(rgba(strokes.paint(bottom)), 1.),
+            linear_color_stop(rgba(strokes.paint(*top)), 0.),
+            linear_color_stop(rgba(strokes.paint(*bottom)), 1.),
         ),
+        Fill::Bands(stops) => {
+            let first = stops.first().copied().unwrap_or(0);
+            rgba(strokes.paint(first)).into()
+        }
+    }
+}
+
+/// One rounded rectangle `bounds`, `radius` rounded, filled `face` and stroked
+/// `stroke`: an n-stop ramp is painted band by band, everything else as one
+/// quad; the stroke is one rounded outline over the bands.
+fn paint_round(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    radius: f32,
+    face: &Fill,
+    stroke: Option<(u32, f32)>,
+    strokes: Strokes,
+) {
+    let r = px(radius);
+    match face {
+        Fill::Bands(stops) if stops.len() > 1 => rounded_bands(window, bounds, r, stops, strokes),
+        _ => window.paint_quad(fill(bounds, fill_of(face, strokes)).corner_radii(r)),
+    }
+    if let Some((ink, line)) = stroke {
+        window.paint_quad(
+            fill(bounds, transparent_black())
+                .corner_radii(r)
+                .border_widths(px(line))
+                .border_color(rgba(strokes.paint(ink))),
+        );
+    }
+}
+
+/// A rounded rectangle filled with an n-stop vertical ramp: one two-stop band
+/// per share between the stops, the corner radii on the leading and trailing
+/// bands only, so the shape keeps its rounded ends and every stop lands on its
+/// own colour.
+fn rounded_bands(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    radius: Pixels,
+    stops: &[u32],
+    strokes: Strokes,
+) {
+    let spans = stops.len() - 1;
+    let band = f32::from(bounds.size.height) / spans as f32;
+    for (index, pair) in stops.windows(2).enumerate() {
+        let top = f32::from(bounds.origin.y) + band * index as f32;
+        let corners = gpui::Corners {
+            top_left: if index == 0 { radius } else { px(0.) },
+            top_right: if index == 0 { radius } else { px(0.) },
+            bottom_right: if index + 1 == spans { radius } else { px(0.) },
+            bottom_left: if index + 1 == spans { radius } else { px(0.) },
+        };
+        window.paint_quad(
+            fill(
+                Bounds::new(
+                    point(bounds.origin.x, px(top)),
+                    size(bounds.size.width, px(band)),
+                ),
+                linear_gradient(
+                    180.,
+                    linear_color_stop(rgba(strokes.paint(pair[0])), 0.),
+                    linear_color_stop(rgba(strokes.paint(pair[1])), 1.),
+                ),
+            )
+            .corner_radii(corners),
+        );
     }
 }
 
@@ -517,18 +586,9 @@ fn paint_shapes(window: &mut Window, frame: &Frame, shapes: &[Shape], strokes: S
                 fill: face,
                 stroke,
             } => {
-                let Some(bounds) = bounds_of(frame, *x, *y, *width, *height) else {
-                    continue;
-                };
-                let quad =
-                    fill(bounds, fill_of(*face, strokes)).corner_radii(px(radius * frame.ux));
-                let quad = match stroke {
-                    Some((ink, line)) => quad
-                        .border_widths(px(line * frame.ux))
-                        .border_color(rgba(strokes.paint(*ink))),
-                    None => quad,
-                };
-                window.paint_quad(quad);
+                if let Some(bounds) = bounds_of(frame, *x, *y, *width, *height) {
+                    paint_round(window, bounds, *radius * frame.ux, face, *stroke, strokes);
+                }
             }
             Shape::Disc {
                 centre,
@@ -539,7 +599,7 @@ fn paint_shapes(window: &mut Window, frame: &Frame, shapes: &[Shape], strokes: S
                 let (cx, cy) = frame.point(centre.0, centre.1);
                 let points = circle_points((cx, cy), radius * frame.ux);
                 if let Some(face) = face {
-                    fill_points(window, &points, fill_of(*face, strokes));
+                    fill_points(window, &points, fill_of(face, strokes));
                 }
                 if let Some((ink, line)) = stroke {
                     stroke_points(window, &points, strokes.paint(*ink), line * frame.ux, true);

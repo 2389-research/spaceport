@@ -126,6 +126,12 @@ pub(crate) fn glass_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
     hold(GLASS_STROKE >> 8, reading, mode, hue)
 }
 
+/// The Atlas `#3f74ab` ink: the glass capsule's outline, held to the graphic
+/// floor over the field.
+pub(crate) fn capsule_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    hold(CAPSULE_STROKE >> 8, reading, mode, hue)
+}
+
 /// The Atlas `#416f91` ink: the barber pole's outline, held to the graphic
 /// floor over the field.
 pub(crate) fn pole_edge_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
@@ -133,7 +139,7 @@ pub(crate) fn pole_edge_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 
 }
 
 /// The final painted colour of one branch raw stop: the plate field resolves to
-/// the reading's own ground, the four outline inks take their held values, and
+/// the reading's own ground, the five outline inks take their held values, and
 /// every other stop takes the branch's `enamel` or mode mapping over the
 /// reading's dye. The raw stop is the `rrggbbaa` value GPUI paints, so the
 /// branch's alpha suffixes (`#acbec637`, `#ffffff79`, `#ffffffbb` and the pole's
@@ -149,6 +155,8 @@ pub(crate) fn paint_ink(raw: u32, reading: Reading, mode: ColorMode, hue: u32) -
         ring_ink(reading, mode, hue)
     } else if rgb == GLASS_STROKE >> 8 {
         glass_ink(reading, mode, hue)
+    } else if rgb == CAPSULE_STROKE >> 8 {
+        capsule_ink(reading, mode, hue)
     } else if rgb == POLE_STROKE >> 8 {
         pole_edge_ink(reading, mode, hue)
     } else {

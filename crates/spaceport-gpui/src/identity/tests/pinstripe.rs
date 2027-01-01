@@ -115,7 +115,7 @@ pub(super) fn push_shape(values: &mut Vec<u32>, shape: &pinstripe::Shape) {
                 height.to_bits(),
                 radius.to_bits(),
             ]);
-            push_fill(values, *fill);
+            push_fill(values, fill);
             push_stroke(values, *stroke);
         }
         pinstripe::Shape::Disc {
@@ -128,7 +128,7 @@ pub(super) fn push_shape(values: &mut Vec<u32>, shape: &pinstripe::Shape) {
             match fill {
                 Some(fill) => {
                     values.push(1);
-                    push_fill(values, *fill);
+                    push_fill(values, fill);
                 }
                 None => values.push(0),
             }
@@ -159,15 +159,20 @@ pub(super) fn push_shape(values: &mut Vec<u32>, shape: &pinstripe::Shape) {
 }
 
 /// One fill's numbers, flattened into the design signature.
-fn push_fill(values: &mut Vec<u32>, fill: pinstripe::Fill) {
+fn push_fill(values: &mut Vec<u32>, fill: &pinstripe::Fill) {
     match fill {
         pinstripe::Fill::Flat(ink) => {
             values.push(0);
-            values.push(ink);
+            values.push(*ink);
         }
         pinstripe::Fill::Vertical(top, bottom) => {
             values.push(1);
-            values.extend([top, bottom]);
+            values.extend([*top, *bottom]);
+        }
+        pinstripe::Fill::Bands(stops) => {
+            values.push(2);
+            values.push(stops.len() as u32);
+            values.extend(stops.iter().copied());
         }
     }
 }
@@ -393,13 +398,32 @@ fn the_pinstripe_host_column_pins_its_leads_and_growth() {
     );
     assert_eq!(
         pinstripe::ORDINAL_LEAD,
-        288.,
+        278.5,
         "the ordinal column's left edge"
     );
     assert_eq!(
         pinstripe::ORDINAL_LEAD + pinstripe::ORDINAL_WIDTH,
-        344.,
+        353.5,
         "the ordinal column's right edge"
+    );
+    // The ordinal sits on the Atlas's 75 × 27 glass capsule.
+    assert_eq!(pinstripe::CAPSULE_LEAD, 279.);
+    assert_eq!(pinstripe::CAPSULE_TOP, 40.);
+    assert_eq!(pinstripe::CAPSULE_WIDTH, 75.);
+    assert_eq!(pinstripe::CAPSULE_HEIGHT, 27.);
+    assert_eq!(pinstripe::CAPSULE_RADIUS, 14.);
+    assert_eq!(
+        (
+            pinstripe::CAPSULE_LEAD as u32,
+            (pinstripe::CAPSULE_LEAD + pinstripe::CAPSULE_WIDTH) as u32,
+        ),
+        (279, 354),
+        "the capsule spans 279..354"
+    );
+    assert!(
+        (pinstripe::CAPSULE_LEAD + pinstripe::CAPSULE_WIDTH / 2. - pinstripe::ORDINAL_CENTRE).abs()
+            <= 1.,
+        "the ordinal is centred on the capsule"
     );
     // The Atlas's two baselines, 64 and 59, carry the 27 px host above the
     // 14 px ordinal: the column starts 16 under the 27-unit title bar.
@@ -480,6 +504,81 @@ fn the_pinstripe_bead_arrangements_follow_f_and_c() {
     assert!(discs[4].0 == 45. && discs[4].1 == 65. && (discs[4].2 - triple).abs() < 0.01);
     assert!(
         discs[5].0 == 45. + 6. * 2.9 && discs[5].1 == 65. && (discs[5].2 - triple).abs() < 0.01
+    );
+}
+
+#[test]
+fn the_ordinal_sits_on_the_atlas_glass_capsule() {
+    // The Atlas `i = 4` branch's `round(279, 40, 75, 27, 14, grad(0, 40, 0, 67,
+    // #3392e7, #cdf5ff, #65b9ff, #b4edff), #3f74ab)` — the ordinal's blue glass
+    // pill. It is painted after the beads and before the pole's housing.
+    let shapes = pinstripe::expanded_shapes(
+        3,
+        0,
+        pinstripe::LINE_SIZE,
+        pinstripe::PLATE_WIDTH,
+        pinstripe::PLATE_HEIGHT,
+    );
+    let capsule = shapes
+        .iter()
+        .find(|shape| {
+            matches!(
+                shape,
+                pinstripe::Shape::Round { x, y, radius, .. }
+                    if (*x - pinstripe::CAPSULE_LEAD).abs() < 1e-3
+                        && (*y - pinstripe::CAPSULE_TOP).abs() < 1e-3
+                        && (*radius - pinstripe::CAPSULE_RADIUS).abs() < 1e-3
+            )
+        })
+        .expect("the ordinal's glass capsule is painted");
+    match capsule {
+        pinstripe::Shape::Round {
+            width,
+            height,
+            fill,
+            stroke,
+            ..
+        } => {
+            assert_eq!(*width, 75.);
+            assert_eq!(*height, 27.);
+            assert_eq!(
+                fill,
+                &pinstripe::Fill::Bands(pinstripe::CAPSULE_GLASS.to_vec()),
+                "the four-stop blue glass ramp"
+            );
+            assert_eq!(*stroke, Some((pinstripe::CAPSULE_STROKE, 1.)));
+        }
+        _ => unreachable!("matched a Round"),
+    }
+    // The capsule is inside the plate and under the ordinal's own column.
+    let (left, top, right, bottom) = shape_bounds(capsule);
+    assert!(left >= 0. && top >= 0.);
+    assert!(right <= pinstripe::PLATE_WIDTH && bottom <= pinstripe::PLATE_HEIGHT);
+    // Its inks are the branch's four glass stops and the held `#3f74ab` outline.
+    let reading = pinstripe::reading_of(
+        0,
+        ColorMode::Full,
+        Tint::Custom(0x6641CF),
+        &Theme::builtin("Catppuccin Latte").expect("a light theme"),
+    );
+    let hue = hue_of(
+        Tint::Custom(0x6641CF),
+        &Theme::builtin("Catppuccin Latte").expect("a light theme"),
+    );
+    for glass in pinstripe::CAPSULE_GLASS {
+        let painted = pinstripe::paint_ink(glass, reading, ColorMode::Full, hue) >> 8;
+        assert_eq!(painted, pinstripe::enamel(glass >> 8, reading.mark));
+    }
+    assert_eq!(
+        pinstripe::paint_ink(pinstripe::CAPSULE_STROKE, reading, ColorMode::Full, hue) >> 8,
+        pinstripe::capsule_ink(reading, ColorMode::Full, hue)
+    );
+    assert!(
+        spaceport_settings::contrast::ratio(
+            pinstripe::capsule_ink(reading, ColorMode::Full, hue),
+            reading.ground
+        ) >= palette::GRAPHIC_CONTRAST,
+        "the capsule's outline clears the graphic floor"
     );
 }
 

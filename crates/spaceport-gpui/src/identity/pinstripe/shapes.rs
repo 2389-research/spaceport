@@ -4,14 +4,17 @@
 use super::super::palette;
 use super::*;
 
-/// A shape's fill: one flat colour, or a vertical two-stop gradient from its
-/// top edge to its bottom edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A shape's fill: one flat colour, or a vertical gradient from its top edge
+/// to its bottom edge.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Fill {
     /// A flat colour.
     Flat(u32),
     /// A top-to-bottom two-stop gradient.
     Vertical(u32, u32),
+    /// A top-to-bottom n-stop gradient, each stop at an even share: the Atlas's
+    /// longer ramps, which GPUI 0.3 paints as consecutive two-stop bands.
+    Bands(Vec<u32>),
 }
 
 /// One painted primitive of the Pinstripe branch, in sheet pixels. The geometry
@@ -80,6 +83,7 @@ impl Shape {
                 .chain(stroke.map(|(ink, _)| ink))
                 .collect(),
             Self::Disc { fill, stroke, .. } => fill
+                .as_ref()
                 .map(Fill::inks)
                 .unwrap_or_default()
                 .into_iter()
@@ -92,12 +96,13 @@ impl Shape {
 impl Fill {
     /// The raw inks this fill paints, in painting order.
     #[cfg(test)]
-    pub(crate) fn inks(self) -> Vec<u32> {
+    pub(crate) fn inks(&self) -> Vec<u32> {
         match self {
-            Self::Flat(ink) => vec![ink],
+            Self::Flat(ink) => vec![*ink],
             // Both ends of the two-stop gradient, which for a bead is its
             // shadow and its lit face; the Atlas's middle stop is not painted.
-            Self::Vertical(from, to) => vec![from, to],
+            Self::Vertical(from, to) => vec![*from, *to],
+            Self::Bands(stops) => stops.clone(),
         }
     }
 }
@@ -299,7 +304,8 @@ pub(crate) fn beads(out: &mut Vec<Shape>, cx: f32, cy: f32, u: f32, form: u8, cu
 /// The expanded plate's chrome for `form`, `cut` at `text_size` on a
 /// `width × height` plate: the pinstriped sheet and its rules, the title ramp
 /// and its rules, the three conventional lamps, the glass tab button, the
-/// separator, the session beads in their housing and the pole's housing. The
+/// separator, the session beads in their housing, the ordinal's glass capsule
+/// and the pole's housing. The
 /// pole's bars and gloss are the separate [`pole_shapes`] layer, which the
 /// painter clips to the pole's rounded box.
 pub(crate) fn expanded_shapes(
@@ -362,6 +368,15 @@ pub(crate) fn expanded_shapes(
         SEPARATOR,
     );
     beads(&mut out, BEAD_CENTRE.0, BEAD_CENTRE.1, BEAD_UNIT, form, cut);
+    out.push(Shape::Round {
+        x: CAPSULE_LEAD,
+        y: CAPSULE_TOP,
+        width: CAPSULE_WIDTH,
+        height: CAPSULE_HEIGHT,
+        radius: CAPSULE_RADIUS,
+        fill: Fill::Bands(CAPSULE_GLASS.to_vec()),
+        stroke: Some((CAPSULE_STROKE, 1.)),
+    });
     out.push(Shape::Round {
         x: POLE_LEAD,
         y: pole_top(text_size),
@@ -454,11 +469,12 @@ pub(crate) fn tab_beads(form: u8, cut: u8) -> Vec<Shape> {
 /// The drawing operations one expanded plate paints at most, at the standard
 /// text size and rest phase: the sheet and its 38 rules, the title ramp and its
 /// 9, the three lamps, the glass button, the separator, the largest housing
-/// with its four beads, the pole's housing, its 17 bars and its gloss. An
+/// with its four beads, the ordinal's glass capsule, the pole's housing, its 17
+/// bars and its gloss. An
 /// explicit bounded proxy, not a frame time — the native frame and GPU cost
 /// stays owed on #1384.
 #[cfg(test)]
-pub(crate) const MAX_PRIMITIVES: usize = 86;
+pub(crate) const MAX_PRIMITIVES: usize = 87;
 
 /// How many draw operations one plate paints for `density`: the expanded
 /// plate's chrome and its pole layer at the standard plate, or the folded tab's

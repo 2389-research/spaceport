@@ -35,8 +35,10 @@
 //!   triangle, a horizontal triple or a square of four) and **C** the housing
 //!   they sit in, both drawn in the session's own bead colour
 //!   (`['#367edf', '#a461d8', '#d5498b', '#1baebf', '#ef742b'][F]`);
-//! - the **host** `txt(host, 86, 64, 27, K, 'UI', 700, 170)` and the **ordinal**
-//!   `ctr('Tab ' + n, 316, 59, 14, K)`;
+//! - the **host** `txt(host, 86, 64, 27, K, 'UI', 700, 170)`, the **glass
+//!   capsule** `round(279, 40, 75, 27, 14, grad(0, 40, 0, 67, #3392e7, #cdf5ff,
+//!   #65b9ff, #b4edff), #3f74ab)` behind it and the **ordinal**
+//!   `ctr('Tab ' + n, 316, 59, 14, K)` on the capsule;
 //! - the **barber pole**: the rounded housing `round(86, 80, 266, 15, 8,
 //!   #226db5, #416f91)` under the clipped diagonal `#60c9ff` bars
 //!   `shape([[x, 94], [x + 8, 81], [x + 17, 81], [x + 9, 94]])` stepping by 19
@@ -195,8 +197,17 @@ pub(crate) const HOST_SCALE: f32 = HOST_SIZE / LINE_SIZE;
 /// (`ctr('Tab ' + n, 316, 59, 14, K)`).
 pub(crate) const HOST_LEAD: f32 = 86.;
 pub(crate) const ORDINAL_CENTRE: f32 = 316.;
-pub(crate) const ORDINAL_WIDTH: f32 = 56.;
+pub(crate) const ORDINAL_WIDTH: f32 = 75.;
 pub(crate) const ORDINAL_LEAD: f32 = ORDINAL_CENTRE - ORDINAL_WIDTH / 2.;
+
+/// The glass capsule behind the ordinal: `round(279, 40, 75, 27, 14,
+/// grad(0, 40, 0, 67, #3392e7, #cdf5ff, #65b9ff, #b4edff), #3f74ab)` — the 75 ×
+/// 27 blue glass pill the Atlas sets the ordinal on.
+pub(crate) const CAPSULE_LEAD: f32 = 279.;
+pub(crate) const CAPSULE_TOP: f32 = 40.;
+pub(crate) const CAPSULE_WIDTH: f32 = 75.;
+pub(crate) const CAPSULE_HEIGHT: f32 = 27.;
+pub(crate) const CAPSULE_RADIUS: f32 = 14.;
 
 /// The Atlas host's 170 px maximum (`txt(host, …, 170)`) and the room the
 /// measure step fits the oversized host to.
@@ -373,6 +384,10 @@ pub(crate) const LAMP_RED: u32 = 0xFF37_2BFF;
 pub(crate) const LAMP_AMBER: u32 = 0xFFBA_05FF;
 pub(crate) const LAMP_GREEN: u32 = 0x5BC4_2BFF;
 pub(crate) const BEAD_GLINT: u32 = 0xFFFF_FFBB;
+/// The capsule's four-stop blue glass `#3392e7 → #cdf5ff → #65b9ff → #b4edff`
+/// and its `#3f74ab` outline, top to bottom.
+pub(crate) const CAPSULE_GLASS: [u32; 4] = [0x3392_E7FF, 0xCDF5_FFFF, 0x65B9_FFFF, 0xB4ED_FFFF];
+pub(crate) const CAPSULE_STROKE: u32 = 0x3F74_ABFF;
 pub(crate) const POLE_FILL: u32 = 0x226D_B5FF;
 pub(crate) const POLE_STROKE: u32 = 0x416F_91FF;
 pub(crate) const POLE_BAR: u32 = 0x60C9_FFFF;
