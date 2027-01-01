@@ -4,6 +4,7 @@
 use super::*;
 
 mod d2_plates;
+mod d4_plates;
 
 /// Only an Orrery or Silk plate with art to move spins: a covered badge, a
 /// plate with no dyed slot and every other treatment ask for no frames of

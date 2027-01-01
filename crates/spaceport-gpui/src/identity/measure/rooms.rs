@@ -152,6 +152,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             windowshade::host_size(inputs.text_size),
             windowshade::HOST_MAX_WIDTH,
         )),
+        Style::Pinstripe => Some((
+            pinstripe::host_size(inputs.text_size),
+            pinstripe::HOST_MAX_WIDTH,
+        )),
         Style::Inspector => Some((
             inspector::host_size(inputs.text_size),
             inspector::HOST_MAX_WIDTH,
@@ -163,15 +167,20 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// The room a folded tab leaves its line, and the extra trailing reservation
 /// past `2 · inset + mark + mark_gap`: WindowShade reserves its trailing shade
 /// square (17 px plus a 5 px gap) and caps its centred title at the Atlas 107
-/// units, Inspector reserves its 16 px close box and caps its centred title at
-/// the Atlas 123 units, so its line never touches either control; every other
-/// style keeps the full room and no extra reservation.
+/// units, Pinstripe reserves its 7-unit Atlas right margin and caps the title
+/// at the Atlas 119 units, and Inspector reserves its 16 px close box and caps
+/// its centred title at the Atlas 123 units, so a line never touches either
+/// control; every other style keeps the full room and no extra reservation.
 pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
     match style {
         Style::WindowShade => (
             base.clamp(0., windowshade::TAB_TITLE_MAX),
             windowshade::TAB_TRAIL,
+        ),
+        Style::Pinstripe => (
+            base.clamp(0., pinstripe::TAB_TITLE_MAX),
+            pinstripe::TAB_TRAIL,
         ),
         Style::Inspector => (
             base.clamp(0., inspector::TAB_TITLE_MAX),

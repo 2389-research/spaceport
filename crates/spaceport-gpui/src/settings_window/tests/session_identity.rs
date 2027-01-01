@@ -35,6 +35,7 @@ mod international;
 mod palace;
 mod patchbay;
 mod phaseportrait;
+mod pinstripe;
 mod primary;
 mod rasterrush;
 mod rosewindow;

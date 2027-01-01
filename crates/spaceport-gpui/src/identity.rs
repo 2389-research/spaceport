@@ -228,6 +228,13 @@
 //!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
 //!   with a leading icon, a centred title capped at 107 units and a trailing
 //!   shade square.
+//! - [`pinstripe`] is treatment 40's drawing (D3.40, Atlas `vintageArt`
+//!   `i = 4`): a 370 × 113 px Mac OS X 10.0 pinstriped sheet with a three-stop
+//!   title ramp and its white rules, three glass lamps, a polished glass tab
+//!   button, a centred 186-unit project, the session's glass beads at (45, 65)
+//!   in `C`'s housing and `F`'s arrangement, the oversized host and ordinal and
+//!   a barber pole scrolling at 19 units a second; its folded tab is a silent
+//!   strip with the same beads at 1.24 and a title capped at 119 units.
 //! - [`inspector`] is treatment 44's drawing (Atlas `vintageArt` `i = 8`): a
 //!   345 × 98 px NeXTSTEP inspector with a black panel, an 80 × 80 application
 //!   tile carrying the desktop icon, a close box, a grey right recess, a white
@@ -376,6 +383,10 @@ pub(crate) mod permutation;
 /// Treatment 25's phase portrait: the scope, graticule, phase curve and moving
 /// point, and the folded tab's curve (#1953).
 pub(crate) mod phaseportrait;
+/// Treatment 40's Pinstripe: the pinstriped sheet, the title ramp, the glass
+/// lamps, the bead housing and arrangements, and the moving barber pole
+/// (#2023).
+pub(crate) mod pinstripe;
 pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
