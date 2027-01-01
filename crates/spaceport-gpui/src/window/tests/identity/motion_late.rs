@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -193,6 +193,70 @@ fn an_international_plate_moves_only_expanded_with_art_under_a_working_agent(
     // Advancing the corner's clock never moves the words, the block or the
     // identification rules: only the knockout inside the registration bar
     // moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Herbarium plate sways its foreground sprig only while it is expanded and
+/// has an accepted dye: its folded tab drops the sprig, and a covered badge or
+/// a plate with no dye asks for no frames (ID-05, MT-02, PRD §51).
+#[gpui::test]
+fn a_herbarium_plate_sways_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let herbarium = Treatment::new(26).unwrap();
+    let (view, cx) = window_with(141, 46, herbarium, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            herbarium,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Herbarium plate with a dye sways its sprig"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            herbarium,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its converged stems at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            herbarium,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no fronds to sway"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            herbarium,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the sprig its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(374.));
+    assert_eq!(plate.size.height, px(114.));
+    assert!(cx.debug_bounds("identity-herbarium").is_some());
+    // Advancing the corner's clock never moves the words, the speckles or the
+    // fronds: only the foreground sprig inside the canvas turns.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

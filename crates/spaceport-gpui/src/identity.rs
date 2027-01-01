@@ -169,6 +169,11 @@
 //!   crossed axes, a 401-point phase curve of `F`'s frequency pair shaped by
 //!   `C`'s amplitudes and phase, a bright point with a fading tail moving at
 //!   0.91 rad/s, and the folded tab's 121-point curve.
+//! - [`herbarium`] is treatment 26's drawing (PRD §51): a 374 × 114 px
+//!   botanical cyanotype on its dark `#063a8a` stock with 1150 fixed
+//!   speckles, a fan of `F`'s `[1, 2, 3, 5, 4]` stems turned by `C` and
+//!   carrying their leaf pairs, a fine foreground sprig swaying 0.06 radians
+//!   at 1.25 rad/s, and the folded tab's stems converged at (14, 27).
 //! - [`breakwater`] is treatment 27's drawing (PRD §52, Atlas `volumeArt`
 //!   `ix = 11`): a 392 × 116 px Japanese woodblock plate with a dyed sun at
 //!   `(263 + 22F, 34 + 4F)`, six crests in the deep ink with four paper arcs
@@ -245,6 +250,9 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 26's herbarium: the 1150 speckles, the fan of fronds, the swaying
+/// sprig and the folded tab's stems (#1990).
+pub(crate) mod herbarium;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;

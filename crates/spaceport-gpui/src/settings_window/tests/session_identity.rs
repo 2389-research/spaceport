@@ -23,6 +23,7 @@ mod contactsheet;
 mod exlibris;
 mod flyback;
 mod gridline;
+mod herbarium;
 mod interchange;
 mod international;
 mod patchbay;

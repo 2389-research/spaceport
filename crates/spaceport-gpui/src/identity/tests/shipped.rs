@@ -35,6 +35,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::contactsheet::TREATMENT, "contactsheet"),
     (crate::identity::patchbay::TREATMENT, "patchbay"),
     (crate::identity::phaseportrait::TREATMENT, "phaseportrait"),
+    (crate::identity::herbarium::TREATMENT, "herbarium"),
     (crate::identity::breakwater::TREATMENT, "breakwater"),
 ];
 

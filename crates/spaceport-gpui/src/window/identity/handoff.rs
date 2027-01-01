@@ -87,9 +87,10 @@ impl SpaceportWindow {
     /// teeth, Broadside's white wedge, Confetti's motif, Afterimage's checker
     /// field, Interchange's marker, Flyback's sweep hand, Contact Sheet's
     /// glint, Patchbay's chasing lamps, Phase Portrait's moving point and
-    /// Breakwater's foreground sea do so only on the expanded plate, their
-    /// folded tabs drawing no motion. They ask for the corner's frames as a
-    /// travel does (ID-05, MT-02, PRD §28–§35, §38–§40, §43–§50, §52). Ex Libris holds its engraving still and
+    /// Herbarium's sprig and Breakwater's foreground sea do so only on the
+    /// expanded plate, their folded tabs drawing no motion. They ask for the
+    /// corner's frames as a travel does (ID-05, MT-02, PRD §28–§35, §38–§40,
+    /// §43–§51, §52). Ex Libris holds its engraving still and
     /// Gridline its livery: neither asks for frames (PRD §36, §37).
     pub(crate) fn identity_spinning(
         &self,
@@ -119,7 +120,8 @@ impl SpaceportWindow {
             | Style::ContactSheet
             | Style::Patchbay
             | Style::PhasePortrait
-            | Style::Breakwater => density == Density::Expanded,
+            | Style::Herbarium => density == Density::Expanded,
+            Style::Breakwater => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves

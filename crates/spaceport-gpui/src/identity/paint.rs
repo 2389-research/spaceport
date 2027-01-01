@@ -27,7 +27,8 @@
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
 //! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Contact Sheet
 //! its dark film stock (PRD §48), Phase Portrait its dark oscilloscope stock
-//! (PRD §50), Interchange its dark wayfinding paper (PRD §46: the Atlas
+//! (PRD §50), Herbarium its dark cyanotype stock (PRD §51), Interchange its
+//! dark wayfinding paper (PRD §46: the Atlas
 //! `volumeInk` `k = 20` reads `lum(#101a29) < .32`), and Punchcard, Gridline,
 //! Cassette, Primary, Broadside, Confetti and Afterimage always draw their
 //! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so those materials are
@@ -84,8 +85,9 @@ pub(crate) struct Ink<'a> {
     /// Cassette's teeth, International's knockout, Broadside's paper wedge,
     /// Confetti's motif, Afterimage's checker field, Interchange's marker,
     /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
-    /// Phase Portrait's moving point and Breakwater's foreground sea read it;
-    /// Callsign, Waybill, Ex Libris and Gridline are frozen.
+    /// Phase Portrait's moving point, Herbarium's sprig and Breakwater's
+    /// foreground sea read it; Callsign, Waybill, Ex Libris and Gridline are
+    /// frozen.
     pub(crate) animates: bool,
 }
 
@@ -138,6 +140,7 @@ pub(crate) fn badge(
         Style::ContactSheet => super::contactsheet::body(placement, metrics, reading, ink, plate),
         Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
         Style::PhasePortrait => super::phaseportrait::body(placement, metrics, reading, ink, plate),
+        Style::Herbarium => super::herbarium::body(placement, metrics, reading, ink, plate),
         Style::Breakwater => super::breakwater::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
@@ -280,13 +283,15 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 }
 
 /// The field the treatment's plate stands on: Orrery, Sprite, Relief,
-/// Departures, Waterfall, Rose Window, Flyback, Contact Sheet, Interchange and
-/// Phase Portrait always draw their dark plate (PRD §28, §29, §33, §34, §35,
+/// Departures, Waterfall, Rose Window, Flyback, Contact Sheet, Interchange,
+/// Phase Portrait and Herbarium always draw their dark plate (PRD §28, §29,
+/// §33, §34, §35,
 /// §39: the Atlas `newInk` `dark` for `k = 13` is in `[7,8,9,13]`, true in both
 /// themes; PRD §47: the Atlas `volumeInk` for `k = 21` reads `lum(#101d29) <
 /// .32`, so its stock is dark in both themes; PRD §48: the film stock
 /// `#211e20` is dark; PRD §46: the Atlas `volumeInk` for `k = 20` reads
-/// `lum(#101a29) < .32`; PRD §50: `lum(#071b18) < .32` for `k = 24`);
+/// `lum(#101a29) < .32`; PRD §50: `lum(#071b18) < .32` for `k = 24`; PRD §51:
+/// `lum(#063a8a) < .32` for `k = 25`);
 /// Punchcard always draws its warm stock card on a pale field (PRD §32);
 /// Gridline always draws its off-white stock (PRD §37; the Atlas `newInk`
 /// `dark` is false for `k = 11` in both themes); Cassette always draws its
@@ -313,7 +318,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Flyback
         | Style::ContactSheet
         | Style::Interchange
-        | Style::PhasePortrait => Field::Deep,
+        | Style::PhasePortrait
+        | Style::Herbarium => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -381,6 +387,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             field,
             crate::caption::dark(ink.theme),
         ),
+        Style::Herbarium => super::herbarium::stock(wash, ink.color_mode, field),
         Style::Breakwater => super::breakwater::stock(wash, ink.color_mode, field),
         _ => wash,
     })
