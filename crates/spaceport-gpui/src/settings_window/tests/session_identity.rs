@@ -21,6 +21,7 @@ mod broadside;
 mod cassette;
 mod confetti;
 mod contactsheet;
+mod cutpaste;
 mod exlibris;
 mod fairisle;
 mod flyback;

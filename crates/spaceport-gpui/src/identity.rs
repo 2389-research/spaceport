@@ -197,6 +197,13 @@
 //!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
 //!   bright stitch walking its top band at 8 columns a second, and the folded
 //!   tab's mini star.
+//! - [`cutpaste`] is treatment 32's drawing (PRD §57, Atlas `volumeArt`
+//!   `ix = 16`): a 390 × 108 px torn-zine plate with the `.folio.t31` clip-path,
+//!   2400 grain boxes and a tilted accent band of 1820 halftone dots, the host
+//!   cut onto rotated paper slips from `D`'s Park-Miller stream, a paper project
+//!   strip, an ink burst of `F`'s points and `C`'s inner radius carrying the
+//!   ordinal, a flexing underline, and the folded tab's turned ink square with a
+//!   paper burst reversed out of it.
 //! - [`palace`] is treatment 33's drawing (D3.33, Atlas `volumeArt`
 //!   `ix = 17`): a 390 × 117 px stepped marquee plate with `1 + C` frames, two
 //!   five-bar fans, the centred host above the project and ordinal line and a
@@ -247,6 +254,10 @@ pub(crate) mod confetti;
 /// Treatment 23's contact sheet: the 35 mm film plate, its aperture, sun,
 /// terrain, trees, grain, glint and folded tab (#1951).
 pub(crate) mod contactsheet;
+/// Treatment 32's cut & paste: the torn `.folio.t31` plate, its grain, band,
+/// dot screen, host slips, project strip, burst, flexing underline and folded
+/// square with its reversed burst (#1996).
+pub(crate) mod cutpaste;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
 pub(crate) mod degrade;
