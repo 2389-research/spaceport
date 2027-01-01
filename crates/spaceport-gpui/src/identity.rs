@@ -127,11 +127,25 @@
 //!   contrasting ink, the five forms (`F`) with their four cuts (`C`), the
 //!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
 //!   heavy baseline with its square bites.
+//! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
+//!   Constructivist plate with a dyed 52 px disc and the ordinal inside it,
+//!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
+//!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
+//!   square.
 //! - [`confetti`] is treatment 19's drawing (PRD §44): a 366 × 105 px Memphis
 //!   plate with a 70-unit left rail of dots, a slightly tilted paper label over
 //!   the field, a bobbing motif on `C`'s backing between them and a zigzag and
 //!   cropped second-ink disc at the far end, its folded tab the motif at radius
 //!   11 on the same backing.
+//! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
+//!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
+//!   nameplate centred on the host and smaller project and ordinal, and the
+//!   folded tab's rotated `2 + F` checker.
+//! - [`interchange`] is treatment 21's drawing (PRD §46): a 399 × 101 px
+//!   wayfinding plate with a 28-unit station sign ahead of the host, a
+//!   separate ordinal at the far end, a six-stop route below it in the dye
+//!   with a marker travelling it at 50 units a second, and the folded tab's
+//!   sign alone at radius 13.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -161,11 +175,17 @@
 // The fit ladder (#1375) reads slots, labels, suffixes, states and the painter
 // from the window now, so the modules that are wholly read here have no
 // allowance; the ones that keep one name the item a later slice still owns.
+/// Treatment 20's afterimage: the warped checker field, its opaque nameplate
+/// and the folded tab's rotated checker (#1948).
+pub(crate) mod afterimage;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
+/// Treatment 18's broadside: the dyed disc, the cross diagonal wedges, the
+/// shard group and the folded shards (#1946).
+pub(crate) mod broadside;
 /// MT-02's ceilings on the artwork cache: one window, then the process.
 pub(crate) mod cache;
 /// Treatment 15's cassette: the tape plate, its label stripes, the recessed
@@ -209,6 +229,9 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 21's interchange: the station sign, the six-stop route, its marker
+/// and the folded tab's sign alone (#1949).
+pub(crate) mod interchange;
 pub(crate) mod label;
 #[allow(
     dead_code,

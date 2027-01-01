@@ -14,6 +14,12 @@ pub(crate) use spaceport_motion::{
 pub(crate) use spaceport_widgets::motion::pop_in;
 use std::{cell::Cell, rc::Rc, time::Instant};
 
+mod system;
+pub(crate) use system::follow as follow_system;
+
+#[cfg(test)]
+mod tests;
+
 /// Layout and scroll tracking must agree on when a disclosure is open.
 /// Unit tests show the full content immediately.
 pub(crate) fn unfold_progress(since: Instant) -> Option<f32> {
@@ -21,6 +27,15 @@ pub(crate) fn unfold_progress(since: Instant) -> Option<f32> {
         return None;
     }
     progress(since, now(), duration(ENTER))
+}
+
+/// The self-timed progress an element may draw at GPUI's step `k`: `None`
+/// once GPUI's own animation reports `k == 1` (its at-rest / last frame), so
+/// a motion that times itself from `since` still settles instead of freezing
+/// mid-way when only that frame is drawn — which is the single frame Reduce
+/// Motion draws (ID-05, MT-02).
+fn at_gpui_step(k: f32, progress: Option<f32>) -> Option<f32> {
+    progress.filter(|_| k < 1.)
 }
 
 /// A disclosure opening, such as a device unfolding its sessions: the space
@@ -60,7 +75,10 @@ pub(crate) fn unfold(
         .with_animation(
             id,
             gpui::Animation::new(duration(ENTER)),
-            move |element, _| match unfold_progress(since) {
+            // GPUI's own `k` reaching 1 means it asks for no more frames, so
+            // the motion has to be over by then: under Reduce Motion that is
+            // at once.
+            move |element, k| match at_gpui_step(k, unfold_progress(since)) {
                 Some(k) => {
                     let shown = from + (1. - from) * k;
                     element.h(height.get() * shown).opacity(shown)
@@ -91,8 +109,10 @@ pub(crate) fn fold(
         .with_animation(
             id,
             gpui::Animation::new(duration(LEAVE)),
-            move |element, _| {
-                let shown = 1. - progress(since, now(), duration(LEAVE)).unwrap_or(1.);
+            move |element, k| {
+                // As in `unfold`, over once GPUI's `k` reaches 1.
+                let shown =
+                    1. - at_gpui_step(k, progress(since, now(), duration(LEAVE))).unwrap_or(1.);
                 element.h(height * shown).opacity(shown)
             },
         )

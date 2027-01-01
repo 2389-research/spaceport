@@ -785,25 +785,22 @@ fn the_burst_and_dark_disc_pair_keeps_its_outer_contour() {
 #[test]
 fn confetti_is_style_nineteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 19 is Confetti; 13 is Truss, 14 is Rose Window, 15 is Cassette,
-    // 16 is Primary, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, 25 is
-    // Phase Portrait, and 17, 18, 20 and 21 are treatments this build does not
-    // draw yet.
+    // 16 is Primary, 18 is Broadside, 20 is Afterimage, 21 is Interchange, 22
+    // is Flyback, 23 is Contact Sheet, 24 is Patchbay, 25 is Phase Portrait,
+    // and 17 is a treatment this build does not draw yet.
     assert_eq!(Style::of(Treatment::new(19).unwrap()), Style::Confetti);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
+    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Broadside);
+    assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
+    assert_eq!(Style::of(Treatment::new(21).unwrap()), Style::Interchange);
     assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
     assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
-    for undrawn in [17u8, 18, 20, 21] {
-        assert_eq!(
-            Style::of(Treatment::new(undrawn).unwrap()),
-            Style::Callsign,
-            "treatment {undrawn}"
-        );
-    }
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::Callsign);
     assert_eq!(
         Style::Confetti.metrics(Density::Expanded),
         confetti::EXPANDED

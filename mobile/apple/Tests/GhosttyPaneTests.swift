@@ -11,6 +11,29 @@ final class GhosttyPaneTests: XCTestCase {
         return view.subviews.lazy.compactMap { self.terminal(in: $0) }.first
     }
 
+    func testEveryResizeCarriesTheCellSizeGhosttyDraws() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let (sizes, changes) = AsyncStream.makeStream(of: Viewport.self)
+        let surface = GhosttyPaneSurface(write: { _ in true }, resize: { changes.yield($0) })
+        let host = UIHostingController(rootView: GhosttyPaneView(surface: surface, keyboard: .constant(false), modifiers: .constant(0)).frame(width: 320, height: 400))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let deadline = Task { try await Task.sleep(for: .seconds(5)); changes.finish() }
+        defer { deadline.cancel() }
+        let width = Int(320 * window.screen.nativeScale)
+        var seen: [Viewport] = []
+        for await size in sizes {
+            seen.append(size)
+            // Ghostty's parser can report its initial grid before the visible one.
+            if size.cellWidth > 0, Int(size.columns) == width / Int(size.cellWidth) { break }
+        }
+        let last = try XCTUnwrap(seen.last)
+        XCTAssertTrue(seen.allSatisfy { $0.cellWidth > 0 && $0.cellHeight > $0.cellWidth }, "\(seen)")
+        XCTAssertEqual(Int(last.columns), last.cellWidth > 0 ? width / Int(last.cellWidth) : -1)
+    }
+
     func testSelectingAHardWrappedAddressConfirmsTheWholeSelection() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

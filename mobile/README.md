@@ -254,6 +254,16 @@ Spaceport prepares the next terminal channel while Herdr looks up the pane.
 Switching panes releases the old channel. Herdr handles input ownership without a forced takeover.
 Herdr supplies popups as cell snapshots. Spaceport draws them in a separate Ghostty surface and sends popup input to Herdr.
 
+Herdr sends no images on the terminal attachment. It reports them on the main connection instead.
+Spaceport draws those images over Ghostty's text, on the same cells. Ghostty's own image storage stays off.
+An image that a program places behind text covers that text.
+
+In a split tab, Herdr trims images to the pane's size in the split.
+An image that crosses that edge is cut off. An image entirely past it does not appear.
+Two panes side by side leave about 39 columns each, close to an iPhone's full width. Narrower splits cut more.
+Zoom the pane to see more of the image. An image wider than the screen stays cut off.
+Zoom changes the tab for every client that views it.
+
 The app embeds the pinned Ghostty Apple package from [libghostty-spm](https://github.com/Lakr233/libghostty-spm).
 Xcode resolves its Swift sources and binary framework when building the app. The remote host still needs only SSH and Herdr.
 The app hosts the package’s UIKit view directly. Its SwiftUI state wrapper crashed during synchronous teardown on the iOS 26.2 simulator.
@@ -454,6 +464,7 @@ Configure the following test environment variables explicitly.
 | `SPACEPORT_TEST_SSH_PASSWORD` | Disposable account's password |
 | `SPACEPORT_TEST_SSH_FINGERPRINT` | Independently verified SSH host-key fingerprint |
 | `SPACEPORT_TEST_HERDR_SESSION` | Named Herdr fixture session. The iPhone workspace creation test uses this name with a `-create` suffix. |
+| `SPACEPORT_TEST_IMAGE_SESSION` | Disposable shell session with `mobile/test-support/show-terminal-image` on its `PATH`. The script needs Python 3 on that host. Use a tab without splits. |
 | `SPACEPORT_UI_FILE_SESSION`, `SPACEPORT_UI_SHARE_SESSION` | Fresh shell sessions for the picker and incoming share tests. Put `SpaceportFixture.txt` containing `verified-native-file-content` in On My iPhone. |
 | `SPACEPORT_TEST_SHORTCUT_SESSION` | Fresh session from `mobile/test-support/seed-agent-order` for warm and cold entry through Apple Shortcuts |
 | `SPACEPORT_TEST_HOME_ROSTER_SESSION` | Fresh session from `mobile/test-support/seed-attention` for refreshing a parked agent from Home |

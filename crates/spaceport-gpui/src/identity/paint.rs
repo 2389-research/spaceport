@@ -25,10 +25,11 @@
 //! Which field a treatment's plate stands on is the treatment's own: Callsign,
 //! Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
-//! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Phase
-//! Portrait its dark oscilloscope stock (PRD §50) and Punchcard, Gridline,
-//! Cassette and Confetti always draw their pale stock (PRD §32, §37, §40,
-//! §44), so those materials are derived on the field their sheet states
+//! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Contact Sheet
+//! its dark film stock (PRD §48), Phase Portrait its dark oscilloscope stock
+//! (PRD §50) and Punchcard, Gridline, Cassette, Primary, Broadside, Confetti
+//! and Afterimage always draw their pale stock (PRD §32, §37, §40, §41, §43,
+//! §44, §45), so those materials are derived on the field their sheet states
 //! whichever theme the window is in.
 
 use gpui::{
@@ -79,9 +80,10 @@ pub(crate) struct Ink<'a> {
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
     /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
-    /// Cassette's teeth, Confetti's motif, Flyback's sweep hand and Phase
-    /// Portrait's moving point read it; Callsign, Waybill, Ex Libris and
-    /// Gridline are frozen.
+    /// Cassette's teeth, Broadside's white wedge, Confetti's motif, Afterimage's
+    /// checker field, Interchange's marker, Flyback's sweep hand, Contact
+    /// Sheet's glint, Patchbay's chasing lamps and Phase Portrait's moving
+    /// point read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -120,15 +122,18 @@ pub(crate) fn badge(
         Style::Departures => super::departures::body(placement, metrics, reading, ink, plate),
         Style::Waterfall => super::waterfall::body(placement, metrics, reading, ink, plate),
         Style::ExLibris => super::exlibris::body(placement, metrics, reading, ink, plate),
-        Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
-        Style::ContactSheet => super::contactsheet::body(placement, metrics, reading, ink, plate),
-        Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
         Style::Gridline => super::gridline::body(placement, metrics, reading, ink, plate),
         Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
+        Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
+        Style::Broadside => super::broadside::body(placement, metrics, reading, ink, plate),
         Style::Confetti => super::confetti::body(placement, metrics, reading, ink, plate),
+        Style::Afterimage => super::afterimage::body(placement, metrics, reading, ink, plate),
+        Style::Interchange => super::interchange::body(placement, metrics, reading, ink, plate),
         Style::Flyback => super::flyback::body(placement, metrics, reading, ink, plate),
+        Style::ContactSheet => super::contactsheet::body(placement, metrics, reading, ink, plate),
+        Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
         Style::PhasePortrait => super::phaseportrait::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
@@ -273,10 +278,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `#211e20` is dark; PRD §50: `lum(#071b18) < .32` for `k = 24`);
 /// Punchcard always draws its warm stock card on a pale field (PRD §32);
 /// Gridline always draws its off-white stock (PRD §37; the Atlas `newInk`
-/// `dark` is false for `k = 11` in both themes); Cassette always draws its pale
-/// stock (PRD §40; the Atlas `newInk` `dark` is false for `k = 14` in both
-/// themes); Confetti draws its light paper field in both themes (PRD §44);
-/// Primary and Patchbay draw their pale study plates (PRD §41, §49); and
+/// `dark` is false for `k = 11` in both themes); Cassette always draws its
+/// pale stock (PRD §40; the Atlas `newInk` `dark` is false for `k = 14` in
+/// both themes); Primary always draws its pale study (PRD §41); Broadside
+/// always draws its pale printed stock (PRD §43); Confetti draws its light
+/// paper field in both themes (PRD §44); Afterimage always draws its lightly
+/// dyed paper (PRD §45); Patchbay always draws its pale plate (PRD §49); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of
 /// the interface (PRD §36: Ex Libris draws on book paper in a light theme and
 /// on its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
@@ -296,14 +303,17 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Gridline
         | Style::Cassette
         | Style::Primary
+        | Style::Broadside
         | Style::Confetti
+        | Style::Afterimage
         | Style::Patchbay => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
         | Style::Pennant
         | Style::ExLibris
-        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
+        | Style::Truss
+        | Style::Interchange => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 
@@ -333,7 +343,9 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Primary => {
             super::primary::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
         }
+        Style::Broadside => super::broadside::stock(wash, ink.color_mode),
         Style::Confetti => super::confetti::stock(wash, ink.color_mode),
+        Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),
         Style::ContactSheet => super::contactsheet::stock(wash, ink.color_mode),
         Style::Patchbay => super::patchbay::stock(wash, ink.color_mode, field),
@@ -429,10 +441,7 @@ pub(super) fn mask_at(bounds: Bounds<Pixels>, mask: Rect) -> Rect {
 /// the code quieter than the ordinal and the initials, both at AX-02's text
 /// contrast over the plate they sit on.
 pub(super) fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
-    let colour = match role {
-        Role::Code | Role::Host => reading.muted,
-        Role::Initials | Role::Ordinal | Role::Project => reading.text,
-    };
+    let colour = role_colour(role, reading);
     div()
         .debug_selector(move || selector(role).into())
         .flex_none()
@@ -445,6 +454,17 @@ pub(super) fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(content))
         .into_any_element()
+}
+
+/// The ink `role` takes in `reading`: the host and code quieter than the
+/// ordinal, the initials and the project line, both at AX-02's text contrast
+/// over the plate they sit on. Every painter that draws a part of a display list
+/// reads its colour here, so the roles keep one map.
+pub(super) fn role_colour(role: Role, reading: Reading) -> u32 {
+    match role {
+        Role::Code | Role::Host => reading.muted,
+        Role::Initials | Role::Ordinal | Role::Project => reading.text,
+    }
 }
 
 /// The project line the expanded plate draws above its host, semibold in the
@@ -489,7 +509,7 @@ pub(crate) fn focus_ring(theme: &Theme, ground: u32) -> Vec<BoxShadow> {
 }
 
 /// The debug selector one part of a display list is read back by.
-fn selector(role: Role) -> &'static str {
+pub(super) fn selector(role: Role) -> &'static str {
     match role {
         Role::Code => "identity-code",
         Role::Host => "identity-host",

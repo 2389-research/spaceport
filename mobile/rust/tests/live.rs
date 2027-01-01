@@ -270,7 +270,9 @@ fn direct_attach_round_trips_shell_bytes_and_leaves_the_same_pane_alive() {
     });
     let target = view.input_target.unwrap();
     session.poll_for_attach(0).unwrap();
-    let pty = session.attach_terminal(target.clone(), 80, 24).unwrap();
+    let pty = session
+        .attach_terminal(target.clone(), 80, 24, 8, 16)
+        .unwrap();
     let until = Instant::now() + Duration::from_secs(8);
     while pty.read_waiting().unwrap().is_empty() {
         assert!(Instant::now() < until, "the attached terminal must paint");
