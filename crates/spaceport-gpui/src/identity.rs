@@ -179,6 +179,11 @@
 //!   `(263 + 22F, 34 + 4F)`, six crests in the deep ink with four paper arcs
 //!   each, a two-row foreground sea sliding at 0.9 rad/s, and the folded tab's
 //!   sun and `1 + C` sine lines.
+//! - [`goldseam`] is treatment 29's drawing (PRD §54, Atlas `volumeArt`
+//!   `ix = 13`): a 368 × 104 px kintsugi plate clipped by `.folio.t28`, 63
+//!   glaze speckles and `F + 2` main repairs with three stray boundary seams
+//!   of the dyed gold, a glint of radius 15 along the long diagonal, and the
+//!   folded tab's `F + 2` cracks.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -239,6 +244,10 @@ pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 29's gold seam: the clipped kintsugi plate, its 63 glaze
+/// speckles, the repair network, the diagonal glint and the folded tab's
+/// cracks (#1993).
+pub(crate) mod goldseam;
 /// Treatment 12's gridline: the slanted number panel, livery, racing stripe
 /// and folded grid (#1844).
 pub(crate) mod gridline;

@@ -22,6 +22,7 @@ mod confetti;
 mod contactsheet;
 mod exlibris;
 mod flyback;
+mod goldseam;
 mod gridline;
 mod herbarium;
 mod interchange;

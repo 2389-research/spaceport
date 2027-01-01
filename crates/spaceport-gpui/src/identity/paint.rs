@@ -85,9 +85,9 @@ pub(crate) struct Ink<'a> {
     /// Cassette's teeth, International's knockout, Broadside's paper wedge,
     /// Confetti's motif, Afterimage's checker field, Interchange's marker,
     /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
-    /// Phase Portrait's moving point, Herbarium's sprig and Breakwater's
-    /// foreground sea read it; Callsign, Waybill, Ex Libris and Gridline are
-    /// frozen.
+    /// Phase Portrait's moving point, Herbarium's sprig, Breakwater's
+    /// foreground sea and Gold Seam's diagonal glint read it; Callsign,
+    /// Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -142,11 +142,13 @@ pub(crate) fn badge(
         Style::PhasePortrait => super::phaseportrait::body(placement, metrics, reading, ink, plate),
         Style::Herbarium => super::herbarium::body(placement, metrics, reading, ink, plate),
         Style::Breakwater => super::breakwater::body(placement, metrics, reading, ink, plate),
+        Style::GoldSeam => super::goldseam::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
     // Punchcard's cut-corner card, Gridline's cut leading edge, International's
-    // square plate and Broadside's clipped `.folio.t17` plate.
+    // square plate, Broadside's clipped `.folio.t17` plate and Gold Seam's
+    // clipped `.folio.t28` plate.
     let own_plate = matches!(
         style,
         Style::Sprite
@@ -155,6 +157,7 @@ pub(crate) fn badge(
             | Style::Gridline
             | Style::Broadside
             | Style::International
+            | Style::GoldSeam
     ) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
@@ -165,9 +168,9 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's, Pennant's, Punchcard's, Gridline's and Broadside's expanded
-    // plates draw their own outline in their body; every other plate is the
-    // rounded box the measure step gave it.
+    // Sprite's, Pennant's, Punchcard's, Gridline's, Broadside's and Gold
+    // Seam's expanded plates draw their own outline in their body; every other
+    // plate is the rounded box the measure step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -284,14 +287,15 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 
 /// The field the treatment's plate stands on: Orrery, Sprite, Relief,
 /// Departures, Waterfall, Rose Window, Flyback, Contact Sheet, Interchange,
-/// Phase Portrait and Herbarium always draw their dark plate (PRD §28, §29,
-/// §33, §34, §35,
+/// Phase Portrait, Herbarium and Gold Seam always draw their dark plate (PRD
+/// §28, §29, §33, §34, §35,
 /// §39: the Atlas `newInk` `dark` for `k = 13` is in `[7,8,9,13]`, true in both
 /// themes; PRD §47: the Atlas `volumeInk` for `k = 21` reads `lum(#101d29) <
 /// .32`, so its stock is dark in both themes; PRD §48: the film stock
 /// `#211e20` is dark; PRD §46: the Atlas `volumeInk` for `k = 20` reads
 /// `lum(#101a29) < .32`; PRD §50: `lum(#071b18) < .32` for `k = 24`; PRD §51:
-/// `lum(#063a8a) < .32` for `k = 25`);
+/// `lum(#063a8a) < .32` for `k = 25`; PRD §54: `lum(#163531) < .32` for
+/// `k = 28`);
 /// Punchcard always draws its warm stock card on a pale field (PRD §32);
 /// Gridline always draws its off-white stock (PRD §37; the Atlas `newInk`
 /// `dark` is false for `k = 11` in both themes); Cassette always draws its
@@ -319,7 +323,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::ContactSheet
         | Style::Interchange
         | Style::PhasePortrait
-        | Style::Herbarium => Field::Deep,
+        | Style::Herbarium
+        | Style::GoldSeam => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -389,6 +394,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         ),
         Style::Herbarium => super::herbarium::stock(wash, ink.color_mode, field),
         Style::Breakwater => super::breakwater::stock(wash, ink.color_mode, field),
+        Style::GoldSeam => super::goldseam::stock(wash, ink.color_mode, field),
         _ => wash,
     })
 }

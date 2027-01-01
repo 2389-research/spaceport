@@ -13,9 +13,9 @@
 //! Gridline, Truss, Rose Window, Cassette, Primary, International, Broadside,
 //! Confetti,
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
-//! Herbarium and Breakwater differ in geometry and art (PRD §26–§52) and state
-//! the same facts in the same order, so the list a painter draws is composed
-//! here once.
+//! Herbarium, Breakwater and Gold Seam differ in geometry and art
+//! (PRD §26–§54) and state the same facts in the same order, so the list a
+//! painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -37,6 +37,7 @@ use super::contactsheet;
 use super::departures;
 use super::exlibris;
 use super::flyback;
+use super::goldseam;
 use super::gridline;
 use super::herbarium;
 use super::interchange;
@@ -140,14 +141,14 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27–§51):
+/// Which of the published treatments' drawings a badge paints (PRD §27–§54):
 /// 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07 Punchcard, 08
 /// Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12 Gridline, 13 Truss,
 /// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
 /// 19 Confetti, 20
 /// Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet, 24 Patchbay, 25
-/// Phase Portrait, 26 Herbarium, 27 Breakwater, and Callsign for 01 or any treatment this
-/// build does not draw.
+/// Phase Portrait, 26 Herbarium, 27 Breakwater, 29 Gold Seam, and Callsign
+/// for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -228,6 +229,10 @@ pub(crate) enum Style {
     /// paper-arc crests and sliding foreground sea, and the folded tab's sun
     /// and sine lines.
     Breakwater,
+    /// Treatment 29, Gold Seam: the clipped kintsugi plate with its 63 glaze
+    /// speckles, its repair network and its diagonal glint, and the folded
+    /// tab's cracks.
+    GoldSeam,
 }
 
 impl Style {
@@ -237,8 +242,8 @@ impl Style {
     /// Truss for 13, Rose Window for 14, Cassette for 15, Primary for 16,
     /// Broadside for 18, Confetti for 19, Afterimage for 20, Interchange for
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
-    /// Portrait for 25, Herbarium for 26, Breakwater for 27, and Callsign for every other
-    /// treatment (PRD EN-03).
+    /// Portrait for 25, Herbarium for 26, Breakwater for 27, Gold Seam for 29,
+    /// and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -267,6 +272,7 @@ impl Style {
             phaseportrait::TREATMENT => Self::PhasePortrait,
             herbarium::TREATMENT => Self::Herbarium,
             breakwater::TREATMENT => Self::Breakwater,
+            goldseam::TREATMENT => Self::GoldSeam,
             _ => Self::Callsign,
         }
     }
@@ -310,6 +316,7 @@ impl Style {
             Self::PhasePortrait => Self::pick(density, phaseportrait::EXPANDED, phaseportrait::TAB),
             Self::Herbarium => Self::pick(density, herbarium::EXPANDED, herbarium::TAB),
             Self::Breakwater => Self::pick(density, breakwater::EXPANDED, breakwater::TAB),
+            Self::GoldSeam => Self::pick(density, goldseam::EXPANDED, goldseam::TAB),
         }
     }
 
@@ -332,7 +339,8 @@ impl Style {
     /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), Herbarium
     /// draws it at 2.125× (PRD §51), Breakwater draws it at 1.9375× (Atlas
     /// `type(name, 17, 45, 31, 'Ecz', D, 214)` against its 16 px host line),
-    /// and Callsign draws it at the body size.
+    /// Gold Seam draws it at the body size (Atlas `mono(proj, 23, 85, 15, L,
+    /// 182)`), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -362,6 +370,7 @@ impl Style {
             Self::PhasePortrait => text_size * phaseportrait::PROJECT_SCALE,
             Self::Herbarium => text_size * herbarium::PROJECT_SCALE,
             Self::Breakwater => text_size * breakwater::PROJECT_SCALE,
+            Self::GoldSeam => text_size * goldseam::PROJECT_SCALE,
         }
     }
 
@@ -370,7 +379,7 @@ impl Style {
     /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline, Truss,
     /// Rose Window, Cassette, Primary, Broadside, Confetti, Afterimage,
     /// Interchange, Flyback, Contact Sheet,
-    /// Patchbay, Phase Portrait, Herbarium and Breakwater.
+    /// Patchbay, Phase Portrait, Herbarium, Breakwater and Gold Seam.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -399,6 +408,7 @@ impl Style {
             | Self::PhasePortrait
             | Self::Herbarium => 0.,
             Self::Breakwater => 0.,
+            Self::GoldSeam => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -424,7 +434,8 @@ impl Style {
     /// (PRD §47), Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's
     /// 142 px (PRD §49), Phase Portrait's 144 px text lead (PRD §50) or
     /// Herbarium's 18 px text lead (PRD §51) or Breakwater's 17 px text lead
-    /// (Atlas `type(name, 17, 45, 31, …)`).
+    /// (Atlas `type(name, 17, 45, 31, …)`), or Gold Seam's 21 px text lead
+    /// (Atlas `type(host, 21, 60, 53, 'Pen', F, 190)`).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -453,6 +464,7 @@ impl Style {
             Self::PhasePortrait => phaseportrait::TEXT_LEAD,
             Self::Herbarium => herbarium::TEXT_LEAD,
             Self::Breakwater => breakwater::TEXT_LEAD,
+            Self::GoldSeam => goldseam::TEXT_LEAD,
         }
     }
 
@@ -473,7 +485,8 @@ impl Style {
     /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49),
     /// Phase Portrait's 34 px past the project's 208-unit column (PRD §50) or
     /// Herbarium's 163 px past the project's 193-unit column (PRD §51), or
-    /// Breakwater's 161 px past its 214-unit project column.
+    /// Breakwater's 161 px past its 214-unit project column, or Gold Seam's
+    /// 165 px past its 182-unit project column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -504,6 +517,7 @@ impl Style {
             Self::PhasePortrait => phaseportrait::TEXT_TRAIL,
             Self::Herbarium => herbarium::TEXT_TRAIL,
             Self::Breakwater => breakwater::TEXT_TRAIL,
+            Self::GoldSeam => goldseam::TEXT_TRAIL,
         }
     }
 
@@ -513,7 +527,7 @@ impl Style {
     /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
     /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
     /// Phase Portrait's, Herbarium's and Breakwater's 12 px, whose insets are
-    /// their text leads (PRD §28–§52).
+    /// their text leads (PRD §28–§54).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -542,6 +556,7 @@ impl Style {
             Self::PhasePortrait => phaseportrait::V_PAD,
             Self::Herbarium => herbarium::V_PAD,
             Self::Breakwater => breakwater::V_PAD,
+            Self::GoldSeam => goldseam::V_PAD,
         }
     }
 }
