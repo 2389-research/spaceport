@@ -77,6 +77,10 @@ jobs:
           persist-credentials: false
       - name: Require release-required CI on the exact main commit before signing
         run: python3 scripts/release/check-ci.py "$EXPECTED_SHA" --wait --repo 2389-research/spaceport
+      - name: Check desktop dependency advisories, bans, licenses and sources
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check
 
   build:
     needs: validate

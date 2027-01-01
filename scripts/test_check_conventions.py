@@ -116,10 +116,16 @@ class SourceTests(unittest.TestCase):
     def test_tests_do_not_sleep(self) -> None:
         with Repo() as repo:
             repo.write("crates/a/src/x/tests/wait.rs", "fn t() { std::thread::sleep(D); }\n")
+            repo.write("crates/a/src/script_tests/wait.rs", "fn t() { std::thread::sleep(D); }\n")
             repo.write("crates/a/tests/live.rs", "fn t() { thread::sleep(D); }\n")
             repo.write("crates/a/src/worker.rs", "fn backoff() { thread::sleep(D); }\n")
             self.assertEqual(
-                repo.findings(), ["test-sleep\tcrates/a/src/x/tests/wait.rs", "test-sleep\tcrates/a/tests/live.rs"]
+                repo.findings(),
+                [
+                    "test-sleep\tcrates/a/src/script_tests/wait.rs",
+                    "test-sleep\tcrates/a/src/x/tests/wait.rs",
+                    "test-sleep\tcrates/a/tests/live.rs",
+                ],
             )
 
 

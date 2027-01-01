@@ -13,10 +13,10 @@
 //! Gridline, Truss, Rose Window, Cassette, Primary, International, Broadside,
 //! Confetti,
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
-//! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste and Palace
-//! differ in geometry and art (PRD §26–§55, §57, §58) and state the same facts
-//! in the same order, so the list a painter draws is composed here once.
-//! painter draws is composed here once.
+//! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace
+//! and Raster Rush differ in geometry and art (PRD §26–§55, §57–§58, §60) and
+//! state the same facts in the same order, so the list a painter draws is
+//! composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -53,6 +53,7 @@ use super::pennant;
 use super::phaseportrait;
 use super::primary;
 use super::punchcard;
+use super::rasterrush;
 use super::relief;
 use super::rosewindow;
 use super::silk;
@@ -153,8 +154,8 @@ impl Density {
 /// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
 /// 19 Confetti, 20 Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet,
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
-/// 29 Gold Seam, 30 Fair Isle, 32 Cut & Paste, 33 Palace, and Callsign for 01
-/// or any treatment this build does not draw.
+/// 29 Gold Seam, 30 Fair Isle, 32 Cut & Paste, 33 Palace, 35 Raster Rush,
+/// and Callsign for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -259,6 +260,10 @@ pub(crate) enum Style {
     /// Treatment 34, Two Pass: the two-ink plate with its dyed disc, graduated
     /// halftone, moving knockout stripes and folded tab's offset ink discs.
     TwoPass,
+    /// Treatment 35, Raster Rush: the demoscene plate with its dyed sunset,
+    /// striped sun, star field, ridge, perspective grid, sheared chrome host,
+    /// scrolling grid lines and glint, and the folded tab's striped sun.
+    RasterRush,
 }
 
 impl Style {
@@ -270,6 +275,7 @@ impl Style {
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28,
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
+    /// Raster Rush for 35, and Callsign for every other treatment (PRD EN-03).
     /// and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
@@ -305,6 +311,7 @@ impl Style {
             cutpaste::TREATMENT => Self::CutPaste,
             palace::TREATMENT => Self::Palace,
             twopass::TREATMENT => Self::TwoPass,
+            rasterrush::TREATMENT => Self::RasterRush,
             _ => Self::Callsign,
         }
     }
@@ -354,6 +361,7 @@ impl Style {
             Self::CutPaste => Self::pick(density, cutpaste::EXPANDED, cutpaste::TAB),
             Self::Palace => Self::pick(density, palace::EXPANDED, palace::TAB),
             Self::TwoPass => Self::pick(density, twopass::EXPANDED, twopass::TAB),
+            Self::RasterRush => Self::pick(density, rasterrush::EXPANDED, rasterrush::TAB),
         }
     }
 
@@ -382,8 +390,9 @@ impl Style {
     /// 'Ecz', F, 188)` against its 15 px host line), Cut & Paste draws it at
     /// 1.0× (Atlas `center(proj, 4, 5, 16, 'Data', L, 172)` against its own
     /// 16 px detail), Palace draws it at 1.0× (Atlas `center(cap + '   /   ' +
-    /// num2, 195, 87, 13, 'Data', F, 218)`), and Callsign draws it at the body
-    /// size.
+    /// num2, 195, 87, 13, 'Data', F, 218)`), Raster Rush draws it at the body
+    /// size (Atlas `mono(proj, 17, 80, 14, F)`), and Callsign draws it at the
+    /// body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -419,6 +428,7 @@ impl Style {
             Self::CutPaste => text_size * cutpaste::PROJECT_SCALE,
             Self::Palace => text_size * palace::PROJECT_SCALE,
             Self::TwoPass => text_size * twopass::PROJECT_SCALE,
+            Self::RasterRush => text_size * rasterrush::PROJECT_SCALE,
         }
     }
 
@@ -428,7 +438,8 @@ impl Style {
     /// Rose Window, Cassette, Primary, Broadside, Confetti, Afterimage,
     /// Interchange, Flyback, Contact Sheet,
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
-    /// Isle, Cut & Paste and Palace.
+    /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
+    /// Isle, Cut & Paste, Palace and Raster Rush.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -460,8 +471,10 @@ impl Style {
             | Self::Bower
             | Self::GoldSeam
             | Self::FairIsle
-            | Self::CutPaste => 0.,
-            Self::Palace | Self::TwoPass => 0.,
+            | Self::CutPaste
+            | Self::Palace
+            | Self::TwoPass
+            | Self::RasterRush => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -490,9 +503,10 @@ impl Style {
     /// (Atlas `type(name, 17, 45, 31, …)`), Bower's 84 px lead of its 225 px
     /// centred text column at x = 196.5, Gold Seam's 21 px text lead (Atlas
     /// `type(host, 21, 60, 53, 'Pen', F, 190)`), Fair Isle's 16 px text lead
-    /// (Atlas `type(name, 16, 54, 29, …)`), Cut & Paste's 25 px host-slip lead
-    /// or Palace's 86 px lead of its 218 px centred text column at x = 195
-    /// (Atlas `center(cap + '   /   ' + num2, 195, 87, 13, …)`).
+    /// (Atlas `type(name, 16, 54, 29, …)`), Cut & Paste's 25 px host-slip lead,
+    /// Palace's 86 px lead of its 218 px centred text column at x = 195 (Atlas
+    /// `center(cap + '   /   ' + num2, 195, 87, 13, …)`) or Raster Rush's
+    /// 17 px text lead (Atlas `mono(proj, 17, 80, 14, F)`).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -527,6 +541,7 @@ impl Style {
             Self::CutPaste => cutpaste::TEXT_LEAD,
             Self::Palace => palace::TEXT_LEAD,
             Self::TwoPass => twopass::TEXT_LEAD,
+            Self::RasterRush => rasterrush::TEXT_LEAD,
         }
     }
 
@@ -551,8 +566,9 @@ impl Style {
     /// trailing margin beside its centred text column, Gold Seam's 165 px past
     /// its 182-unit project column, Fair Isle's 170 px past its 188-unit
     /// project column, Cut & Paste's 59 px trailing margin past its 306-unit
-    /// host band or Palace's 86 px trailing margin beside its 218 px centred
-    /// text column.
+    /// host band, Palace's 86 px trailing margin beside its 218 px centred
+    /// text column or Raster Rush's 188 px past its 199-unit plain-strip
+    /// project column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -589,6 +605,7 @@ impl Style {
             Self::CutPaste => cutpaste::TEXT_TRAIL,
             Self::Palace => palace::TEXT_TRAIL,
             Self::TwoPass => twopass::TEXT_TRAIL,
+            Self::RasterRush => rasterrush::TEXT_TRAIL,
         }
     }
 
@@ -598,8 +615,8 @@ impl Style {
     /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
     /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
     /// Phase Portrait's, Herbarium's, Breakwater's, Bower's, Gold Seam's, Fair
-    /// Isle's, Cut & Paste's and Palace's 12 px, whose insets are their text
-    /// leads (PRD §28–§55, §57, §58).
+    /// Isle's, Cut & Paste's, Palace's and Raster Rush's 12 px, whose insets
+    /// are their text leads (PRD §28–§55, §57–§58, §60).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -634,6 +651,7 @@ impl Style {
             Self::CutPaste => cutpaste::V_PAD,
             Self::Palace => palace::V_PAD,
             Self::TwoPass => twopass::V_PAD,
+            Self::RasterRush => rasterrush::V_PAD,
         }
     }
 }

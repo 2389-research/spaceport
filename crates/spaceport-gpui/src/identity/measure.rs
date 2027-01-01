@@ -56,13 +56,13 @@ use super::pennant;
 use super::phaseportrait;
 use super::primary;
 use super::punchcard;
+use super::rasterrush;
 use super::relief;
 use super::rosewindow;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
 use super::truss;
-use super::twopass;
 use super::waterfall;
 use super::waybill;
 
@@ -322,6 +322,7 @@ fn expanded_project_room(
         Style::Afterimage => line_project_room(display, room, inputs, afterimage::SEPARATOR),
         Style::GoldSeam => line_project_room(display, room, inputs, goldseam::SEPARATOR),
         Style::Palace => line_project_room(display, room, inputs, palace::SEPARATOR),
+        Style::RasterRush => line_project_room(display, room, inputs, rasterrush::SEPARATOR),
         Style::Interchange => {
             let mono = interchange::mono_room();
             let code = display
@@ -588,7 +589,7 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// Fair Isle measures its 29/15 project line and body-size host line the same
 /// way, so it grows once those outgrow the 108 px plate at 200% text. Palace
 /// measures its 47/13 host above the body-size project and ordinal line the
-/// same way, so it grows once those outgrow its 117 px plate.
+/// same way, so it grows once those outgrow its 117 px plate, as Raster Rush (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -599,6 +600,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::CutPaste {
         return cutpaste::plate_height(text_size);
+    }
+    if style == Style::RasterRush {
+        return rasterrush::plate_height(text_size);
     }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
@@ -761,10 +765,12 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
         (Style::Palace, Density::Expanded) => palace::art_box(rect),
         (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
-        (Style::TwoPass, Density::Expanded) => twopass::art_box(rect),
-        (Style::TwoPass, Density::Tab) => twopass::tab_box(rect, metrics),
+        (Style::TwoPass, Density::Expanded) => crate::identity::twopass::art_box(rect),
+        (Style::TwoPass, Density::Tab) => crate::identity::twopass::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
+        (Style::RasterRush, Density::Expanded) => rasterrush::art_box(rect),
+        (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
@@ -892,6 +898,7 @@ fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, 
             ))
         }
         Style::Palace => Some((palace::host_size(inputs.text_size), palace::HOST_MAX_WIDTH)),
+        Style::RasterRush => Some(rasterrush::host_room(inputs)),
         _ => None,
     }
 }
@@ -932,7 +939,7 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
 /// What isolating a part adds to its shaped width at `size`, measured with the
 /// same advance the line uses, so an isolate the font draws with width is
 /// budgeted.
-fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
+pub(crate) fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
     let sample = Part {
         role,
         text: "a".to_owned(),
@@ -940,11 +947,9 @@ fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
     (inputs.advance)(role, &sample.shaped(), size) - (inputs.advance)(role, "a", size)
 }
 
-/// `text` cut to fit `room`, between grapheme clusters and marked with an
-/// ellipsis in the middle when anything was dropped (AX-02: "trim the middle
-/// with distinct ends"). The cut point is measured — the longest prefix and
-/// suffix that fit with their ellipsis — and the ends are whole grapheme
-/// clusters, so neither a glyph width nor a character count is assumed.
+/// `text` cut to fit `room`, between grapheme clusters and marked with an ellipsis in the middle
+/// when anything was dropped (AX-02: "trim the middle with distinct ends"). The cut point is
+/// measured — the longest prefix and suffix that fit with their ellipsis — and the ends are whole grapheme clusters, so neither a glyph width nor a character count is assumed.
 pub(crate) fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();

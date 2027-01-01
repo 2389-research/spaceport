@@ -542,7 +542,7 @@ fn twopass_is_style_thirty_four_and_pins_the_sibling_fallbacks() {
     // 30 is Fair Isle and 29 is Gold Seam.
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
     assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
-    assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
     assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Callsign);

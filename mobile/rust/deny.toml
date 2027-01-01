@@ -1,0 +1,64 @@
+# cargo-deny configuration for the mobile Rust controller (`mobile/rust`).
+# Run locally with `cargo deny --manifest-path mobile/rust/Cargo.toml check`.
+#
+# Evaluate every mobile target: iOS device and simulator, plus both packaged
+# Android ABIs.
+
+[graph]
+targets = [
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+exceptions = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The mobile controller runs russh on a tokio runtime inside spaceport-mobile.
+# Keep tokio confined to spaceport-mobile and its russh transport stack so
+# shared desktop crates stay blocking-only.
+deny = [{ name = "tokio", reason = "keep tokio confined to spaceport-mobile and its russh transport", wrappers = [
+    # keep-sorted start
+    "pageant",
+    "russh",
+    "russh-util",
+    "spaceport-mobile",
+    # keep-sorted end
+] }]
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

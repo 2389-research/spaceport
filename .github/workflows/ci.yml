@@ -111,32 +111,18 @@ jobs:
       # Markdown and JSON and would skip the build and test jobs.
       - name: Check the Spaceport specification
         run: scripts/check-spec.sh
+      # Check codified-operations documentation even when CI skips Rust.
+      - name: Check codified-operations documentation
+        run: python3 scripts/check-just-operations.py
       # Both catalog inventories are Markdown. Check them even when CI skips Rust.
       - name: Check the Vibes control catalog
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          python3 scripts/test_widget_catalog.py
-          python3 scripts/widget-catalog.py --check
+        run: python3 scripts/widget-catalog.py --check
       - name: Test repository scripts
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          set -euo pipefail
-          python3 scripts/test_vibes_fixtures.py
-          python3 scripts/test_briefing_fixtures.py
-          python3 scripts/test_briefing_evaluation.py
-          python3 scripts/test_briefing_pair_baseline.py
-          python3 scripts/test_session_identity_pilot.py
-          python3 scripts/test_session_identity_traces.py
-          PYTHONPATH=scripts python3 -m unittest scripts.test_rich_chat_native_input
-          python3 -m unittest \
-            scripts.test_vibes_fixtures \
-            scripts.test_vibes_evidence \
-            scripts.test_board_guard \
-            scripts.test_briefing_fixtures \
-            scripts.test_briefing_evaluation \
-            scripts.test_briefing_pair_baseline
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Detect build and test inputs
         id: changes
         env:
@@ -209,7 +195,6 @@ jobs:
           jq --version
           python3 -m unittest discover -s scripts/release/tests -v
           python3 scripts/release/test-release-security.py
-          python3 scripts/test_ubuntu_ci_sources.py
           python3 -m unittest discover -s assets/icons -p 'test_*.py'
       - name: Install pinned Rust toolchain
         run: rustup show
@@ -225,36 +210,17 @@ jobs:
         run: bash scripts/check-file-size.sh
       - name: Check keep-sorted regions
         if: matrix.features == 'default'
-        run: |
-          python3 scripts/test_check_sorted.py
-          python3 scripts/check-sorted.py
+        run: python3 scripts/check-sorted.py
       - name: Check crate conventions
         if: matrix.features == 'default'
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          python3 scripts/test_check_conventions.py
-          python3 scripts/check-conventions.py
-      - name: Check codified-operations documentation
-        if: matrix.features == 'default'
-        run: python3 scripts/check-just-operations.py
-      - name: Check the iOS fixture image export
-        if: matrix.features == 'default'
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: python3 scripts/test_ios_fixture_images.py
-      - name: Check the iOS failure-line diagnostic
-        if: matrix.features == 'default'
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: python3 scripts/test_ios_failure_lines.py
+        run: python3 scripts/check-conventions.py
       - name: Check Fluent messages
         if: matrix.features == 'default'
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          python3 scripts/test_check_i18n.py
-          python3 scripts/check-i18n.py
+        run: python3 scripts/check-i18n.py
       - name: Lint every target and feature
         if: matrix.features == 'all'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings

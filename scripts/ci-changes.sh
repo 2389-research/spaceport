@@ -39,16 +39,31 @@ changed() {
 }
 
 code=$(changed \
-  crates assets .cargo scripts .github/workflows \
-  Cargo.toml Cargo.lock rust-toolchain.toml rustfmt.toml .rustfmt.toml \
+  crates assets .cargo scripts .github/workflows .github/actions \
+  Cargo.toml Cargo.lock NOTICE rust-toolchain.toml rustfmt.toml .rustfmt.toml \
   clippy.toml .clippy.toml justfile mise.toml cliff.toml \
+  docs/vibes-fixtures/agent-status.json \
+  docs/spaceport/plan/acceptance.json \
+  docs/spaceport/evidence/rex-revision-31.json \
+  docs/spaceport/evidence/rex-qualification-matrix.json \
+  docs/spaceport/evidence/rex-failure-scenarios.json \
   ':(exclude)**/*.md' \
   ':(exclude)assets/social-preview-*' \
   ':(exclude)assets/icons/spaceport-icon-badge.*' \
   ':(exclude).github/workflows/pages.yml')
-# The app embeds its skill and checks its CLI documentation in native tests.
+# The app embeds its skill, compiles crate READMEs into rustdoc, and checks
+# documented CLI and Rex harness contracts in native tests.
 if [[ "$code" == false ]]; then
-  code=$(changed skills/spaceport/SKILL.md docs/cli.md)
+  code=$(changed \
+    skills/spaceport/SKILL.md \
+    docs/cli.md \
+    docs/spaceport/evidence/rex-failure-harness.md \
+    crates/spaceport-backend/README.md \
+    crates/spaceport-chat-protocol/README.md \
+    crates/spaceport-client/README.md \
+    crates/spaceport-core-client/README.md \
+    crates/spaceport-protocol/README.md \
+    crates/spaceport-terminal/README.md)
 fi
 
 macos_release=$(changed \
@@ -57,5 +72,5 @@ macos_release=$(changed \
   ':(glob)crates/spaceport-gpui/*.rs' \
   crates/spaceport-gpui/src/main.rs crates/spaceport-gpui/src/cli.rs crates/spaceport-gpui/src/cli \
   crates/spaceport-gpui/tests/cli.rs crates/spaceport-gpui/tests/cli crates/spaceport-gpui/tests/support \
-  .github/workflows/ci.yml)
+  .github/workflows/ci.yml .github/actions)
 printf 'code=%s\nmacos_release=%s\n' "$code" "$macos_release"

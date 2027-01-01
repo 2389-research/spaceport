@@ -60,7 +60,11 @@ SLEEP = re.compile(r"\bthread::sleep\(")
 
 def is_test_file(path: str) -> bool:
     parts = path.split("/")
-    return "tests" in parts[:-1] or parts[-1] in ("tests.rs",) or parts[-1].endswith("_tests.rs")
+    return (
+        any(part == "tests" or part.endswith("_tests") for part in parts[:-1])
+        or parts[-1] in ("tests.rs",)
+        or parts[-1].endswith("_tests.rs")
+    )
 
 
 def dependency_tables(manifest: dict) -> list[dict]:
