@@ -545,7 +545,7 @@ fn twopass_is_style_thirty_four_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
-    assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Float);
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);
     assert_eq!(Style::of(Treatment::new(29).unwrap()), Style::GoldSeam);
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);

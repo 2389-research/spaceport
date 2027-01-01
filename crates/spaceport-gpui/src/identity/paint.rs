@@ -150,6 +150,7 @@ pub(crate) fn badge(
         Style::Bower => super::bower::body(placement, metrics, reading, ink, plate),
         Style::GoldSeam => super::goldseam::body(placement, metrics, reading, ink, plate),
         Style::FairIsle => super::fairisle::body(placement, metrics, reading, ink, plate),
+        Style::Float => super::float::body(placement, metrics, reading, ink, plate),
         Style::CutPaste => super::cutpaste::body(placement, metrics, reading, ink, plate),
         Style::Palace => super::palace::body(placement, metrics, reading, ink, plate),
         Style::TwoPass => super::twopass::body(placement, metrics, reading, ink, plate),
@@ -364,7 +365,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Patchbay
         | Style::Breakwater
         | Style::CutPaste
-        | Style::TwoPass => Field::Pale,
+        | Style::TwoPass
+        | Style::Float => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -427,6 +429,9 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Bower => super::bower::stock(wash, ink.color_mode),
         Style::GoldSeam => super::goldseam::stock(wash, ink.color_mode, field),
         Style::FairIsle => super::fairisle::stock(wash, ink.color_mode, field),
+        Style::Float => {
+            super::float::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
+        }
         Style::CutPaste => super::cutpaste::stock(wash, ink.color_mode, field),
         Style::Palace => super::palace::stock(wash, ink.color_mode, field),
         Style::TwoPass => super::twopass::stock(wash, ink.color_mode, field),
