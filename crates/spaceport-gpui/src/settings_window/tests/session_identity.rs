@@ -35,6 +35,7 @@ mod palace;
 mod patchbay;
 mod phaseportrait;
 mod photon;
+mod pinstripe;
 mod primary;
 mod rasterrush;
 mod rosewindow;

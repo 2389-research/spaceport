@@ -14,7 +14,8 @@
 //! Confetti,
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
 //! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace,
-//! Raster Rush, WindowShade and Photon differ in geometry and art (PRD §26–§55, §57–§58, §60–§61, §68) and
+//! Raster Rush, WindowShade, Pinstripe and Photon differ in geometry and art
+//! (PRD §26–§55, §57–§58, §60–§61, §65, §68) and
 //! state the same facts in the same order, so the list a painter draws is
 //! composed here once.
 //!
@@ -53,6 +54,7 @@ use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
 use super::photon;
+use super::pinstripe;
 use super::primary;
 use super::punchcard;
 use super::rasterrush;
@@ -158,7 +160,7 @@ impl Density {
 /// 19 Confetti, 20 Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet,
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
-/// 35 Raster Rush, 36 WindowShade, 43 Photon, and Callsign for 01 or any
+/// 35 Raster Rush, 36 WindowShade, 40 Pinstripe, 43 Photon, and Callsign for 01 or any
 /// treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
@@ -277,6 +279,12 @@ pub(crate) enum Style {
     /// icon, host, ordinal, folder panel and blinking activity light, and the
     /// folded tab's rolled-up title strip.
     WindowShade,
+    /// Treatment 40, Pinstripe: the pinstriped Mac OS X 10.0 sheet with its
+    /// three-stop title ramp and white rules, three glass lamps, glass tab
+    /// button, centred project, session beads in their housing, oversized host
+    /// and ordinal and the scrolling barber pole, and the folded tab's silent
+    /// strip with the same beads at 1.24.
+    Pinstripe,
     /// Treatment 43, Photon: the 374 × 106 QNX Neutrino console with its
     /// three-stop gradient header, round title controls and shade bar,
     /// recessed host field, nine-cell Workplace map under its World View
@@ -294,8 +302,8 @@ impl Style {
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28,
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
-    /// Raster Rush for 35, WindowShade for 36, Photon for 43, and Callsign for
-    /// every other treatment (PRD EN-03).
+    /// Raster Rush for 35, WindowShade for 36, Pinstripe for 40, Photon for 43,
+    /// and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -333,6 +341,7 @@ impl Style {
             twopass::TREATMENT => Self::TwoPass,
             rasterrush::TREATMENT => Self::RasterRush,
             windowshade::TREATMENT => Self::WindowShade,
+            pinstripe::TREATMENT => Self::Pinstripe,
             photon::TREATMENT => Self::Photon,
             _ => Self::Callsign,
         }
@@ -386,6 +395,7 @@ impl Style {
             Self::TwoPass => Self::pick(density, twopass::EXPANDED, twopass::TAB),
             Self::RasterRush => Self::pick(density, rasterrush::EXPANDED, rasterrush::TAB),
             Self::WindowShade => Self::pick(density, windowshade::EXPANDED, windowshade::TAB),
+            Self::Pinstripe => Self::pick(density, pinstripe::EXPANDED, pinstripe::TAB),
             Self::Photon => Self::pick(density, photon::EXPANDED, photon::TAB),
         }
     }
@@ -418,7 +428,9 @@ impl Style {
     /// num2, 195, 87, 13, 'Data', F, 218)`), Raster Rush draws it at the body
     /// size (Atlas `mono(proj, 17, 80, 14, F)`), WindowShade draws it at
     /// 1.2308× the body (Atlas `ctr(project, W / 2, 20, 16, 'UI', …)` against
-    /// its 13 px ordinal line), Photon draws it at 1.0769× the body (Atlas
+    /// its 13 px ordinal line), Pinstripe draws it at 1.0714× the body (Atlas
+    /// `ctr(project, W / 2, 20, 15, 'UI', 186)` against its 14 px ordinal line),
+    /// Photon draws it at 1.0769× the body (Atlas
     /// `txt(project, 14, 17, 14, L, 'UI', 700, 260)` against its 13 px
     /// console line), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
@@ -459,6 +471,7 @@ impl Style {
             Self::TwoPass => text_size * twopass::PROJECT_SCALE,
             Self::RasterRush => text_size * rasterrush::PROJECT_SCALE,
             Self::WindowShade => text_size * windowshade::PROJECT_SCALE,
+            Self::Pinstripe => text_size * pinstripe::PROJECT_SCALE,
             Self::Photon => text_size * photon::PROJECT_SCALE,
         }
     }
@@ -508,6 +521,7 @@ impl Style {
             | Self::TwoPass
             | Self::RasterRush
             | Self::WindowShade
+            | Self::Pinstripe
             | Self::Photon => 0.,
             Self::Waybill => waybill::STUB,
         }
@@ -542,7 +556,8 @@ impl Style {
     /// `center(cap + '   /   ' + num2, 195, 87, 13, …)`) or Raster Rush's
     /// 17 px text lead (Atlas `mono(proj, 17, 80, 14, F)`), WindowShade's
     /// 109.5 px lead of its 123-unit centred title column at x = 171 or
-    /// Photon's 14 px project lead (Atlas `txt(project, 14, 17, …)`).
+    /// Pinstripe's 92 px lead of its 186-unit centred title column at x = 185
+    /// or Photon's 14 px project lead (Atlas `txt(project, 14, 17, …)`).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -580,6 +595,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_LEAD,
             Self::RasterRush => rasterrush::TEXT_LEAD,
             Self::WindowShade => windowshade::TEXT_LEAD,
+            Self::Pinstripe => pinstripe::TEXT_LEAD,
             Self::Photon => photon::TEXT_LEAD,
         }
     }
@@ -608,8 +624,9 @@ impl Style {
     /// host band, Palace's 86 px trailing margin beside its 218 px centred
     /// text column, Raster Rush's 188 px past its 199-unit plain-strip
     /// project column, WindowShade's 109.5 px trailing margin beside its
-    /// centred 123-unit title column or Photon's 100 px trailing margin past
-    /// its 260-unit project column.
+    /// centred 123-unit title column, Pinstripe's 92 px trailing margin beside
+    /// its centred 186-unit title column or Photon's 100 px trailing margin
+    /// past its 260-unit project column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -649,6 +666,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_TRAIL,
             Self::RasterRush => rasterrush::TEXT_TRAIL,
             Self::WindowShade => windowshade::TEXT_TRAIL,
+            Self::Pinstripe => pinstripe::TEXT_TRAIL,
             Self::Photon => photon::TEXT_TRAIL,
         }
     }
@@ -660,8 +678,9 @@ impl Style {
     /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
     /// Phase Portrait's, Herbarium's, Breakwater's, Bower's, Gold Seam's, Fair
     /// Isle's, Cut & Paste's, Palace's and Raster Rush's 12 px and
-    /// WindowShade's 10 px sheet pad and Photon's 10 px host-field pad, whose
-    /// insets are their text leads (PRD §28–§55, §57–§58, §60–§61, §68).
+    /// WindowShade's 10 px sheet pad, Pinstripe's 16 px host pad and Photon's
+    /// 10 px host-field pad, whose insets are their text leads
+    /// (PRD §28–§55, §57–§58, §60–§61, §65, §68).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -699,6 +718,7 @@ impl Style {
             Self::TwoPass => twopass::V_PAD,
             Self::RasterRush => rasterrush::V_PAD,
             Self::WindowShade => windowshade::V_PAD,
+            Self::Pinstripe => pinstripe::V_PAD,
             Self::Photon => photon::V_PAD,
         }
     }

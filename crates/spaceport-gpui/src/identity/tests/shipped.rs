@@ -46,6 +46,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::twopass::TREATMENT, "twopass"),
     (crate::identity::rasterrush::TREATMENT, "rasterrush"),
     (crate::identity::windowshade::TREATMENT, "windowshade"),
+    (crate::identity::pinstripe::TREATMENT, "pinstripe"),
     (crate::identity::photon::TREATMENT, "photon"),
 ];
 
