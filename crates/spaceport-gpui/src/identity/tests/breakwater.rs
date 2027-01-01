@@ -412,6 +412,7 @@ fn breakwater_is_style_twenty_seven_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
+    assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
     assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
     assert_eq!(
