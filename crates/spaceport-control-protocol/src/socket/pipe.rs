@@ -35,7 +35,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Identity;
 
 /// How long an idle read first sleeps before peeking again. The sleep
