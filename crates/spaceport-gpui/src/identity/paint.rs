@@ -92,8 +92,8 @@ pub(crate) struct Ink<'a> {
     /// foreground sea, Bower's medallions, Gold Seam's diagonal glint, Fair
     /// Isle's bright stitch, Cut & Paste's underline, Palace's chasing bulbs
     /// Raster Rush's scrolling grid and glint, WindowShade's activity light and
-    /// Pinstripe's barber pole read it; Callsign, Waybill,
-    /// Ex Libris and Gridline are frozen.
+    /// Workplace's pointer and Inspector's status light and Pinstripe's barber
+    /// pole read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -161,6 +161,8 @@ pub(crate) fn badge(
             super::networkneighbor::body(placement, metrics, reading, ink, plate)
         }
         Style::Pinstripe => super::pinstripe::body(placement, metrics, reading, ink, plate),
+        Style::Workplace => super::workplace::body(placement, metrics, reading, ink, plate),
+        Style::Inspector => super::inspector::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -342,7 +344,10 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `vintageArt` `i = 0` remaps its `#cecece` through a light body in both
 /// themes); Pinstripe always draws its pale pinstriped sheet (D3.40; the Atlas
 /// `vintageArt` `i = 4` remaps its `#e7eef5` mid stop through a light body in
-/// both themes); and
+/// both themes); Workplace always draws its pale dyed chassis field (D4.42;
+/// the Atlas `vintageArt` `i = 6` remaps its `#cccccc` through a light body in
+/// both themes); Inspector always draws its black inspector panel (Atlas
+/// `vintageArt` `i = 8` paints `#101010` in both themes); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
@@ -364,7 +369,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::GoldSeam
         | Style::FairIsle
         | Style::Palace
-        | Style::RasterRush => Field::Deep,
+        | Style::RasterRush
+        | Style::Inspector => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -380,7 +386,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Float
         | Style::WindowShade
         | Style::NetworkNeighbor
-        | Style::Pinstripe => Field::Pale,
+        | Style::Pinstripe
+        | Style::Workplace => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -464,6 +471,16 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             wash,
             ink.color_mode,
             super::pinstripe::hue(ink.tint, ink.theme),
+        ),
+        Style::Workplace => super::workplace::stock(
+            wash,
+            ink.color_mode,
+            super::workplace::hue(ink.tint, ink.theme),
+        ),
+        Style::Inspector => super::inspector::stock(
+            wash,
+            ink.color_mode,
+            super::inspector::hue(ink.tint, ink.theme),
         ),
         _ => wash,
     })
