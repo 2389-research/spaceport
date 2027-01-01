@@ -90,8 +90,9 @@ pub(crate) struct Ink<'a> {
     /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
     /// Phase Portrait's moving point, Herbarium's sprig, Breakwater's
     /// foreground sea, Bower's medallions, Gold Seam's diagonal glint, Fair
-    /// Isle's bright stitch, Cut & Paste's underline and Palace's chasing bulbs
-    /// read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
+    /// Isle's bright stitch, Cut & Paste's underline, Palace's chasing bulbs
+    /// and Raster Rush's scrolling grid and glint read it; Callsign, Waybill,
+    /// Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -152,6 +153,7 @@ pub(crate) fn badge(
         Style::Float => super::float::body(placement, metrics, reading, ink, plate),
         Style::CutPaste => super::cutpaste::body(placement, metrics, reading, ink, plate),
         Style::Palace => super::palace::body(placement, metrics, reading, ink, plate),
+        Style::RasterRush => super::rasterrush::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -327,7 +329,8 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// Cut & Paste always draws its pale torn paper (PRD §57; the Atlas
 /// `volumeInk` `k = 31` reads `lum(#eeeada) > .32`); Palace always draws its
 /// dark marquee stock (D3.33; the Atlas `volumeInk` `k = 32` reads
-/// `lum(#211c27) < .32`); and
+/// `lum(#211c27) < .32`); Raster Rush always draws its dark demoscene stock
+/// (D3.35; the Atlas `volumeInk` `k = 34` reads `lum(#160f37) < .32`); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
@@ -348,7 +351,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Bower
         | Style::GoldSeam
         | Style::FairIsle
-        | Style::Palace => Field::Deep,
+        | Style::Palace
+        | Style::RasterRush => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -428,6 +432,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         }
         Style::CutPaste => super::cutpaste::stock(wash, ink.color_mode, field),
         Style::Palace => super::palace::stock(wash, ink.color_mode, field),
+        Style::RasterRush => super::rasterrush::stock(wash, ink.color_mode, field),
         _ => wash,
     })
 }

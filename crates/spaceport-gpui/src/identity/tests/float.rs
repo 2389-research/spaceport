@@ -764,5 +764,6 @@ fn float_is_style_thirty_one_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
     assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

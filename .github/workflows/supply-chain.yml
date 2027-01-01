@@ -3,9 +3,23 @@ name: Supply chain
 on:
   push:
     branches: [main]
-    paths: ['**/Cargo.toml', 'Cargo.lock', 'deny.toml', '.github/workflows/supply-chain.yml']
+    paths:
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'deny.toml'
+      - 'mobile/rust/Cargo.toml'
+      - 'mobile/rust/Cargo.lock'
+      - 'mobile/rust/deny.toml'
+      - '.github/workflows/supply-chain.yml'
   pull_request:
-    paths: ['**/Cargo.toml', 'Cargo.lock', 'deny.toml', '.github/workflows/supply-chain.yml']
+    paths:
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'deny.toml'
+      - 'mobile/rust/Cargo.toml'
+      - 'mobile/rust/Cargo.lock'
+      - 'mobile/rust/deny.toml'
+      - '.github/workflows/supply-chain.yml'
   # Advisories are filed against dependencies that are not changing, so this
   # has to run on a clock to be useful at all.
   schedule:
@@ -71,6 +85,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+      - name: Check desktop workspace
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
         with:
+          command: check ${{ matrix.check }}
+      - name: Check mobile Rust controller
+        if: ${{ !cancelled() }}
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          manifest-path: mobile/rust/Cargo.toml
           command: check ${{ matrix.check }}

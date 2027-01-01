@@ -35,6 +35,7 @@ mod palace;
 mod patchbay;
 mod phaseportrait;
 mod primary;
+mod rasterrush;
 mod rosewindow;
 mod sprite;
 mod support;
