@@ -32,6 +32,8 @@ internal class KeyInstaller(private val store: HostStore) {
             InstallOutcome.Challenge(e.fingerprint, true)
         } catch (e: HardwareKeyUnavailable) {
             InstallOutcome.Failed(e.message.orEmpty())
+        } catch (e: PhoneKeyReadFailed) {
+            InstallOutcome.Failed(e.message.orEmpty())
         } catch (e: SshException) {
             InstallOutcome.Failed(
                 when (e) {

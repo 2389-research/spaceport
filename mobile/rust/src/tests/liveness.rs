@@ -1,7 +1,8 @@
 // ABOUTME: Exercises the foreground link pace and its bounded liveness proof.
 // ABOUTME: Paused time keeps every deadline deterministic without a wall-clock wait.
 use crate::liveness::{
-    AppPresence, BACKGROUND_INTERVAL, FOREGROUND_INTERVAL, Link, PROBE_BUDGET, Proof, prove,
+    AppPresence, BACKGROUND_INTERVAL, FOREGROUND_INTERVAL, Link, PROBE_BUDGET, Proof, SHORT_RESUME,
+    prove,
 };
 use crate::reconnect::ReconnectCause;
 use std::future::pending;
@@ -122,5 +123,49 @@ fn a_cancelled_probe_stops_before_its_deadline() {
         let before = Instant::now();
         assert_eq!(prove(pending(), async {}).await, Proof::Cancelled);
         assert_eq!(Instant::now(), before);
+    });
+}
+
+#[test]
+fn parking_in_foreground_uses_quiet_pace_and_keeps_full_resume_budget() {
+    paused().block_on(async {
+        let link = Link::default();
+        assert_eq!(link.keepalive_interval(), FOREGROUND_INTERVAL);
+        assert_eq!(link.resume_budget(), spaceport_activation::TIMEOUT);
+
+        // Parking to Home slows keepalives without leaving the foreground.
+        link.set_parked(true);
+        assert_eq!(link.presence(), AppPresence::Foreground);
+        assert_eq!(link.keepalive_interval(), BACKGROUND_INTERVAL);
+        assert_eq!(link.resume_budget(), spaceport_activation::TIMEOUT);
+        let before = Instant::now();
+        link.proof_due().await;
+        assert_eq!(Instant::now() - before, BACKGROUND_INTERVAL);
+
+        // Reopening from Home without an OS background does not mark suspect.
+        assert_eq!(link.set_presence(true), None);
+        assert_eq!(link.resume_budget(), spaceport_activation::TIMEOUT);
+
+        // Leaving parked state restores the foreground keepalive cadence.
+        link.set_parked(false);
+        assert_eq!(link.keepalive_interval(), FOREGROUND_INTERVAL);
+        assert_eq!(link.resume_budget(), spaceport_activation::TIMEOUT);
+        let before = Instant::now();
+        link.proof_due().await;
+        assert_eq!(Instant::now(), before, "unparking exits any long sleep");
+        let before = Instant::now();
+        link.proof_due().await;
+        assert_eq!(Instant::now() - before, FOREGROUND_INTERVAL);
+
+        // Going to OS background while parked still marks suspect on return.
+        let _turn = crate::tests::timeline_turn();
+        link.set_parked(true);
+        assert_eq!(link.set_presence(false), None);
+        let cause = link
+            .set_presence(true)
+            .expect("OS background return names AppResume");
+        assert_eq!(cause, ReconnectCause::AppResume);
+        link.suspect(cause);
+        assert_eq!(link.resume_budget(), SHORT_RESUME);
     });
 }

@@ -1,5 +1,6 @@
 // ABOUTME: Exercises the mobile controller against a disposable real SSH and Herdr host.
 // ABOUTME: Checks host trust, terminal input, phone key enrollment and session survival.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use spaceport_mobile::{
     EnclaveSigner, MobileRoster, MobileRosterRequest, MobileSession, MobileView, SshAuth, SshError,
     SshHost, authorize_enclave_phone,
@@ -538,6 +539,6 @@ fn chosen_service_survives_park_and_closes_on_stop() {
             ) => {}
         result => panic!("the existing browser connection survived stop: {result:?}"),
     }
-    assert!(std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).is_err());
+    assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
     session.disconnect();
 }

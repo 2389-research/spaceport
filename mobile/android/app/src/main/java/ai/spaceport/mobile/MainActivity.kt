@@ -219,11 +219,21 @@ class MainActivity : ComponentActivity(), Pages {
      */
     private fun watchNetwork() {
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(path: Network) = phone.sessions.values.forEach { it.linkPathChanged() }
-            override fun onLost(path: Network) = phone.sessions.values.forEach { it.linkPathChanged() }
+            override fun onAvailable(path: Network) {
+                if (!isDestroyed && phone.networkPath.onAvailable(path)) {
+                    phone.sessions.values.forEach { it.linkPathChanged() }
+                }
+            }
+
+            override fun onLost(path: Network) {
+                if (!isDestroyed && phone.networkPath.onLost(path)) {
+                    phone.sessions.values.forEach { it.linkPathChanged() }
+                }
+            }
         }
         runCatching {
-            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
+            getSystemService(ConnectivityManager::class.java)
+                .registerDefaultNetworkCallback(callback, handler)
             pathCallback = callback
         }
     }

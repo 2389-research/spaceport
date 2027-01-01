@@ -1,5 +1,6 @@
 // ABOUTME: Creates a workspace and a tab through the mobile controller on an isolated Herdr.
 // ABOUTME: Waits for acknowledged input ownership before checking the new destination.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 
 fn wait_for_view(session: &MobileSession, ready: impl Fn(&MobileView) -> bool) -> MobileView {

@@ -108,7 +108,9 @@ internal class SettingsScreen(private val activity: Activity, private val ui: Ph
                     activity.startActivity(Intent.createChooser(send, "Share public key"))
                 }
             }.onFailure {
-                key.text = (it as? HardwareKeyUnavailable)?.message ?: "This phone could not open its SSH key."
+                key.text = (it as? HardwareKeyUnavailable)?.message
+                    ?: (it as? PhoneKeyReadFailed)?.message
+                    ?: "This phone could not open its SSH key."
                 actions.visibility = View.GONE
                 install.visibility = View.GONE
             }

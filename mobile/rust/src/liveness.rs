@@ -1,7 +1,7 @@
 // ABOUTME: Keeps a retained phone link honest at a foreground pace.
 // ABOUTME: A probe that misses its deadline ends the link so the app reconnects.
 
-use crate::reconnect::{self, CauseNote, ReconnectCause};
+use crate::reconnect::{self, CauseNote, LinkId, ReconnectCause};
 use spaceport_client::SleepClock;
 use std::{
     future::Future,
@@ -55,14 +55,29 @@ pub(crate) enum Proof {
     Cancelled,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NotedCause {
+    Global(CauseNote),
+    #[cfg(test)]
+    Local(CauseNote),
+}
+
 /// Shared with the app; the bridge worker watches this for proof.
 pub(crate) struct Link {
+    /// Distinguishes concurrent retained links in the reconnect timeline.
+    id: LinkId,
     /// A phone opens a session from its foreground, and only there can it show a screen.
     foreground: AtomicBool,
+    /// Whether this session is parked off-screen (e.g. on Home), keeping the
+    /// quiet keepalive pace without marking the link suspect on return.
+    parked: AtomicBool,
+    /// Set once transport loss or a resume timeout retires this link, so its
+    /// standing cause survives drop for the replacement attempt on this endpoint.
+    lost: AtomicBool,
     changed: Notify,
     /// Why this link is suspect, until a probe of it answers. The note is the
     /// link's own, so a probe retires only the cause it was proving.
-    noted: Mutex<Option<CauseNote>>,
+    noted: Mutex<Option<NotedCause>>,
     /// The two clocks as they read at the last presence change, which tell a
     /// return from a return after the phone slept.
     sleep: Mutex<SleepClock>,
@@ -71,7 +86,10 @@ pub(crate) struct Link {
 impl Default for Link {
     fn default() -> Self {
         Self {
+            id: LinkId::next(),
             foreground: AtomicBool::new(true),
+            parked: AtomicBool::new(false),
+            lost: AtomicBool::new(false),
             changed: Notify::new(),
             noted: Mutex::new(None),
             sleep: Mutex::new(SleepClock::now()),
@@ -79,13 +97,65 @@ impl Default for Link {
     }
 }
 
+impl Drop for Link {
+    fn drop(&mut self) {
+        if !self.lost.load(Ordering::Acquire) {
+            if let Some(NotedCause::Global(note)) = lock(&self.noted).take() {
+                reconnect::withdraw_cause(note);
+            }
+            reconnect::withdraw_link(self.id);
+        }
+    }
+}
+
 impl Link {
+    pub(crate) fn id(&self) -> LinkId {
+        self.id
+    }
+
     pub(crate) fn presence(&self) -> AppPresence {
         if self.foreground.load(Ordering::Acquire) {
             AppPresence::Foreground
         } else {
             AppPresence::Background
         }
+    }
+
+    /// Keepalive cadence for this link: quiet whenever parked off-screen or in
+    /// the OS background, fast only while actively showing a foreground screen.
+    pub(crate) fn keepalive_interval(&self) -> Duration {
+        if self.parked.load(Ordering::Acquire) {
+            BACKGROUND_INTERVAL
+        } else {
+            self.presence().keepalive_interval()
+        }
+    }
+
+    /// Records whether this session is parked off-screen (such as on Home).
+    /// Leaving parked state while still in the foreground switches back to the
+    /// foreground keepalive cadence without marking the link suspect.
+    pub(crate) fn set_parked(&self, parked: bool) {
+        let was = self.parked.swap(parked, Ordering::AcqRel);
+        if !parked && was && self.foreground.load(Ordering::Acquire) {
+            self.changed.notify_one();
+        }
+    }
+
+    /// Records that this link ended from transport loss or a resume timeout, so
+    /// its standing cause stays available for the replacement attempt on this endpoint.
+    pub(crate) fn mark_lost(&self) {
+        self.lost.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
+
+    /// Ends a link cleanly without expecting a replacement, retiring any
+    /// standing cause and endpoint binding immediately.
+    pub(crate) fn close(&self) {
+        self.settled();
+        reconnect::withdraw_link(self.id);
     }
 
     /// Records whether the app can show the screen, reading both clocks on
@@ -139,14 +209,39 @@ impl Link {
     pub(crate) fn suspect(&self, cause: ReconnectCause) {
         let mut noted = lock(&self.noted);
         if noted.is_none() {
-            *noted = Some(reconnect::note_cause(cause));
+            *noted = Some(NotedCause::Global(reconnect::note_cause_for(
+                self.id, cause,
+            )));
         }
     }
 
     /// The link answered, so the cause named for it is spent.
     pub(crate) fn settled(&self) {
-        if let Some(note) = lock(&self.noted).take() {
+        let mut noted = lock(&self.noted);
+        if let Some(NotedCause::Global(note)) = *noted {
+            *noted = None;
             reconnect::withdraw_cause(note);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn suspect_on(
+        &self,
+        timeline: &mut reconnect::ReconnectTimeline,
+        cause: ReconnectCause,
+    ) {
+        let mut noted = lock(&self.noted);
+        if noted.is_none() {
+            *noted = Some(NotedCause::Local(timeline.note_cause_for(self.id, cause)));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn settled_on(&self, timeline: &mut reconnect::ReconnectTimeline) {
+        let mut noted = lock(&self.noted);
+        if let Some(NotedCause::Local(note)) = *noted {
+            *noted = None;
+            timeline.withdraw_cause(note);
         }
     }
 
@@ -154,7 +249,7 @@ impl Link {
     /// return or a path change. A notification that arrives with nobody
     /// waiting is kept, so an event cannot be lost before the next probe.
     pub(crate) async fn proof_due(&self) {
-        let interval = self.presence().keepalive_interval();
+        let interval = self.keepalive_interval();
         tokio::select! {
             biased;
             _ = self.changed.notified() => {}

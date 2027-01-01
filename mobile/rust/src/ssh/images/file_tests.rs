@@ -1,5 +1,6 @@
 // ABOUTME: Tests the draft transfer's basename boundary and its cancellation before network I/O.
 // ABOUTME: Confirms a shell-significant filename survives private staging as one argument.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 
 #[test]

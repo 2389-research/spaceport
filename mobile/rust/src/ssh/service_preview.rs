@@ -21,6 +21,16 @@ struct Closed {
     signal: Condvar,
 }
 
+/// Signals completion unconditionally when the preview task exits, aborts, or panics.
+struct NotifyClosed(Arc<Closed>);
+
+impl Drop for NotifyClosed {
+    fn drop(&mut self) {
+        *self.0.done.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.0.signal.notify_all();
+    }
+}
+
 struct Listening {
     stop: watch::Sender<bool>,
     closed: Arc<Closed>,
@@ -55,7 +65,10 @@ impl ServicePreview {
             stop,
             closed: Arc::clone(&closed),
         }));
+        let notify = NotifyClosed(closed);
         runtime.spawn(async move {
+            let _notify = notify;
+            let listener = listener;
             let mut clients = JoinSet::new();
             loop {
                 tokio::select! {
@@ -78,8 +91,6 @@ impl ServicePreview {
             }
             drop(listener);
             clients.shutdown().await;
-            *closed.done.lock().unwrap_or_else(|e| e.into_inner()) = true;
-            closed.signal.notify_all();
         });
         Ok(port)
     }

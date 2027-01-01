@@ -35,3 +35,11 @@ tokio = { version = "1", features = ["test-util"] }
 [profile.dev]
 debug = 0
 incremental = false
+
+[lints.rust]
+unsafe_code = "deny"
+unused_qualifications = "deny"
+
+[lints.clippy]
+expect_used = "deny"
+unwrap_used = "deny"

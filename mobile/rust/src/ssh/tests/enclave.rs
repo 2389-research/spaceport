@@ -111,3 +111,17 @@ fn external_auth_requires_a_signature_from_the_current_attempt() {
     assert!(first.authenticated(AuthResult::Success));
     assert!(!attempt().authenticated(AuthResult::Success));
 }
+
+#[test]
+fn unexpected_callback_error_maps_to_key_error_without_panicking() {
+    let error = SshError::from(uniffi::UnexpectedUniFFICallbackError::new(
+        "android keystore provider exception",
+    ));
+    assert!(matches!(error, SshError::Key));
+
+    let converted =
+        <SshError as uniffi::ConvertError<crate::UniFfiTag>>::try_convert_unexpected_callback_error(
+            uniffi::UnexpectedUniFFICallbackError::new("swift enclave failure"),
+        );
+    assert!(matches!(converted, Ok(SshError::Key)));
+}

@@ -2,9 +2,9 @@
 // ABOUTME: A step clock gives every stage duration without waiting on time.
 use super::*;
 use crate::reconnect::{
-    Clock, ReconnectCause, ReconnectFailure, ReconnectStage, ReconnectTimeline,
+    Clock, EndpointKey, LinkId, ReconnectCause, ReconnectFailure, ReconnectStage, ReconnectTimeline,
 };
-use crate::ssh::SshError;
+use crate::ssh::{SshError, SshHost};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -36,7 +36,7 @@ fn timeline(capacity: usize) -> (ReconnectTimeline, Arc<StepClock>) {
 fn report_stays_empty_until_an_attempt_reaches_a_verdict() {
     let (mut timeline, clock) = timeline(4);
     assert_eq!(timeline.report(), "");
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     clock.advance(50);
     timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
     assert_eq!(timeline.report(), "");
@@ -45,7 +45,7 @@ fn report_stays_empty_until_an_attempt_reaches_a_verdict() {
 #[test]
 fn a_full_attempt_reports_every_stage_and_the_total() {
     let (mut timeline, clock) = timeline(4);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     clock.advance(120);
     timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
     clock.advance(480);
@@ -70,7 +70,7 @@ fn a_full_attempt_reports_every_stage_and_the_total() {
 #[test]
 fn a_failed_attempt_names_the_stage_it_stopped_in() {
     let (mut timeline, clock) = timeline(4);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     clock.advance(90);
     timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
     clock.advance(520);
@@ -90,7 +90,7 @@ fn a_failed_attempt_names_the_stage_it_stopped_in() {
 #[test]
 fn an_attempt_that_never_reaches_a_snapshot_fails_at_the_snapshot_stage() {
     let (mut timeline, clock) = timeline(4);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     clock.advance(120);
     timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
     clock.advance(480);
@@ -114,7 +114,7 @@ fn an_attempt_that_never_reaches_a_snapshot_fails_at_the_snapshot_stage() {
 #[test]
 fn a_failure_before_tcp_connect_names_the_tcp_stage() {
     let (mut timeline, _) = timeline(4);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     timeline.failed(Some(attempt), ReconnectFailure::Transport);
     assert_eq!(
         timeline.report(),
@@ -129,7 +129,7 @@ fn a_failure_before_tcp_connect_names_the_tcp_stage() {
 #[test]
 fn a_late_failure_cannot_overwrite_the_verdict() {
     let (mut timeline, clock) = timeline(4);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     clock.advance(200);
     timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
     timeline.succeeded(Some(attempt));
@@ -147,9 +147,9 @@ fn a_late_failure_cannot_overwrite_the_verdict() {
 #[test]
 fn marks_from_another_attempt_cannot_reach_the_active_one() {
     let (mut timeline, clock) = timeline(4);
-    let superseded = timeline.begin();
+    let superseded = timeline.begin(None);
     timeline.failed(Some(superseded), ReconnectFailure::Bridge);
-    let active = timeline.begin();
+    let active = timeline.begin(None);
     clock.advance(100);
     // A roster refresh or host check carries no attempt, and a caller that was
     // told to stop carries the one the session has already replaced.
@@ -185,7 +185,7 @@ fn work_outside_an_attempt_records_nothing() {
 fn the_window_evicts_the_oldest_attempt() {
     let (mut timeline, clock) = timeline(2);
     for duration in [10, 20, 30] {
-        let attempt = timeline.begin();
+        let attempt = timeline.begin(None);
         clock.advance(duration);
         timeline.succeeded(Some(attempt));
     }
@@ -206,10 +206,11 @@ fn the_window_evicts_the_oldest_attempt() {
 #[test]
 fn a_superseded_attempt_keeps_its_record_without_a_verdict() {
     let (mut timeline, clock) = timeline(4);
-    let superseded = timeline.begin();
+    let superseded = timeline.begin(None);
     clock.advance(75);
     timeline.mark(Some(superseded), ReconnectStage::TcpConnect);
-    let active = timeline.begin();
+    timeline.discard(Some(superseded));
+    let active = timeline.begin(None);
     assert_eq!(
         timeline.report(),
         concat!(
@@ -236,7 +237,7 @@ fn a_superseded_attempt_keeps_its_record_without_a_verdict() {
 #[test]
 fn a_failed_attempt_reports_the_category_and_no_fingerprint() {
     let (mut timeline, clock) = timeline(4);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     clock.advance(400);
     timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
     clock.advance(200);
@@ -252,7 +253,7 @@ fn a_failed_attempt_reports_the_category_and_no_fingerprint() {
 #[test]
 fn a_deliberately_dropped_attempt_is_replaced_rather_than_failed() {
     let (mut timeline, clock) = timeline(4);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(None);
     clock.advance(75);
     timeline.mark(Some(attempt), ReconnectStage::TcpConnect);
     timeline.discard(Some(attempt));
@@ -271,9 +272,9 @@ fn a_deliberately_dropped_attempt_is_replaced_rather_than_failed() {
 #[test]
 fn a_discard_from_another_attempt_cannot_end_the_active_one() {
     let (mut timeline, clock) = timeline(4);
-    let superseded = timeline.begin();
+    let superseded = timeline.begin(None);
     timeline.discard(Some(superseded));
-    let active = timeline.begin();
+    let active = timeline.begin(None);
     clock.advance(80);
     timeline.discard(Some(superseded));
     clock.advance(20);
@@ -293,11 +294,11 @@ fn a_discard_from_another_attempt_cannot_end_the_active_one() {
 #[test]
 fn a_named_cause_opens_the_next_attempt_and_says_why() {
     let (mut timeline, clock) = timeline(4);
-    let first = timeline.begin();
+    let first = timeline.begin(None);
     clock.advance(100);
     timeline.succeeded(Some(first));
     timeline.note_cause(ReconnectCause::NetworkChange);
-    let second = timeline.begin();
+    let second = timeline.begin(Some(LinkId::DEFAULT));
     clock.advance(240);
     timeline.succeeded(Some(second));
     assert_eq!(
@@ -319,7 +320,7 @@ fn the_first_cause_stands_while_the_link_is_still_unproven() {
     // The probe that then finds the link dead names its own cause too, and the
     // attempt that follows still reads as the resume that made the link suspect.
     timeline.note_cause(ReconnectCause::KeepaliveExpired);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(Some(LinkId::DEFAULT));
     clock.advance(70);
     timeline.failed(Some(attempt), ReconnectFailure::Transport);
     assert_eq!(
@@ -335,12 +336,12 @@ fn the_first_cause_stands_while_the_link_is_still_unproven() {
 #[test]
 fn a_probe_that_answers_withdraws_the_cause_it_was_proving() {
     let (mut timeline, clock) = timeline(4);
-    let first = timeline.begin();
+    let first = timeline.begin(None);
     clock.advance(90);
     timeline.succeeded(Some(first));
     let note = timeline.note_cause(ReconnectCause::NetworkChange);
     timeline.withdraw_cause(note);
-    let second = timeline.begin();
+    let second = timeline.begin(Some(LinkId::DEFAULT));
     clock.advance(60);
     timeline.succeeded(Some(second));
     assert_eq!(
@@ -362,7 +363,7 @@ fn a_withdrawn_note_cannot_clear_the_cause_that_replaced_it() {
     timeline.withdraw_cause(stale);
     timeline.note_cause(ReconnectCause::KeepaliveExpired);
     timeline.withdraw_cause(stale);
-    let attempt = timeline.begin();
+    let attempt = timeline.begin(Some(LinkId::DEFAULT));
     clock.advance(40);
     timeline.succeeded(Some(attempt));
     assert!(
@@ -380,10 +381,10 @@ fn a_link_names_the_next_attempt_and_a_probe_retires_its_own_cause() {
     let link = crate::liveness::Link::default();
     link.suspect(ReconnectCause::NetworkChange);
     link.settled();
-    let answered = crate::reconnect::begin_attempt();
+    let answered = crate::reconnect::begin_attempt(Some(link.id()));
     crate::reconnect::attempt_succeeded(Some(answered));
     link.suspect(ReconnectCause::KeepaliveExpired);
-    let silent = crate::reconnect::begin_attempt();
+    let silent = crate::reconnect::begin_attempt(Some(link.id()));
     crate::reconnect::attempt_succeeded(Some(silent));
     let report = crate::reconnect::diagnostic_reconnect_timeline();
     assert!(report.contains("initial connect: connected in"), "{report}");
@@ -392,4 +393,146 @@ fn a_link_names_the_next_attempt_and_a_probe_retires_its_own_cause() {
         "{report}"
     );
     assert!(!report.contains("network changed"), "{report}");
+}
+
+#[test]
+fn concurrent_links_and_attempts_do_not_erase_or_abandon_each_other() {
+    let (mut timeline, clock) = timeline(4);
+    let link_a = crate::liveness::Link::default();
+    let link_b = crate::liveness::Link::default();
+
+    // Both retained links observe the same network change; link B's probe answers
+    // while link A still needs to reconnect.
+    link_a.suspect_on(&mut timeline, ReconnectCause::NetworkChange);
+    link_b.suspect_on(&mut timeline, ReconnectCause::AppResume);
+    link_b.settled_on(&mut timeline);
+
+    // Concurrent attempts from two sessions run without abandoning each other.
+    let attempt_a = timeline.begin(Some(link_a.id()));
+    clock.advance(50);
+    let attempt_b = timeline.begin(Some(link_b.id()));
+    assert_eq!(timeline.report(), "");
+
+    clock.advance(40);
+    timeline.mark(Some(attempt_a), ReconnectStage::TcpConnect);
+    clock.advance(30);
+    timeline.mark(Some(attempt_b), ReconnectStage::TcpConnect);
+    clock.advance(20);
+    timeline.succeeded(Some(attempt_b));
+    clock.advance(10);
+    timeline.succeeded(Some(attempt_a));
+
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (2 recent attempts, oldest first):\n",
+            "1. initial connect: connected in 90 ms\n",
+            "   tcp 70 ms, first snapshot 20 ms\n",
+            "2. network changed: connected in 150 ms\n",
+            "   tcp 90 ms, first snapshot 60 ms"
+        )
+    );
+}
+
+fn endpoint(host: &str) -> EndpointKey {
+    EndpointKey::new(
+        &SshHost {
+            hostname: host.into(),
+            port: 22,
+            username: "dev".into(),
+            fingerprint: Some(format!("SHA256:{host}")),
+        },
+        "default",
+    )
+}
+
+#[test]
+fn another_link_does_not_inherit_a_closed_or_dropped_links_cause() {
+    let (mut timeline, clock) = timeline(4);
+    let link_b = crate::liveness::Link::default();
+    let link_c = crate::liveness::Link::default();
+
+    // Link B notes a cause and closes without reconnecting; link C must not inherit it.
+    link_b.suspect_on(&mut timeline, ReconnectCause::NetworkChange);
+    let attempt_c = timeline.begin(Some(link_c.id()));
+    clock.advance(30);
+    timeline.succeeded(Some(attempt_c));
+
+    timeline.withdraw_link(link_b.id());
+    let after_close = timeline.begin(Some(link_b.id()));
+    clock.advance(20);
+    timeline.succeeded(Some(after_close));
+
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (2 recent attempts, oldest first):\n",
+            "1. initial connect: connected in 30 ms\n",
+            "   first snapshot 30 ms\n",
+            "2. transport error: connected in 20 ms\n",
+            "   first snapshot 20 ms"
+        )
+    );
+}
+
+#[test]
+fn dropping_a_link_cleans_up_its_cause_and_endpoints_keep_causes_isolated() {
+    let (mut timeline, clock) = timeline(4);
+    let host_a = endpoint("host-a.example");
+    let host_b = endpoint("host-b.example");
+    let host_c = endpoint("host-c.example");
+
+    let link_a = crate::liveness::Link::default();
+    let a1 = timeline.begin_for_endpoint(host_a.clone(), link_a.id());
+    clock.advance(10);
+    timeline.succeeded(Some(a1));
+
+    let link_b = crate::liveness::Link::default();
+    let b1 = timeline.begin_for_endpoint(host_b.clone(), link_b.id());
+    clock.advance(10);
+    timeline.succeeded(Some(b1));
+
+    // Link A becomes suspect after transport loss; link B becomes suspect and closes.
+    link_a.suspect_on(&mut timeline, ReconnectCause::AppResume);
+    link_b.suspect_on(&mut timeline, ReconnectCause::NetworkChange);
+    timeline.withdraw_link(link_b.id());
+
+    // Opening host C must inherit neither A's nor B's cause.
+    let link_c = crate::liveness::Link::default();
+    let c1 = timeline.begin_for_endpoint(host_c, link_c.id());
+    clock.advance(15);
+    timeline.succeeded(Some(c1));
+
+    // Reconnecting host A still takes A's own standing cause.
+    let link_a2 = crate::liveness::Link::default();
+    let a2 = timeline.begin_for_endpoint(host_a, link_a2.id());
+    clock.advance(25);
+    timeline.succeeded(Some(a2));
+
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (4 recent attempts, oldest first):\n",
+            "1. initial connect: connected in 10 ms\n",
+            "   first snapshot 10 ms\n",
+            "2. transport error: connected in 10 ms\n",
+            "   first snapshot 10 ms\n",
+            "3. transport error: connected in 15 ms\n",
+            "   first snapshot 15 ms\n",
+            "4. app resumed: connected in 25 ms\n",
+            "   first snapshot 25 ms"
+        )
+    );
+
+    // On the process-wide timeline, dropping an un-lost link withdraws its own cause.
+    let _turn = timeline_turn();
+    let dropped_b = crate::liveness::Link::default();
+    let dropped_b_id = dropped_b.id();
+    dropped_b.suspect(ReconnectCause::Slept);
+    drop(dropped_b);
+
+    let after_drop = crate::reconnect::begin_attempt(Some(dropped_b_id));
+    crate::reconnect::attempt_succeeded(Some(after_drop));
+    let report = crate::reconnect::diagnostic_reconnect_timeline();
+    assert!(!report.contains("slept"), "{report}");
 }

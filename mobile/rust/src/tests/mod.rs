@@ -1,5 +1,6 @@
 // ABOUTME: Exercises mobile projection using desktop protocol fixtures.
 // ABOUTME: Verifies stale input, selected terminal geometry and navigation fences.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use spaceport_client::protocol::*;
 use std::sync::Arc;
