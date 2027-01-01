@@ -279,7 +279,7 @@ fn gridline_is_style_twelve_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
-    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(
         Style::Gridline.metrics(Density::Expanded),
         gridline::EXPANDED

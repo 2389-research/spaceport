@@ -461,6 +461,70 @@ fn a_rosewindow_plate_fades_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert!(cx.debug_bounds("identity-project").is_some());
 }
 
+/// Primary's little rule turns on the expanded plate while a working agent's
+/// badge holds an accepted dye, and stands still on the folded tab, without a
+/// dye, when covered, or when the plate may not animate (PRD §41: "Spin only
+/// the little rule on the lower disc").
+#[gpui::test]
+fn a_primary_plate_spins_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let primary = Treatment::new(16).unwrap();
+    let (view, cx) = window_with(141, 46, primary, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Primary plate with a dye turns its rule"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its study at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no study to turn"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the study its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(362.));
+    assert_eq!(plate.size.height, px(104.));
+    assert!(cx.debug_bounds("identity-primary").is_some());
+    // Advancing the corner's clock never moves the words or the study: only
+    // the little rule inside the canvas moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
 /// A Confetti plate bounces its motif only while it is expanded and has a
 /// motif: its folded tab draws the motif at rest on the same backing, and a
 /// covered badge or a plate with no accepted slot asks for no frames (ID-05,
@@ -517,6 +581,132 @@ fn a_confetti_plate_bounces_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert!(cx.debug_bounds("identity-confetti").is_some());
     // Advancing the corner's clock never moves the words or the art box: only
     // the motif inside the canvas bounces.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
+/// A Flyback plate sweeps its second hand only while it is expanded and has an
+/// accepted dye: its folded tab drops the sweep hand, and a covered badge or a
+/// plate with no dye asks for no frames (ID-05, MT-02, PRD §47).
+#[gpui::test]
+fn a_flyback_plate_sweeps_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let flyback = Treatment::new(22).unwrap();
+    let (view, cx) = window_with(141, 46, flyback, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            flyback,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Flyback plate with a dye sweeps its hand"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            flyback,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab drops the sweep hand"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            flyback,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no chronograph to sweep"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            flyback,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the sweep hand its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(370.));
+    assert_eq!(plate.size.height, px(116.));
+    assert!(cx.debug_bounds("identity-flyback").is_some());
+    // Advancing the corner's clock never moves the words or the watch: only the
+    // sweep hand inside the canvas moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-flyback-rule").is_some());
+}
+
+/// Patchbay's lamp strip chases one lamp at a time on the expanded plate while
+/// a working agent's badge holds an accepted dye, and stands still on the
+/// folded tab, without a dye, when covered, or when the plate may not animate
+/// (PRD §49: "Only the independent lamp strip chases").
+#[gpui::test]
+fn a_patchbay_plate_chases_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let patchbay = Treatment::new(24).unwrap();
+    let (view, cx) = window_with(143, 48, patchbay, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Patchbay plate with a dye chases its lamps"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its runs at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no patched lamps"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the lamps their next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(382.));
+    assert_eq!(plate.size.height, px(111.));
+    assert!(cx.debug_bounds("identity-patchbay").is_some());
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

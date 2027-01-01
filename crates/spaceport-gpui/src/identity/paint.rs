@@ -25,9 +25,10 @@
 //! Which field a treatment's plate stands on is the treatment's own: Callsign,
 //! Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
-//! glass (PRD §39) and Punchcard, Gridline, Cassette and Confetti always draw
-//! their pale stock (PRD §32, §37, §40, §44), so those materials are derived on
-//! the field their sheet states whichever theme the window is in.
+//! glass (PRD §39), Flyback its dark chronograph stock (PRD §47) and Punchcard,
+//! Gridline, Cassette and Confetti always draw their pale stock (PRD §32, §37,
+//! §40, §44), so those materials are derived on the field their sheet states
+//! whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -77,8 +78,8 @@ pub(crate) struct Ink<'a> {
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
     /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
-    /// Cassette's teeth and Confetti's motif read it; Callsign, Waybill, Ex
-    /// Libris and Gridline are frozen.
+    /// Cassette's teeth, Confetti's motif and Flyback's sweep hand read it;
+    /// Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -117,11 +118,14 @@ pub(crate) fn badge(
         Style::Departures => super::departures::body(placement, metrics, reading, ink, plate),
         Style::Waterfall => super::waterfall::body(placement, metrics, reading, ink, plate),
         Style::ExLibris => super::exlibris::body(placement, metrics, reading, ink, plate),
+        Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
+        Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
         Style::Gridline => super::gridline::body(placement, metrics, reading, ink, plate),
         Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
         Style::Confetti => super::confetti::body(placement, metrics, reading, ink, plate),
+        Style::Flyback => super::flyback::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -257,17 +261,20 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 }
 
 /// The field the treatment's plate stands on: Orrery, Sprite, Relief,
-/// Departures, Waterfall and Rose Window always draw their dark plate (PRD
-/// §28, §29, §33, §34, §35, §39: the Atlas `newInk` `dark` for `k = 13` is in
-/// `[7,8,9,13]`, true in both themes); Punchcard always draws its warm stock
-/// card on a pale field (PRD §32); Gridline always draws its off-white stock
-/// (PRD §37; the Atlas `newInk` `dark` is false for `k = 11` in both themes);
-/// Cassette always draws its pale stock (PRD §40; the Atlas `newInk` `dark` is
-/// false for `k = 14` in both themes); Confetti draws its light paper field in
-/// both themes (PRD §44); and Callsign, Waybill, Silk, Pennant, Ex Libris and
-/// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
-/// paper in a light theme and on its deep ground in a dark one; PRD §38: the
-/// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
+/// Departures, Waterfall, Rose Window and Flyback always draw their dark plate
+/// (PRD §28, §29, §33, §34, §35, §39: the Atlas `newInk` `dark` for `k = 13` is
+/// in `[7,8,9,13]`, true in both themes; PRD §47: the Atlas `volumeInk` for
+/// `k = 21` reads `lum(#101d29) < .32`, so its stock is dark in both themes);
+/// Punchcard always draws its warm stock card on a pale field (PRD §32);
+/// Gridline always draws its off-white stock (PRD §37; the Atlas `newInk`
+/// `dark` is false for `k = 11` in both themes); Cassette always draws its pale
+/// stock (PRD §40; the Atlas `newInk` `dark` is false for `k = 14` in both
+/// themes); Confetti draws its light paper field in both themes (PRD §44);
+/// Primary and Patchbay draw their pale study plates (PRD §41, §49); and
+/// Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of
+/// the interface (PRD §36: Ex Libris draws on book paper in a light theme and
+/// on its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
+/// `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -275,8 +282,14 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Relief
         | Style::Departures
         | Style::Waterfall
-        | Style::RoseWindow => Field::Deep,
-        Style::Punchcard | Style::Gridline | Style::Cassette | Style::Confetti => Field::Pale,
+        | Style::RoseWindow
+        | Style::Flyback => Field::Deep,
+        Style::Punchcard
+        | Style::Gridline
+        | Style::Cassette
+        | Style::Primary
+        | Style::Confetti
+        | Style::Patchbay => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -309,7 +322,12 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
         Style::Truss => super::truss::stock(wash, ink.color_mode, field),
         Style::Cassette => super::cassette::stock(wash, ink.color_mode),
+        Style::Primary => {
+            super::primary::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
+        }
         Style::Confetti => super::confetti::stock(wash, ink.color_mode),
+        Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),
+        Style::Patchbay => super::patchbay::stock(wash, ink.color_mode, field),
         _ => wash,
     })
 }
