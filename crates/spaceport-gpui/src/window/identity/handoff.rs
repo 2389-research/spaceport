@@ -88,12 +88,12 @@ impl SpaceportWindow {
     /// field, Interchange's marker, Flyback's sweep hand, Contact Sheet's
     /// glint, Patchbay's chasing lamps, Phase Portrait's moving point,
     /// Herbarium's sprig, Breakwater's foreground sea, Bower's medallions,
-    /// Two Pass's knockout stripes and Fair Isle's bright stitch do so only on
-    /// the expanded plate, their folded tabs drawing no motion. They ask for
-    /// the corner's frames as a travel
-    /// does (ID-05, MT-02, PRD §28–§35, §38–§40, §43–§53, §55, §59). Ex Libris
-    /// holds its engraving still and Gridline its livery: neither asks for
-    /// frames (PRD §36, §37).
+    /// Gold Seam's diagonal glint, Fair Isle's bright stitch and Palace's
+    /// chasing bulbs do so only on the expanded plate, their folded tabs
+    /// drawing no motion. They ask for the corner's frames as a travel
+    /// does (ID-05, MT-02, PRD §28–§35, §38–§40, §43–§55). Ex Libris holds
+    /// its engraving still and Gridline its livery: neither asks for frames
+    /// (PRD §36, §37).
     pub(crate) fn identity_spinning(
         &self,
         treatment: Treatment,
@@ -125,7 +125,9 @@ impl SpaceportWindow {
             | Style::Herbarium
             | Style::Breakwater
             | Style::Bower
+            | Style::GoldSeam
             | Style::FairIsle
+            | Style::Palace
             | Style::TwoPass => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };

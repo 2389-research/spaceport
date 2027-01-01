@@ -96,6 +96,10 @@
 //! - [`departures`] is treatment 09's drawing (PRD §34): a 379 × 92 px dark
 //!   board with split-flap project cells, the host on its lower rail, an arrow
 //!   in its housing and six lamps at two steps a second.
+//! - [`twopass`] is treatment 34's drawing (PRD §59, Atlas `volumeArt`
+//!   `ix = 18`): a 375 × 106 px two-ink plate with a solid dyed disc, a 517-dot
+//!   graduated halftone, knockout stripes swinging ±6 units at 0.84 rad/s, and
+//!   the folded tab's two offset discs and paper lines.
 //! - [`waterfall`] is treatment 10's drawing (PRD §35): a 372 × 112 px dark
 //!   spectrum plate with 122 frequency columns in a reserved lower strip, five
 //!   meter marks beside the heading and a white playhead that sweeps them in
@@ -184,14 +188,20 @@
 //!   field, a paper label of solid ground behind the centred project and host
 //!   lines with a double gold border, two medallions whose blossoms swing, and
 //!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
+//! - [`goldseam`] is treatment 29's drawing (PRD §54, Atlas `volumeArt`
+//!   `ix = 13`): a 368 × 104 px kintsugi plate clipped by `.folio.t28`, 63
+//!   glaze speckles and `F + 2` main repairs with three stray boundary seams
+//!   of the dyed gold, a glint of radius 15 along the long diagonal, and the
+//!   folded tab's `F + 2` cracks.
 //! - [`fairisle`] is treatment 30's drawing (D3.30, Atlas `volumeArt`
 //!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
 //!   bright stitch walking its top band at 8 columns a second, and the folded
 //!   tab's mini star.
-//! - [`twopass`] is treatment 34's drawing (PRD §59, Atlas `volumeArt`
-//!   `ix = 18`): a 375 × 106 px two-ink plate with a solid dyed disc, a 517-dot
-//!   graduated halftone, knockout stripes swinging ±6 units at 0.84 rad/s, and
-//!   the folded tab's two offset discs and paper lines.
+//! - [`palace`] is treatment 33's drawing (D3.33, Atlas `volumeArt`
+//!   `ix = 17`): a 390 × 117 px stepped marquee plate with `1 + C` frames, two
+//!   five-bar fans, the centred host above the project and ordinal line and a
+//!   chase of 29 bulbs at eight steps a second, and the folded tab's mini fan
+//!   with `C` dark crossbands and its inset accent outline.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -260,6 +270,10 @@ pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 29's gold seam: the clipped kintsugi plate, its 63 glaze
+/// speckles, the repair network, the diagonal glint and the folded tab's
+/// cracks (#1993).
+pub(crate) mod goldseam;
 /// Treatment 12's gridline: the slanted number panel, livery, racing stripe
 /// and folded grid (#1844).
 pub(crate) mod gridline;
@@ -301,6 +315,9 @@ pub(crate) mod outline;
 )]
 pub(crate) mod owner;
 pub(crate) mod paint;
+/// Treatment 33's palace: the stepped marquee plate, its frames, fans, chasing
+/// bulbs and folded fan with crossbands (#1997).
+pub(crate) mod palace;
 pub(crate) mod palette;
 pub(crate) mod patchbay;
 /// Treatment 06's pennant: the flag cloth, its seam and second-ink strip and

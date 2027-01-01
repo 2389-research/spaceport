@@ -537,17 +537,17 @@ fn the_project_is_fitted_to_the_atlas_190_column() {
 
 #[test]
 fn twopass_is_style_thirty_four_and_pins_the_sibling_fallbacks() {
-    // Treatment 34 is Two Pass, 33 stays Callsign (no study is merged at 33),
-    // 35 stays Callsign (Raster Rush is not on main yet), 32 and 36 keep
-    // Callsign until their studies land, and 30 is Fair Isle.
+    // Treatment 34 is Two Pass; 33 is Palace, 35 stays Callsign (Raster Rush
+    // is not on main yet), 32/31/36 keep Callsign until their studies land,
+    // 30 is Fair Isle and 29 is Gold Seam.
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
-    assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);
-    assert_eq!(Style::of(Treatment::new(29).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(29).unwrap()), Style::GoldSeam);
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
