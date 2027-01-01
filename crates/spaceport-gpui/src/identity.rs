@@ -132,6 +132,11 @@
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
 //!   `0.67 + C·π/2` and a sweep hand turning at 0.77 rad/s, and the folded
 //!   tab's 12-unit rim at rest.
+//! - [`contactsheet`] is treatment 23's drawing (PRD §48): a 387 × 109 px 35 mm
+//!   film plate with two sprocket-hole rows, a 121 × 70 picture aperture of
+//!   sky, sun, three terrain bands, `1 + F` trees and 680 fixed grain
+//!   particles, a 26-unit glint sweeping the aperture at 41 units a second, and
+//!   the folded tab's mountain, sun and `C` knockout bands.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -156,6 +161,9 @@ pub(crate) mod cache;
 /// window of two reels and the folded tab's single reel (#1847).
 pub(crate) mod cassette;
 pub(crate) mod collision;
+/// Treatment 23's contact sheet: the 35 mm film plate, its aperture, sun,
+/// terrain, trees, grain, glint and folded tab (#1951).
+pub(crate) mod contactsheet;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
 pub(crate) mod degrade;

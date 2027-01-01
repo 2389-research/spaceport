@@ -650,3 +650,69 @@ fn a_patchbay_plate_chases_only_expanded_with_art_under_a_working_agent(cx: &mut
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
 }
+
+/// Contact Sheet's glint sweeps the expanded plate while a working agent's
+/// badge holds an accepted dye, and stands still on the folded tab, without a
+/// dye, when covered, or when the plate may not animate (PRD §48: "Sweep a
+/// 26-unit glint across the aperture only").
+#[gpui::test]
+fn a_contactsheet_plate_sweeps_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let contactsheet = Treatment::new(23).unwrap();
+    let (view, cx) = window_with(141, 46, contactsheet, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Contact Sheet plate with a dye sweeps its glint"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its mini landscape at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no film to sweep"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the glint its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(387.));
+    assert_eq!(plate.size.height, px(109.));
+    assert!(cx.debug_bounds("identity-contactsheet").is_some());
+    // Advancing the corner's clock never moves the words or the film plate:
+    // only the glint inside the aperture moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
