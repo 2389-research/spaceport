@@ -266,7 +266,7 @@ fn exlibris_is_style_eleven_and_keeps_its_own_lead_trail_and_pad() {
     // are their own: 10 is Waterfall, 12 is Gridline, 13 is Truss, 14 is Rose
     // Window, 15 is Cassette, 16 is Primary, 20 is Afterimage, 21 is
     // Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
-    // 17–19 are not drawn yet.
+    // 17 is International, 18 is Broadside and 19 is not drawn yet.
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
@@ -275,9 +275,10 @@ fn exlibris_is_style_eleven_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
     // Window, 15 is Cassette, 16 is Primary, 20 is Afterimage, 21 is
     // Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
-    // 17–19 are not drawn yet.
+    // 17 is International, 18 is Broadside and 19 is not drawn yet.
     assert_eq!(
         Style::ExLibris.metrics(Density::Expanded),
         exlibris::EXPANDED

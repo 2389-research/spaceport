@@ -127,6 +127,12 @@
 //!   contrasting ink, the five forms (`F`) with their four cuts (`C`), the
 //!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
 //!   heavy baseline with its square bites.
+//! - [`international`] is treatment 17's drawing (PRD §42): a 336 × 96 px
+//!   square Swiss-typographic plate with the host oversized at the left, the
+//!   project under it, a full-height 90 px dye block on the right carrying the
+//!   reversed ordinal and `F`'s × `1 + C` rule matrix, a short registration bar
+//!   with a narrow knockout moving through it at 12 px/s, and the folded tab's
+//!   25 × 22 matrix at rest.
 //! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
 //!   Constructivist plate following the Atlas `volumeArt` `ix = 2` branch, with
 //!   a 52 px dyed disc, an ink slab, a dye band, a −0.172 radian ink title box
@@ -232,6 +238,10 @@ pub(crate) mod hash;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;
+/// Treatment 17's international: the oversized host, the full-height dye block
+/// carrying the ordinal and rules matrix, the registration bar with its moving
+/// knockout and the folded tab's matrix (#1945).
+pub(crate) mod international;
 pub(crate) mod label;
 #[allow(
     dead_code,

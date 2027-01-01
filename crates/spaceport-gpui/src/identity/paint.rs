@@ -81,8 +81,9 @@ pub(crate) struct Ink<'a> {
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
     /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
-    /// Cassette's teeth, Broadside's paper wedge, Confetti's motif, Afterimage's
-    /// checker field, Interchange's marker, Flyback's sweep hand, Contact
+    /// Cassette's teeth, International's knockout, Broadside's paper wedge,
+    /// Confetti's motif, Afterimage's checker field, Interchange's marker,
+    /// Flyback's sweep hand, Contact
     /// Sheet's glint, Patchbay's chasing lamps and Phase Portrait's moving
     /// point read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
@@ -128,6 +129,7 @@ pub(crate) fn badge(
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
         Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
+        Style::International => super::international::body(placement, metrics, reading, ink, plate),
         Style::Broadside => super::broadside::body(placement, metrics, reading, ink, plate),
         Style::Confetti => super::confetti::body(placement, metrics, reading, ink, plate),
         Style::Afterimage => super::afterimage::body(placement, metrics, reading, ink, plate),
@@ -139,11 +141,16 @@ pub(crate) fn badge(
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
-    // Punchcard's cut-corner card, Gridline's cut leading edge and Broadside's
-    // clipped `.folio.t17` plate.
+    // Punchcard's cut-corner card, Gridline's cut leading edge, International's
+    // square plate and Broadside's clipped `.folio.t17` plate.
     let own_plate = matches!(
         style,
-        Style::Sprite | Style::Pennant | Style::Punchcard | Style::Gridline | Style::Broadside
+        Style::Sprite
+            | Style::Pennant
+            | Style::Punchcard
+            | Style::Gridline
+            | Style::Broadside
+            | Style::International
     ) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
@@ -308,6 +315,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Gridline
         | Style::Cassette
         | Style::Primary
+        | Style::International
         | Style::Broadside
         | Style::Confetti
         | Style::Afterimage
@@ -348,6 +356,9 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             super::primary::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
         }
         Style::Broadside => super::broadside::stock(wash, ink.color_mode),
+        Style::International => {
+            super::international::stock(wash, ink.color_mode, crate::caption::dark(ink.theme))
+        }
         Style::Confetti => super::confetti::stock(wash, ink.color_mode),
         Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),

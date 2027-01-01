@@ -800,7 +800,7 @@ fn confetti_is_style_nineteen_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
-    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
     assert_eq!(
         Style::Confetti.metrics(Density::Expanded),
         confetti::EXPANDED
