@@ -256,6 +256,12 @@
 //!   icon selected by `C` and `F` and a violet pointer that bobs at 2 rad/s;
 //!   its folded tab is the shared strip with the raised system button, a mini
 //!   icon, a right title button and the compact line capped at 115 units.
+//! - [`photon`] is treatment 43's drawing (D4.43, Atlas `vintageArt` `i = 7`):
+//!   a 374 × 106 px QNX Neutrino console with a three-stop gradient header, a
+//!   recessed host field, three round title controls and a shade bar, a
+//!   nine-cell World View Workplace map wired by `E = F + 5C`, eight
+//!   independent activity bars, and the folded tab's 20 px wired grid and
+//!   shared line.
 //! - [`inspector`] is treatment 44's drawing (Atlas `vintageArt` `i = 8`): a
 //!   345 × 98 px NeXTSTEP inspector with a black panel, an 80 × 80 application
 //!   tile carrying the desktop icon, a close box, a grey right recess, a white
@@ -404,6 +410,10 @@ pub(crate) mod permutation;
 /// Treatment 25's phase portrait: the scope, graticule, phase curve and moving
 /// point, and the folded tab's curve (#1953).
 pub(crate) mod phaseportrait;
+/// Treatment 43's Photon: the gradient QNX console, recessed host field,
+/// nine-cell Workplace map, controls, activity bars and folded wired grid
+/// (#2026).
+pub(crate) mod photon;
 /// Treatment 40's Pinstripe: the pinstriped sheet, the title ramp, the glass
 /// lamps, the bead housing and arrangements, and the moving barber pole
 /// (#2023).

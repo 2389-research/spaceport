@@ -34,8 +34,9 @@
 //! stock (PRD §54: the Atlas `volumeInk` `k = 28` reads `lum(#163531) < .32`),
 //! and Punchcard, Gridline,
 //! Cassette, Primary, Broadside, Confetti and Afterimage always draw their
-//! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so those materials are
-//! derived on the field their sheet states whichever theme the window is in.
+//! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), and Photon its pale
+//! console field (PRD §68), so those materials are derived on the field their
+//! sheet states whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -93,8 +94,8 @@ pub(crate) struct Ink<'a> {
     /// Isle's bright stitch, Cut & Paste's underline, Palace's chasing bulbs
     /// Raster Rush's scrolling grid and glint, WindowShade's activity light,
     /// Workbench's busy wheel, Tracker's three-bar meter, Pinstripe's barber
-    /// pole, Workplace's pointer and Inspector's status light read it; Callsign,
-    /// Waybill, Ex Libris and
+    /// pole, Workplace's pointer, Photon's activity bars and Inspector's status
+    /// light read it; Callsign, Waybill, Ex Libris and
     /// Gridline are frozen.
     pub(crate) animates: bool,
 }
@@ -163,28 +164,31 @@ pub(crate) fn badge(
         Style::Tracker => super::tracker::body(placement, metrics, reading, ink, plate),
         Style::Pinstripe => super::pinstripe::body(placement, metrics, reading, ink, plate),
         Style::Workplace => super::workplace::body(placement, metrics, reading, ink, plate),
+        Style::Photon => super::photon::body(placement, metrics, reading, ink, plate),
         Style::Inspector => super::inspector::body(placement, metrics, reading, ink, plate),
     };
-    // A treatment whose plate is not the rounded box draws its own outline in
-    // its body: Sprite's stepped chassis, Pennant's notched flag plate,
-    // Punchcard's cut-corner card, Gridline's cut leading edge, International's
-    // square plate, Broadside's clipped `.folio.t17` plate, Bower's clipped
-    // `.folio.t27` plate, Gold Seam's clipped `.folio.t28` plate, Cut &
-    // Paste's clipped `.folio.t31` plate and Palace's clipped `.folio.t32`
-    // plate.
-    let own_plate = matches!(
-        style,
+    // A treatment whose plate is not the plain rounded box draws its own
+    // outline and fill in its body: Sprite's stepped chassis, Pennant's
+    // notched flag plate, Punchcard's cut-corner card, Gridline's cut leading
+    // edge, International's square plate, Broadside's clipped `.folio.t17`
+    // plate, Bower's clipped `.folio.t27` plate, Gold Seam's clipped
+    // `.folio.t28` plate, Cut & Paste's clipped `.folio.t31` plate, Palace's
+    // clipped `.folio.t32` plate and Photon's rounded gradient plate in both
+    // densities.
+    let own_plate = match style {
         Style::Sprite
-            | Style::Pennant
-            | Style::Punchcard
-            | Style::Gridline
-            | Style::Broadside
-            | Style::International
-            | Style::Bower
-            | Style::GoldSeam
-            | Style::CutPaste
-            | Style::Palace
-    ) && display.density == Density::Expanded;
+        | Style::Pennant
+        | Style::Punchcard
+        | Style::Gridline
+        | Style::Broadside
+        | Style::International
+        | Style::Bower
+        | Style::GoldSeam
+        | Style::CutPaste
+        | Style::Palace => display.density == Density::Expanded,
+        Style::Photon => true,
+        _ => false,
+    };
     let badge = div()
         .id("identity-badge")
         .debug_selector(|| "identity-badge".into())
@@ -194,10 +198,8 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's, Pennant's, Punchcard's, Gridline's, Broadside's,
-    // International's, Bower's, Gold Seam's and Cut & Paste's expanded plates
-    // draw their own outline in their body; every other plate is the rounded
-    // box the measure step gave it.
+    // The own-plate treatments draw their fill and outline in their body;
+    // every other plate is the rounded box the measure step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -351,8 +353,10 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `vintageArt` `i = 4` remaps its `#e7eef5` mid stop through a light body in
 /// both themes); Workplace always draws its pale dyed chassis field (D4.42;
 /// the Atlas `vintageArt` `i = 6` remaps its `#cccccc` through a light body in
-/// both themes); Inspector always draws its black inspector panel (Atlas
-/// `vintageArt` `i = 8` paints `#101010` in both themes); and
+/// both themes); Photon its pale console field (D4.43; the Atlas `vintageArt`
+/// `i = 7` remaps its `#d6d8de` through a light body in both themes); Inspector
+/// always draws its black inspector panel (Atlas `vintageArt` `i = 8` paints
+/// `#101010` in both themes); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
@@ -393,7 +397,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::WindowShade
         | Style::Tracker
         | Style::Pinstripe
-        | Style::Workplace => Field::Pale,
+        | Style::Workplace
+        | Style::Photon => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -487,6 +492,11 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             wash,
             ink.color_mode,
             super::workplace::hue(ink.tint, ink.theme),
+        ),
+        Style::Photon => super::photon::stock(
+            wash,
+            ink.color_mode,
+            super::photon::hue(ink.tint, ink.theme),
         ),
         Style::Inspector => super::inspector::stock(
             wash,
