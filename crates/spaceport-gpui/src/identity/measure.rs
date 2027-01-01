@@ -49,6 +49,7 @@ use super::herbarium;
 use super::interchange;
 use super::international;
 use super::orrery;
+use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
@@ -303,10 +304,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// zone (the host row keeps the room the symbol and its gap leaves),
 /// Interchange's mono row clear of the ordinal's own box at x = 313 with the
 /// pane's code beside the project, International's lower row clear of the
-/// registration bar and the code beside it (PRD §42), Afterimage's and Gold
-/// Seam's lower line clear of the ordinal beside the project, Bower's 208 px
-/// Atlas name maximum inside its 225 px centred column (PRD §53), or every other
-/// treatment's host column.
+/// registration bar and the code beside it (PRD §42), Afterimage's, Gold
+/// Seam's and Palace's lower line clear of the ordinal beside the project,
+/// Bower's 208 px Atlas name maximum inside its 225 px centred column
+/// (PRD §53), or every other treatment's host column.
 fn expanded_project_room(
     style: Style,
     metrics: Metrics,
@@ -318,6 +319,7 @@ fn expanded_project_room(
         Style::Waybill => Some(metrics.width - 2. * metrics.inset - style.stub()),
         Style::Afterimage => line_project_room(display, room, inputs, afterimage::SEPARATOR),
         Style::GoldSeam => line_project_room(display, room, inputs, goldseam::SEPARATOR),
+        Style::Palace => line_project_room(display, room, inputs, palace::SEPARATOR),
         Style::Interchange => {
             let mono = interchange::mono_room();
             let code = display
@@ -577,7 +579,9 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// column (AX-02). Gold Seam measures its 53/15 host above the body-size
 /// project line the same way, so it grows once those outgrow its 104 px plate.
 /// Fair Isle measures its 29/15 project line and body-size host line the same
-/// way, so it grows once those outgrow the 108 px plate at 200% text.
+/// way, so it grows once those outgrow the 108 px plate at 200% text. Palace
+/// measures its 47/13 host above the body-size project and ordinal line the
+/// same way, so it grows once those outgrow its 117 px plate.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -601,6 +605,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::GoldSeam {
         return oversized_height(style, goldseam::host_size(text_size), text_size);
+    }
+    if style == Style::Palace {
+        return oversized_height(style, palace::host_size(text_size), text_size);
     }
     if style == Style::International {
         return oversized_height(style, international::host_size(text_size), text_size);
@@ -742,6 +749,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Breakwater, Density::Tab) => breakwater::tab_box(rect, metrics),
         (Style::GoldSeam, Density::Expanded) => goldseam::art_box(rect),
         (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
+        (Style::Palace, Density::Expanded) => palace::art_box(rect),
+        (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
@@ -844,7 +853,8 @@ fn fit_oversized_host(display: &mut Display, inputs: &Inputs<'_>, size: f32, roo
 /// own scale above its lower line, or `None` where the host stands on the
 /// shared line (AX-02). Afterimage's 40/14 host is capped at its 188-unit
 /// maximum, Interchange's 41/14 at its 207-unit maximum and the room the plate
-/// leaves, and International's 57/15 at the plate's room. Gold Seam's 53/15
+/// leaves, International's 57/15 at the plate's room and Palace's 47/13 at its
+/// 254-unit maximum. Gold Seam's 53/15
 /// host is capped at its 190-unit maximum, which bounds the glyph run alone:
 /// the bidi isolate pair the shared list wraps a host in measures 0.6 em in
 /// the app's fallback face but paints as nothing, and at 200% text counting it
@@ -867,6 +877,7 @@ fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, 
                 goldseam::HOST_MAX_WIDTH + isolate_overhead(Role::Host, inputs, size),
             ))
         }
+        Style::Palace => Some((palace::host_size(inputs.text_size), palace::HOST_MAX_WIDTH)),
         _ => None,
     }
 }

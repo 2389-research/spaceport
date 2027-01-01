@@ -193,6 +193,11 @@
 //!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
 //!   bright stitch walking its top band at 8 columns a second, and the folded
 //!   tab's mini star.
+//! - [`palace`] is treatment 33's drawing (D3.33, Atlas `volumeArt`
+//!   `ix = 17`): a 390 × 117 px stepped marquee plate with `1 + C` frames, two
+//!   five-bar fans, the centred host above the project and ordinal line and a
+//!   chase of 29 bulbs at eight steps a second, and the folded tab's mini fan
+//!   with `C` dark crossbands and its inset accent outline.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -306,6 +311,9 @@ pub(crate) mod outline;
 )]
 pub(crate) mod owner;
 pub(crate) mod paint;
+/// Treatment 33's palace: the stepped marquee plate, its frames, fans, chasing
+/// bulbs and folded fan with crossbands (#1997).
+pub(crate) mod palace;
 pub(crate) mod palette;
 pub(crate) mod patchbay;
 /// Treatment 06's pennant: the flag cloth, its seam and second-ink strip and
