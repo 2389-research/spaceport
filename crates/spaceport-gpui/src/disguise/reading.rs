@@ -35,15 +35,20 @@ struct Address {
 
 /// The promise that the text of a link to `url` breaks, if any.
 pub(super) fn broken_promise(rows: &[Row], url: &WebUrl) -> Option<Promise> {
-    // Overridden text paints in another order than it is read here.
-    if rows
-        .iter()
-        .any(|row| row.text.contains(['\u{202d}', '\u{202e}']))
-    {
+    // Bidi formatting, isolate, embedding, override, and mark controls can
+    // make text paint in another order than it is read here.
+    if rows.iter().any(|row| row.text.chars().any(is_bidi_control)) {
         return Some(Promise::Site);
     }
     let link = Link::new(rows, url);
     link.broken_whole().or_else(|| link.broken_row())
+}
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
 }
 
 /// The rows as the question shows them: a wrapped address joined, and a label
@@ -209,7 +214,11 @@ fn readable(text: &str) -> String {
         .filter(|c| {
             !matches!(
                 c,
-                '\u{ad}'
+                '\x00'..='\x08'
+                    | '\x0e'..='\x1f'
+                    | '\x7f'..='\u{0084}'
+                    | '\u{0086}'..='\u{009f}'
+                    | '\u{ad}'
                     | '\u{34f}'
                     | '\u{61c}'
                     | '\u{17b4}'..='\u{17b5}'
@@ -224,7 +233,8 @@ fn readable(text: &str) -> String {
             )
         })
         .map(|c| match c {
-            '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{115f}' | '\u{1160}' => ' ',
+            '\t' | '\n' | '\x0b' | '\x0c' | '\r' | '\u{0085}' | '\u{2800}' | '\u{3164}'
+            | '\u{ffa0}' | '\u{115f}' | '\u{1160}' => ' ',
             c => c,
         })
         .collect()
@@ -366,15 +376,13 @@ fn read_address(scheme: &str, rest: &str, url: &WebUrl) -> Reading {
 
 /// Whether the text stops partway through `host`, and so promises nothing yet.
 /// `said` with a path after it is whole, and so is one that reads as a site:
-/// `bank.es` is not a short `bank.es.example.net`.
+/// `bank.es` is not a short `bank.es.example.net`, and a dotless host without
+/// a truncation mark or before a dot is not a cut host either.
 fn cut_inside_host(said: &str, after: &str, host: &str) -> bool {
     let Some(missing) = host.strip_prefix(said) else {
         return false;
     };
     let marked = after.starts_with('…') || after.starts_with("...");
-    if !said.contains('.') {
-        return after.is_empty() || marked;
-    }
     marked && !missing.starts_with('.') && !names_site(said)
 }
 

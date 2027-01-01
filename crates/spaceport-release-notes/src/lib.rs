@@ -10,6 +10,7 @@
 //! The app draws these lines; nothing here knows how they look.
 
 use spaceport_client::text::safe_text;
+use spaceport_web_url::WebUrl;
 use std::ops::Range;
 
 /// Scanned bytes of a body; a longer body is cut at a character boundary.
@@ -378,8 +379,8 @@ fn valid_url(url: &str) -> Option<&str> {
         .or_else(|| url.strip_prefix("http://"))?;
     (url.len() <= MAX_URL
         && !host.is_empty()
-        && !host.starts_with(['/', '?', '#'])
-        && !url.chars().any(|c| c.is_whitespace() || c.is_control()))
+        && !host.starts_with(['/', '\\', '?', '#'])
+        && WebUrl::try_from(url).is_ok())
     .then_some(url)
 }
 

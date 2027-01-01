@@ -23,6 +23,10 @@ tempfile               = { optional = true, workspace = true }
 thiserror.workspace    = true
 tracing.workspace      = true
 
+# Peer credentials and effective UID checks on Unix control sockets.
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
 # The pipe is created with a DACL; `spaceport_client::private_endpoint` reads the
 # user and the pipe owner it is checked against.
 [target.'cfg(windows)'.dependencies]

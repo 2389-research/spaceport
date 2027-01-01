@@ -412,11 +412,16 @@ impl<'a> Builder<'a> {
 }
 
 fn push_text(content: &mut Vec<Inline>, text: &str, style: &Style) {
-    // The fragment is already bounded by message(). Keep line breaks in
-    // literal image/HTML source; stripping them can concatenate its tokens.
+    // The fragment is already bounded by message(). Keep line breaks and turn
+    // tabs into spaces; stripping them can concatenate adjacent tokens.
     let text: String = text
         .chars()
-        .filter(|ch| *ch == '\n' || !unsafe_char(*ch))
+        .filter_map(|ch| match ch {
+            '\t' => Some(' '),
+            '\n' => Some('\n'),
+            ch if !unsafe_char(ch) => Some(ch),
+            _ => None,
+        })
         .collect();
     if let Some(Inline::Text(previous, previous_style)) = content.last_mut()
         && previous_style == style

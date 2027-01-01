@@ -16,3 +16,4 @@ workspace = true
 
 [dependencies]
 spaceport-client.workspace = true
+spaceport-web-url.workspace = true

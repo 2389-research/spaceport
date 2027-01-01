@@ -133,8 +133,10 @@ fn rich(id: &'static str, index: usize, line: &Line, theme: &Theme, accent: u32)
         .on_click(
             line.links.iter().map(|item| item.range.clone()).collect(),
             move |clicked, _, cx| {
-                if let Some(url) = urls.get(clicked) {
-                    cx.open_url(url);
+                if let Some(url) = urls.get(clicked)
+                    && let Ok(url) = crate::browser::WebUrl::try_from(url.as_str())
+                {
+                    cx.open_url(url.as_str());
                 }
             },
         )
