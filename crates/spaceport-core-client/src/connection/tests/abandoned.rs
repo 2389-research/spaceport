@@ -28,6 +28,7 @@ pub(super) fn answer_worker() -> Worker<io::Cursor<Vec<u8>>> {
     outbound.try_send(vec![]).unwrap();
     Worker {
         closing: VecDeque::new(),
+        crediting: VecDeque::new(),
         decoder: Decoder::default(),
         idle: POLL,
         queue,

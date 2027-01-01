@@ -173,7 +173,7 @@ const DIAGNOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Drain the child's stderr for its whole life, so a chatty remote can never
 /// fill the pipe and stall `ssh`, and hand over the tail once it closes.
-pub(super) fn drain(stderr: impl Read + Send + 'static) -> Result<Receiver<Vec<u8>>> {
+pub(crate) fn drain(stderr: impl Read + Send + 'static) -> Result<Receiver<Vec<u8>>> {
     let (tx, rx) = mpsc::sync_channel(1);
     thread::Builder::new()
         .name("herdr-ssh-stderr".into())

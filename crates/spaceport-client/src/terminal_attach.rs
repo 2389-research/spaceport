@@ -103,18 +103,20 @@ impl TerminalAttach {
             return Err(Error::Size);
         }
         let mut version = TERMINAL_PROTOCOL_VERSION;
+        let mut retried = false;
         let mut stream = loop {
             let mut stream = connect()?;
             match hello(&mut stream, version, cols, rows) {
                 Ok(()) => break stream,
                 Err(Error::Rejected {
                     version: server, ..
-                }) if server != version => {
+                }) if !retried && server != version => {
                     tracing::debug!(
                         client = version,
                         server,
                         "retrying terminal hello at Herdr's version"
                     );
+                    retried = true;
                     version = server;
                 }
                 Err(error) => return Err(error),

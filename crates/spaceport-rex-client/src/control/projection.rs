@@ -270,8 +270,9 @@ impl<S: Read + Write> Control<S> {
             // final read before projecting status changes over their own snapshots.
             let end = self.call("session.list", json!({}))?;
             let latest: Catalog = end.decode()?;
+            let deadline = (self.now)() + super::REQUEST_DEADLINE;
             while self.inbox.last < end.seq {
-                let text = self.text()?;
+                let text = self.text_until(Some(deadline))?;
                 self.inbox.receive(&text, "")?;
             }
             // Apply what the drain caught up with inside this pass. A view change

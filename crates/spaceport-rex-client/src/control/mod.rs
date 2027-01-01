@@ -267,7 +267,8 @@ impl<S: Read + Write> Control<S> {
             json!({"type":"hello","api_revision":API_REVISION,"api_min_revision":API_REVISION,
             "client":{"kind":"cli","name":"spaceport-roster"}}),
         )?;
-        let Object(welcome): Object<Welcome> = serde_json::from_str(&client.text()?)?;
+        let welcome = client.text_until(Some((client.now)() + REQUEST_DEADLINE))?;
+        let Object(welcome): Object<Welcome> = serde_json::from_str(&welcome)?;
         if welcome.kind != "welcome"
             || welcome.protocol != PROTOCOL
             || welcome.limits.0.max_message_bytes < MIN_MESSAGE_BYTES

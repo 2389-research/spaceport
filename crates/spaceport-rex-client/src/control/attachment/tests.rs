@@ -304,3 +304,209 @@ fn continuous_output_yields_and_preserves_exit_order() -> Result<()> {
     ));
     Ok(())
 }
+
+fn shrink_socket_buffers(local: &Channel, peer: &UnixStream) -> Result<()> {
+    let Channel::Unix(local) = local else {
+        return Err(Error::Invalid.into());
+    };
+    for stream in [local, peer] {
+        let sock = socket2::SockRef::from(stream);
+        sock.set_send_buffer_size(4096)?;
+        sock.set_recv_buffer_size(4096)?;
+    }
+    Ok(())
+}
+
+fn saturate_send_buffer<S>(
+    ws: &mut WebSocket<S>,
+    set_nonblocking: impl Fn(&S, bool) -> std::io::Result<()>,
+    mut next_frame: impl FnMut(usize) -> Message,
+) -> Result<usize>
+where
+    S: std::io::Read + std::io::Write,
+{
+    set_nonblocking(ws.get_ref(), true)?;
+    let mut queued = 0usize;
+    let mut blocked = false;
+    for index in 0..512 {
+        match ws.send(next_frame(index)) {
+            Ok(()) => queued += 1,
+            Err(tungstenite::Error::Io(err))
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                blocked = true;
+                break;
+            }
+            Err(err) => {
+                let _ = set_nonblocking(ws.get_ref(), false);
+                return Err(Error::from(err).into());
+            }
+        }
+    }
+    set_nonblocking(ws.get_ref(), false)?;
+    assert!(blocked, "send buffer never saturated after {queued} frames");
+    Ok(queued)
+}
+
+fn pair_with_small_read_buffer() -> Result<(WebSocket<Channel>, Socket)> {
+    let (local, peer) = UnixStream::pair()?;
+    for socket in [&local, &peer] {
+        socket.set_read_timeout(Some(Duration::from_secs(1)))?;
+        socket.set_write_timeout(Some(Duration::from_secs(1)))?;
+    }
+    let config = tungstenite::protocol::WebSocketConfig::default().read_buffer_size(64);
+    Ok((
+        WebSocket::from_raw_socket(local.into(), Role::Client, Some(config)),
+        WebSocket::from_raw_socket(peer, Role::Server, None),
+    ))
+}
+
+fn wait_for_pong_after_drain(mut peer: Socket, expected: &'static [u8]) -> Result<()> {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    use std::os::fd::AsFd as _;
+
+    // Wait until the client reads past the Ping into the following filler frames
+    // and frees peer send-buffer space. A buggy non-blocking flush on Ping runs
+    // before those filler frames are read and hits WouldBlock immediately.
+    let mut fds = [PollFd::new(peer.get_ref().as_fd(), PollFlags::POLLOUT)];
+    let ready = poll(&mut fds, PollTimeout::from(1500u16))
+        .map_err(|err| std::io::Error::from_raw_os_error(err as i32))?;
+    assert!(ready > 0, "client never drained past Ping before flushing");
+    assert!(
+        fds[0]
+            .revents()
+            .is_some_and(|flags| flags.contains(PollFlags::POLLOUT)),
+        "peer socket closed before client drained past Ping"
+    );
+
+    loop {
+        match peer.read().map_err(Error::from)? {
+            Message::Binary(_) => {}
+            Message::Pong(payload) if payload.as_ref() == expected => return Ok(()),
+            other => panic!("unexpected frame while waiting for Pong({expected:?}): {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn control_and_data_drains_flush_pongs_after_restoring_blocking_mode() -> Result<()> {
+    let (mut term, _, _) = connection()?;
+    let (control_local, mut control) = pair_with_small_read_buffer()?;
+    let (data_local, mut data) = pair_with_small_read_buffer()?;
+    term.target.control.socket = control_local;
+    term.data = Data::new(data_local);
+    term.next(Duration::from_secs(1))?;
+
+    shrink_socket_buffers(term.target.control.socket.get_ref(), control.get_ref())?;
+    shrink_socket_buffers(term.data.socket.get_ref(), data.get_ref())?;
+
+    // Saturate both client -> server send buffers so any non-blocking flush
+    // hits WouldBlock while the peer is not yet draining.
+    saturate_send_buffer(
+        &mut term.target.control.socket,
+        Channel::set_nonblocking,
+        |_| Message::binary(vec![b'c'; 2048]),
+    )?;
+    saturate_send_buffer(&mut term.data.socket, Channel::set_nonblocking, |_| {
+        Message::binary(vec![b'd'; 2048])
+    })?;
+
+    // Queue Ping followed by filler frames that saturate server -> client so
+    // the peer thread only begins draining once the client has read past Ping.
+    control
+        .send(Message::Ping(b"ctrl".as_slice().into()))
+        .map_err(Error::from)?;
+    let pad = "a".repeat(8 * 1024);
+    let ctrl_fillers = saturate_send_buffer(&mut control, UnixStream::set_nonblocking, |i| {
+        let event =
+            json!({"type":"event","seq":i + 1,"payload":{"type":"session_event","pad":pad}});
+        Message::text(event.to_string())
+    })?;
+    assert!(ctrl_fillers < 30);
+
+    data.send(Message::binary(b"hi".as_slice()))
+        .map_err(Error::from)?;
+    data.send(Message::Ping(b"data".as_slice().into()))
+        .map_err(Error::from)?;
+    let data_fillers = saturate_send_buffer(&mut data, UnixStream::set_nonblocking, |_| {
+        Message::binary(vec![b' '; 8 * 1024])
+    })?;
+    assert!(data_fillers < PAINT_BATCH - 1);
+
+    let ready = std::sync::Arc::new(std::sync::Barrier::new(3));
+    let ctrl_ready = std::sync::Arc::clone(&ready);
+    let data_ready = std::sync::Arc::clone(&ready);
+    let ctrl_server = std::thread::spawn(move || -> Result<()> {
+        ctrl_ready.wait();
+        wait_for_pong_after_drain(control, b"ctrl")
+    });
+    let data_server = std::thread::spawn(move || -> Result<()> {
+        data_ready.wait();
+        wait_for_pong_after_drain(data, b"data")
+    });
+
+    ready.wait();
+    let updates = term.next(Duration::from_secs(1))?;
+    assert!(
+        updates
+            .iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    assert!(
+        ctrl_server.join().is_ok_and(|res| res.is_ok()),
+        "control peer did not receive Pong after blocking flush"
+    );
+    assert!(
+        data_server.join().is_ok_and(|res| res.is_ok()),
+        "data peer did not receive Pong after blocking flush"
+    );
+    Ok(())
+}
+
+#[test]
+fn terminal_next_skips_timeout_for_tail_caches_timeout_and_reads_exit_after_peer_close()
+-> Result<()> {
+    let (mut term, _control, mut data) = connection()?;
+    // Drain the initial snapshot frame without touching the data socket.
+    term.next(Duration::from_secs(1))?;
+    assert_eq!(term.data.read_timeout, None);
+
+    // A buffered tail packet is read without calling set_read_timeout.
+    term.data.tail = Some(tungstenite::Bytes::from_static(b"tail"));
+    let from_tail = term.next(Duration::from_millis(25))?;
+    assert!(
+        from_tail
+            .iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    assert_eq!(term.data.read_timeout, None);
+
+    // Reading from the socket applies and caches the timeout.
+    data.send(Message::binary(b"live".as_slice()))
+        .map_err(Error::from)?;
+    let live = term.next(Duration::from_millis(25))?;
+    assert!(
+        live.iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    assert_eq!(term.data.read_timeout, Some(Duration::from_millis(25)));
+
+    // Peer sends ChildExited and closes the socket before the next timeout change.
+    let exit = b"\x1b_rex1;42;{\"type\":\"child_exited\",\"exit_code\":9}\x1b\\";
+    data.send(Message::binary(exit.as_slice()))
+        .map_err(Error::from)?;
+    data.get_ref().shutdown(std::net::Shutdown::Both)?;
+    drop(data);
+
+    // Changing the timeout forces a setsockopt call on the peer-closed socket;
+    // EINVAL (InvalidInput) on macOS must not hide the buffered ChildExited.
+    let ended = term.next(Duration::from_millis(50))?;
+    assert!(matches!(
+        ended.last(),
+        Some(SurfaceUpdate::Ended(Exit { code: Some(9) }))
+    ));
+    Ok(())
+}
