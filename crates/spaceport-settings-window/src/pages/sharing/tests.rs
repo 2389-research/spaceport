@@ -435,6 +435,22 @@ fn the_counts_line_leaves_out_the_statuses_at_zero() {
     );
 }
 
+/// Extreme untrusted counts widen to u64 and never panic on overflow.
+#[test]
+fn the_counts_line_widens_agent_totals_without_overflow() {
+    let extreme = Counts {
+        working: u32::MAX,
+        blocked: 1,
+        ..Counts::default()
+    };
+    let rendered = plain(&claim_counts(extreme));
+    assert!(
+        rendered.contains("4,294,967,296") || rendered.contains("4294967296"),
+        "{rendered}"
+    );
+    assert!(rendered.contains("blocked 1"), "{rendered}");
+}
+
 /// A lapsed claim reads in seconds under a minute and whole minutes after.
 #[test]
 fn a_lapsed_claim_reads_in_seconds_then_minutes() {

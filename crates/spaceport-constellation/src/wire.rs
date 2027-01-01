@@ -32,7 +32,8 @@ pub(crate) fn accepts_request(request: &[u8]) -> bool {
 }
 
 /// Reads one answer's bytes: each whole [`MAX_BYTES`] chunk that is a record
-/// whose signature matches, one unreadable count per chunk that is not, and
+/// whose signature matches and whose claimed validity sits inside
+/// `1..=MAX_LIFETIME_SECS`, one unreadable count per chunk that is not, and
 /// one more for trailing bytes that are not a whole chunk.
 pub(crate) fn read_answer(bytes: &[u8]) -> Answer {
     let mut records = Vec::new();
@@ -40,7 +41,9 @@ pub(crate) fn read_answer(bytes: &[u8]) -> Answer {
     let (chunks, remainder) = bytes.as_chunks::<MAX_BYTES>();
     for chunk in chunks {
         match PresenceRecord::from_bytes(chunk) {
-            Ok(record) if record.signature_matches() => records.push(record),
+            Ok(record) if record.signature_matches() && record.lifetime_valid() => {
+                records.push(record);
+            }
             _ => unreadable += 1,
         }
     }

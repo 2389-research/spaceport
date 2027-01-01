@@ -24,12 +24,21 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
-use tokio::{runtime::Runtime, time::timeout};
+use tokio::{runtime::Runtime, sync::Semaphore, time::timeout};
 
 /// How long one peer has to accept the connection, answer, and let the poll
 /// close it. A peer still silent at the deadline fails the poll with
 /// [`Error::Timeout`], so a stuck peer never holds the caller forever.
 const POLL_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long an incoming peer has to finish the QUIC handshake, send
+/// [`wire::REQUEST`], receive this endpoint's records, and close. A slow or
+/// stalled client is dropped at the deadline so it cannot pin a handler task.
+const ANSWER_TIMEOUT: Duration = POLL_TIMEOUT;
+
+/// The most incoming peer connections answered concurrently. Excess connections
+/// are refused immediately so a connection flood cannot spawn unbounded tasks.
+const MAX_CONCURRENT_PEERS: usize = 16;
 
 /// How long an answering endpoint holds a finished answer open for the
 /// poller's close: dropping the connection sooner could cut the answer before
@@ -144,11 +153,35 @@ async fn bind_endpoint(bind: Bind, relay_mode: RelayMode) -> Result<Endpoint> {
 
 /// Accepts connections for as long as the endpoint is open. A connection that
 /// fails to accept or hand shake is logged and dropped; it never stops the loop.
+///
+/// Under D84, tickets are unilateral capability tokens: a host with empty
+/// `peers` still binds a ticket so another peer can dial it and read its
+/// counts-only presence records. To prevent connection-flood and slowloris
+/// exhaustion from any caller holding a ticket, concurrency is capped at
+/// [`MAX_CONCURRENT_PEERS`] and each handshake + exchange is bounded by
+/// [`ANSWER_TIMEOUT`].
 async fn answer_peers(
     endpoint: Endpoint,
     records: Arc<Mutex<BTreeMap<InstanceKey, PresenceRecord>>>,
 ) {
+    answer_peers_with(endpoint, records, MAX_CONCURRENT_PEERS, ANSWER_TIMEOUT).await;
+}
+
+/// Accept loop parameterized by concurrency cap and per-peer deadline so tests
+/// can exercise both bounds deterministically without waiting five seconds.
+async fn answer_peers_with(
+    endpoint: Endpoint,
+    records: Arc<Mutex<BTreeMap<InstanceKey, PresenceRecord>>>,
+    max_concurrent: usize,
+    answer_timeout: Duration,
+) {
+    let permits = Arc::new(Semaphore::new(max_concurrent));
     while let Some(incoming) = endpoint.accept().await {
+        let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+            incoming.refuse();
+            tracing::debug!("refused an incoming constellation connection: listener busy");
+            continue;
+        };
         let accepting = match incoming.accept() {
             Ok(accepting) => accepting,
             Err(error) => {
@@ -160,9 +193,17 @@ async fn answer_peers(
         };
         let records = Arc::clone(&records);
         tokio::spawn(async move {
-            match accepting.await {
-                Ok(connection) => answer(connection, records).await,
-                Err(error) => tracing::debug!(%error, "constellation handshake failed"),
+            let _permit = permit;
+            if timeout(answer_timeout, async {
+                match accepting.await {
+                    Ok(connection) => answer(connection, records).await,
+                    Err(error) => tracing::debug!(%error, "constellation handshake failed"),
+                }
+            })
+            .await
+            .is_err()
+            {
+                tracing::debug!("timed out answering a constellation peer");
             }
         });
     }
@@ -298,6 +339,10 @@ impl Directory for PeerDirectory {
             let answer = wire::read_answer(&answer);
             unreadable += answer.unreadable;
             for record in answer.records {
+                if !record.issued_within_skew(now) {
+                    unreadable += 1;
+                    continue;
+                }
                 if record.presence().expires_at <= now {
                     expired += 1;
                     continue;

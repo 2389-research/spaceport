@@ -153,7 +153,7 @@ impl RecordDirectory {
             .map_err(|source| self.failed("read", path, source))?;
         Ok(PresenceRecord::from_bytes(&bytes)
             .ok()
-            .filter(PresenceRecord::signature_matches))
+            .filter(|record| record.signature_matches() && record.lifetime_valid()))
     }
 }
 
@@ -231,6 +231,10 @@ impl Directory for RecordDirectory {
                     continue;
                 }
             };
+            if !record.issued_within_skew(now) {
+                poll.unreadable += 1;
+                continue;
+            }
             if record.presence().expires_at <= now {
                 poll.expired += 1;
                 continue;

@@ -157,7 +157,7 @@ fn row(record: &PresenceRecord) -> String {
 /// The agents of one record as the daemon tallied them, in a fixed order and
 /// without the statuses at zero.
 fn agents(counts: Counts) -> String {
-    let total = counts.working + counts.blocked + counts.done + counts.idle + counts.unknown;
+    let total = counts.total_agents();
     let mut text = format!("agents {total}");
     let mut states = Vec::new();
     for (count, name) in [

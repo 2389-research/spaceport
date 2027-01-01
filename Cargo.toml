@@ -128,7 +128,7 @@ interprocess         = "2.4.2"
 iroh                 = { default-features = false, features = ["tls-aws-lc-rs"], version = "=1.7.0" }
 # Only `spaceport-constellation` (D84 amendment, deny.toml wrappers) depends on
 # tokio: its Directory calls drive the iroh endpoint on an owned runtime.
-tokio                = { features = ["rt-multi-thread", "time"], version = "1.54" }
+tokio                = { features = ["rt-multi-thread", "sync", "time"], version = "1.54" }
 # Display and idle holds behind the status bar cup; `bin` would pull in a CLI.
 keepawake            = { default-features = false, version = "0.6.1" }
 image                = { default-features = false, features = ["gif", "jpeg", "png", "webp"], version = "0.25.10" }

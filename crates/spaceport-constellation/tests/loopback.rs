@@ -10,8 +10,8 @@
 
 use spaceport_constellation::{Bind, EndpointAddr, Options, PeerDirectory, RelayMode};
 use spaceport_control_protocol::presence::{
-    Counts, Directory, DirectoryError, Error as PresenceError, KnownInstances, MAX_RECORDS, Poll,
-    Presence, PresenceRecord, SigningKey, Tier,
+    Counts, Directory, DirectoryError, Error as PresenceError, KnownInstances, MAX_CLOCK_SKEW_SECS,
+    MAX_RECORDS, Poll, Presence, PresenceRecord, SigningKey, Tier,
 };
 
 const NOW: u64 = 1_700_000_000;
@@ -263,4 +263,35 @@ fn an_endpoint_id_with_no_address_cannot_be_dialled() {
     ));
     // The failure keeps the transport's own cause, not flattened text.
     assert!(std::error::Error::source(&error).is_some());
+}
+
+#[test]
+fn a_peer_sending_max_expiry_or_future_issued_records_counts_them_unreadable() {
+    let server = loopback(Vec::new());
+    let valid = signing();
+    let max_expiry = signing();
+    let future = signing();
+    publish(&server, &record(&valid, 1, counts(1, 0, 1)));
+    publish(&server, &record_until(&max_expiry, u64::MAX));
+    let future_issued = NOW + MAX_CLOCK_SKEW_SECS + 1;
+    let future_record = PresenceRecord::sign(
+        Presence {
+            instance: future.instance(),
+            tier: Tier::Presence,
+            counts: counts(2, 0, 2),
+            issued_at: future_issued,
+            expires_at: future_issued + WINDOW,
+            sequence: 1,
+        },
+        &future,
+    )
+    .unwrap_or_else(|error| failed("a future record signed", error));
+    publish(&server, &future_record);
+
+    let client = loopback(vec![server.ticket()]);
+    let poll = poll_at(&client, NOW);
+    assert_eq!(poll.records().len(), 1);
+    assert_eq!(poll.records()[0].presence().instance, valid.instance());
+    assert_eq!(poll.unreadable(), 2);
+    assert_eq!(poll.expired(), 0);
 }

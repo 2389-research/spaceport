@@ -346,3 +346,21 @@ fn peer_remove_matches_an_unparsed_ticket_by_its_exact_text() {
     assert_eq!(removed.status, 0);
     assert!(saved_peers(&config).is_empty());
 }
+
+#[test]
+fn agent_count_total_does_not_overflow_on_max_peer_counts() {
+    let extreme = Counts {
+        working: u32::MAX,
+        blocked: 1,
+        ..Counts::default()
+    };
+    let rendered = agents(extreme);
+    assert_eq!(
+        rendered,
+        format!(
+            "agents {} · working {}, blocked 1",
+            u64::from(u32::MAX) + 1,
+            u32::MAX
+        )
+    );
+}
