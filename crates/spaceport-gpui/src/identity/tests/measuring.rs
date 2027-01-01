@@ -3,7 +3,7 @@
 use super::*;
 
 use display::{Density, Role};
-use fixtures::{FIRST, commit};
+use fixtures::{FIRST, commit, commit_at};
 use measure::{Inputs, Rect, place};
 use state::{Connection, Corner, Shown, Signals, State};
 use unicode_segmentation::UnicodeSegmentation;
@@ -414,6 +414,66 @@ fn the_host_goes_when_even_a_fragment_of_it_cannot_fit() {
     assert!(!roles.contains(&Role::Host), "{roles:?}");
     assert!(roles.contains(&Role::Code), "{roles:?}");
     assert!(roles.contains(&Role::Ordinal), "{roles:?}");
+}
+
+/// A folded tab reserves a trailing control or margin (`TAB_TRAIL`) the painter
+/// leaves empty: the fitted line must stay inside the title column the painter
+/// actually draws, which is the room minus that reservation.
+#[test]
+fn a_narrow_folded_tab_fits_its_line_inside_the_painted_title_column() {
+    let treatments = [
+        crate::identity::windowshade::TREATMENT,
+        crate::identity::tracker::TREATMENT,
+        crate::identity::pinstripe::TREATMENT,
+        crate::identity::workplace::TREATMENT,
+        crate::identity::inspector::TREATMENT,
+    ];
+    for treatment in treatments {
+        let mut placed = 0;
+        let identity = commit_at(
+            FIRST,
+            "Sidebar rewrite",
+            "build-box-for-the-nightly",
+            Some(108),
+            Some("KJ7X2"),
+            spaceport_settings::Treatment::new(treatment).expect("a drawn treatment"),
+        );
+        for width in [148., 160., 172., 200., 240.] {
+            let usable = Rect::new(0., 0., width, 600.);
+            let Some(placement) = place(&identity, &room(usable, Density::Tab)) else {
+                // A narrow tab whose reserved control leaves less room than the
+                // code and ordinal shows no identity rather than overrunning it.
+                continue;
+            };
+            placed += 1;
+            let painted = placement.rect.width();
+            let (_, column) = match treatment {
+                crate::identity::windowshade::TREATMENT => {
+                    crate::identity::windowshade::tab_title_box(painted)
+                }
+                crate::identity::tracker::TREATMENT => {
+                    crate::identity::tracker::tab_title_box(painted)
+                }
+                crate::identity::pinstripe::TREATMENT => {
+                    crate::identity::pinstripe::tab_title_box(painted)
+                }
+                crate::identity::workplace::TREATMENT => {
+                    crate::identity::workplace::tab_title_box(painted)
+                }
+                _ => crate::identity::inspector::tab_title_box(painted),
+            };
+            let line = line_width(&placement);
+            assert!(
+                line <= column,
+                "treatment {treatment} at {width} px: the line is {line} px wide, \
+                 past its {column} px title column"
+            );
+        }
+        assert!(
+            placed > 0,
+            "treatment {treatment} holds no folded tab at all"
+        );
+    }
 }
 
 #[test]

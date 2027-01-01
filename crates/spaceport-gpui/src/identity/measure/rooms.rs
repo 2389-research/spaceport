@@ -183,28 +183,21 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// units, and Inspector reserves its 16 px close box and caps its centred title
 /// at the Atlas 123 units, so a line never touches either control; every other
 /// style keeps the full room and no extra reservation.
+///
+/// The room is what the painter's `tab_title_box` actually draws: the base
+/// minus the reservation, capped at the title maximum. Subtracting it only
+/// afterwards would fit text into the margin the painter never draws in.
 pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
-    match style {
-        Style::WindowShade => (
-            base.clamp(0., windowshade::TAB_TITLE_MAX),
-            windowshade::TAB_TRAIL,
-        ),
-        Style::Tracker => (base.clamp(0., tracker::TAB_TITLE_MAX), tracker::TAB_TRAIL),
-        Style::Pinstripe => (
-            base.clamp(0., pinstripe::TAB_TITLE_MAX),
-            pinstripe::TAB_TRAIL,
-        ),
-        Style::Workplace => (
-            base.clamp(0., workplace::TAB_TITLE_MAX),
-            workplace::TAB_TRAIL,
-        ),
-        Style::Inspector => (
-            base.clamp(0., inspector::TAB_TITLE_MAX),
-            inspector::TAB_TRAIL,
-        ),
-        _ => (base, 0.),
-    }
+    let (max_title, trail) = match style {
+        Style::WindowShade => (windowshade::TAB_TITLE_MAX, windowshade::TAB_TRAIL),
+        Style::Tracker => (tracker::TAB_TITLE_MAX, tracker::TAB_TRAIL),
+        Style::Pinstripe => (pinstripe::TAB_TITLE_MAX, pinstripe::TAB_TRAIL),
+        Style::Workplace => (workplace::TAB_TITLE_MAX, workplace::TAB_TRAIL),
+        Style::Inspector => (inspector::TAB_TITLE_MAX, inspector::TAB_TRAIL),
+        _ => return (base, 0.),
+    };
+    ((base - trail).clamp(0., max_title), trail)
 }
 
 /// What isolating a part adds to its shaped width at `size`, measured with the
