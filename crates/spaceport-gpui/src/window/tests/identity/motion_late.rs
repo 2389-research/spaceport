@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Bower 28).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Fair Isle 30).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -393,4 +393,69 @@ fn a_bower_plate_swings_only_expanded_with_art_under_a_working_agent(cx: &mut Te
         .expect("the plate stays drawn");
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
+}
+
+/// A Fair Isle plate walks its bright stitch along the top band only while it
+/// is expanded and has an accepted dye: its folded tab draws its star at rest,
+/// and a covered badge or a plate with no dye asks for no frames (ID-05, MT-02,
+/// D3.30).
+#[gpui::test]
+fn a_fairisle_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let fairisle = Treatment::new(30).unwrap();
+    let (view, cx) = window_with(141, 46, fairisle, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Fair Isle plate with a dye walks its bright stitch"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its star at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no stitch field to walk"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            fairisle,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the bright stitch its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(374.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-fairisle").is_some());
+    // Advancing the corner's clock never moves the words or the stitch field:
+    // only the bright stitch inside the canvas walks.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
 }
