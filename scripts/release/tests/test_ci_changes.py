@@ -61,15 +61,28 @@ class CiChanges(GitFixture):
 
     def test_build_inputs_trigger_native_jobs(self):
         for path in ("crates/spaceport-gpui/src/main.rs", "Cargo.lock", "Cargo.toml",
-                     "assets/icon.png", "assets/icons/spaceport-icon-clean.png",
+                     "NOTICE", "assets/icon.png", "assets/icons/spaceport-icon-clean.png",
                      ".cargo/config.toml", "rust-toolchain.toml",
-                     "scripts/release/build.sh", ".github/workflows/ci.yml"):
+                     "scripts/release/build.sh", ".github/workflows/ci.yml",
+                     ".github/actions/macos-build-cache/action.yml",
+                     "docs/vibes-fixtures/agent-status.json",
+                     "docs/spaceport/plan/acceptance.json",
+                     "docs/spaceport/evidence/rex-revision-31.json",
+                     "docs/spaceport/evidence/rex-qualification-matrix.json",
+                     "docs/spaceport/evidence/rex-failure-scenarios.json"):
             self.base = self.git("rev-parse", "HEAD").strip()
             self.commit_path(path)
             self.assertEqual(self.detect(), "code=true", path)
 
     def test_compiled_markdown_triggers_only_native_checks(self):
-        for path in ("skills/spaceport/SKILL.md", "docs/cli.md"):
+        for path in ("skills/spaceport/SKILL.md", "docs/cli.md",
+                     "docs/spaceport/evidence/rex-failure-harness.md",
+                     "crates/spaceport-backend/README.md",
+                     "crates/spaceport-chat-protocol/README.md",
+                     "crates/spaceport-client/README.md",
+                     "crates/spaceport-core-client/README.md",
+                     "crates/spaceport-protocol/README.md",
+                     "crates/spaceport-terminal/README.md"):
             with self.subTest(path=path):
                 self.base = self.git("rev-parse", "HEAD").strip()
                 self.commit_path(path)
@@ -113,7 +126,7 @@ class MacosReleaseChanges(GitFixture):
                      "crates/spaceport-gpui/src/main.rs", "crates/spaceport-gpui/src/cli.rs",
                      "crates/spaceport-gpui/src/cli/parse.rs", "crates/spaceport-gpui/tests/cli.rs",
                      "crates/spaceport-gpui/tests/cli/help.rs", "crates/spaceport-gpui/tests/support/mod.rs",
-                     ".github/workflows/ci.yml"):
+                     ".github/workflows/ci.yml", ".github/actions/macos-build-cache/action.yml"):
             self.base = self.git("rev-parse", "HEAD").strip()
             self.commit_path(path)
             outputs = self.outputs()
