@@ -528,6 +528,8 @@ fn rasterrush_is_style_thirty_five_and_pins_the_sibling_fallbacks() {
     // Rush" is a template slip; 26 stays Herbarium.
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_ne!(Style::of(Treatment::new(34).unwrap()), Style::RasterRush);
+    assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
+    assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);

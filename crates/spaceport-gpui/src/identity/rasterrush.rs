@@ -130,7 +130,7 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use super::display::{Density, Metrics};
-use super::measure::Rect;
+use super::measure::{Inputs, Rect};
 use super::palette;
 
 /// The painted plate — the sunset, sun, stars, ridge, grid, chrome host and
@@ -808,6 +808,14 @@ pub(crate) fn host_fit(width: f32) -> f32 {
 /// project line.
 pub(crate) fn host_size(text_size: f32) -> f32 {
     text_size * HOST_SCALE
+}
+
+/// The host's shape size and Atlas 239 px maximum for the measure step's
+/// oversized host, answering `(host_size, room)`.
+pub(crate) fn host_room(inputs: &Inputs<'_>) -> (f32, f32) {
+    let size = host_size(inputs.text_size);
+    let overhead = super::measure::isolate_overhead(super::display::Role::Host, inputs, size);
+    (size, HOST_MAX_WIDTH + overhead)
 }
 
 /// The expanded plate's height at `text_size`: the 117 px sheet, the two-line

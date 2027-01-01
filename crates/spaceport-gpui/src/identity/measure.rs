@@ -38,6 +38,7 @@ use super::broadside;
 use super::cassette;
 use super::confetti;
 use super::contactsheet;
+use super::cutpaste;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
@@ -345,6 +346,7 @@ fn expanded_project_room(
             (code <= lower).then(|| (lower - code).max(0.))
         }
         Style::Bower => Some(bower::PROJECT_MAX_WIDTH),
+        Style::CutPaste => cutpaste::project_room(display, metrics, inputs),
         _ => Some(room),
     }
 }
@@ -491,6 +493,10 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         if !fit_oversized_host(&mut display, inputs, size, host_room) {
             return None;
         }
+    } else if style == Style::CutPaste {
+        if !cutpaste::fit_host(&mut display, inputs) {
+            return None;
+        }
     } else if !fit_line(&mut display.line, line_room, metrics, inputs) {
         return None;
     }
@@ -583,9 +589,7 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// Fair Isle measures its 29/15 project line and body-size host line the same
 /// way, so it grows once those outgrow the 108 px plate at 200% text. Palace
 /// measures its 47/13 host above the body-size project and ordinal line the
-/// same way, so it grows once those outgrow its 117 px plate. Raster Rush keeps
-/// its 65 px host's capitals and its project line inside the stretched sheet,
-/// growing once they outgrow its 117 px plate (AX-02).
+/// same way, so it grows once those outgrow its 117 px plate, as Raster Rush (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -593,6 +597,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::Bower {
         return bower::plate_height(text_size);
+    }
+    if style == Style::CutPaste {
+        return cutpaste::plate_height(text_size);
     }
     if style == Style::RasterRush {
         return rasterrush::plate_height(text_size);
@@ -766,6 +773,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
         (Style::Bower, Density::Tab) => bower::tab_box(rect, metrics),
+        (Style::CutPaste, Density::Expanded) => cutpaste::art_box(rect),
+        (Style::CutPaste, Density::Tab) => cutpaste::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
@@ -887,13 +896,7 @@ fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, 
             ))
         }
         Style::Palace => Some((palace::host_size(inputs.text_size), palace::HOST_MAX_WIDTH)),
-        Style::RasterRush => {
-            let size = rasterrush::host_size(inputs.text_size);
-            Some((
-                size,
-                rasterrush::HOST_MAX_WIDTH + isolate_overhead(Role::Host, inputs, size),
-            ))
-        }
+        Style::RasterRush => Some(rasterrush::host_room(inputs)),
         _ => None,
     }
 }
@@ -934,7 +937,7 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
 /// What isolating a part adds to its shaped width at `size`, measured with the
 /// same advance the line uses, so an isolate the font draws with width is
 /// budgeted.
-fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
+pub(crate) fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
     let sample = Part {
         role,
         text: "a".to_owned(),
@@ -947,7 +950,7 @@ fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
 /// with distinct ends"). The cut point is measured — the longest prefix and
 /// suffix that fit with their ellipsis — and the ends are whole grapheme
 /// clusters, so neither a glyph width nor a character count is assumed.
-fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
+pub(crate) fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();
     }
