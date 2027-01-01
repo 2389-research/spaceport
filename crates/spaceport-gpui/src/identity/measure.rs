@@ -32,6 +32,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::afterimage;
+use super::breakwater;
 use super::broadside;
 use super::cassette;
 use super::confetti;
@@ -362,10 +363,12 @@ fn expanded_project_room(
 /// ordinal line, Interchange's 399 × 101
 /// wayfinding plate whose 85 px lead and 86 px ordinal box leave 228 px,
 /// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
-/// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
-/// plate whose 144 px text lead and 34 px trailing margin leave 208 px or
+/// trailing margin leave 210 px, Phase Portrait's 386 × 108 oscilloscope
+/// plate whose 144 px text lead and 34 px trailing margin leave 208 px,
 /// Herbarium's 374 × 114 botanical plate whose 18 px text lead and 163 px
-/// trailing margin leave 193 px (PRD §26–§51, LY-01).
+/// trailing margin leave 193 px or Breakwater's 392 × 116 woodblock plate whose
+/// 17 px text lead and 161 px trailing margin leave the Atlas title's 214 px
+/// column (PRD §26–§52, LY-01).
 /// Fit the expanded project row into `project_room`: Sprite measures titles in
 /// whole bitmap cells where it can (falling back to the shaped advance),
 /// Departures sets the project in fixed cells (PRD §34), and every other style
@@ -553,7 +556,9 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// never reaches the head band (AX-02). Afterimage measures its 40/14 host and
 /// the project/ordinal line, so the plate grows once those outgrow the 108 px
 /// sheet. Confetti grows its plate until the scaled 70-unit label face holds
-/// its centred column with the tilt's rise (AX-02).
+/// its centred column with the tilt's rise (AX-02). Breakwater measures its
+/// 31/16 project line and body-size host line with the shared body line height,
+/// so it grows once those outgrow the 116 px plate at 200% text.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -652,9 +657,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// mini canvas, Flyback's chronograph plate and its tab's 26 px watch box,
 /// Contact Sheet's film plate and its tab's 26 px landscape box, Patchbay's
 /// modular plate and its tab's 26 px socket box, Phase Portrait's
-/// oscilloscope plate and its tab's 26 px scope box or Herbarium's botanical
-/// plate and its tab's 26 px botanical box, which stay on the physical left
-/// in every locale (PRD §27–§51).
+/// oscilloscope plate and its tab's 26 px scope box, Herbarium's botanical
+/// plate and its tab's 26 px botanical box or Breakwater's woodblock plate and
+/// its tab's 26 px canvas box, which stay on the physical left in every locale
+/// (PRD §27–§52).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -710,6 +716,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
         (Style::Herbarium, Density::Expanded) => herbarium::art_box(rect),
         (Style::Herbarium, Density::Tab) => herbarium::tab_box(rect, metrics),
+        (Style::Breakwater, Density::Expanded) => breakwater::art_box(rect),
+        (Style::Breakwater, Density::Tab) => breakwater::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         _ => {

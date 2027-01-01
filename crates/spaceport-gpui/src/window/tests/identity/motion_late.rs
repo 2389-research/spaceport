@@ -263,4 +263,70 @@ fn a_herbarium_plate_sways_only_expanded_with_art_under_a_working_agent(cx: &mut
         .expect("the plate stays drawn");
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Breakwater plate slides its lower foreground sea only while it is
+/// expanded and has an accepted dye: its folded tab draws its sun and sine
+/// lines at rest, and a covered badge or a plate with no dye asks for no frames
+/// (ID-05, MT-02, PRD §52).
+#[gpui::test]
+fn a_breakwater_plate_slides_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let breakwater = Treatment::new(27).unwrap();
+    let (view, cx) = window_with(141, 46, breakwater, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            breakwater,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Breakwater plate with a dye slides its sea"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            breakwater,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its sun and sine lines at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            breakwater,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no foreground sea to slide"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            breakwater,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the sea its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(392.));
+    assert_eq!(plate.size.height, px(116.));
+    assert!(cx.debug_bounds("identity-breakwater").is_some());
+    // Advancing the corner's clock never moves the words, the sun or the six
+    // crests: only the foreground sea inside the canvas slides.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
 }
