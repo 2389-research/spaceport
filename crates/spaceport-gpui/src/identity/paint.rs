@@ -85,9 +85,9 @@ pub(crate) struct Ink<'a> {
     /// Cassette's teeth, International's knockout, Broadside's paper wedge,
     /// Confetti's motif, Afterimage's checker field, Interchange's marker,
     /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
-    /// Phase Portrait's moving point, Herbarium's sprig and Breakwater's
-    /// foreground sea read it; Callsign, Waybill, Ex Libris and Gridline are
-    /// frozen.
+    /// Phase Portrait's moving point, Herbarium's sprig, Breakwater's
+    /// foreground sea and Fair Isle's bright stitch read it; Callsign, Waybill,
+    /// Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -142,6 +142,7 @@ pub(crate) fn badge(
         Style::PhasePortrait => super::phaseportrait::body(placement, metrics, reading, ink, plate),
         Style::Herbarium => super::herbarium::body(placement, metrics, reading, ink, plate),
         Style::Breakwater => super::breakwater::body(placement, metrics, reading, ink, plate),
+        Style::FairIsle => super::fairisle::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -303,7 +304,9 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// themes (PRD §44); Afterimage always draws its lightly dyed paper (PRD §45);
 /// Patchbay always draws its pale plate (PRD §49); Breakwater always draws its
 /// pale woodblock stock (PRD §52; the Atlas `volumeInk` `k = 26` reads
-/// `lum(#f4e9cd) > .32`); and Callsign, Waybill, Silk, Pennant, Ex Libris and
+/// `lum(#f4e9cd) > .32`); Fair Isle always draws its dark knitted stock
+/// (D3.30; the Atlas `volumeInk` `k = 29` reads `lum(#8a1e32) < .32`); and
+/// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
 /// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
@@ -319,7 +322,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::ContactSheet
         | Style::Interchange
         | Style::PhasePortrait
-        | Style::Herbarium => Field::Deep,
+        | Style::Herbarium
+        | Style::FairIsle => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -389,6 +393,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         ),
         Style::Herbarium => super::herbarium::stock(wash, ink.color_mode, field),
         Style::Breakwater => super::breakwater::stock(wash, ink.color_mode, field),
+        Style::FairIsle => super::fairisle::stock(wash, ink.color_mode, field),
         _ => wash,
     })
 }

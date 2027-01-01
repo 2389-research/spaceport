@@ -179,6 +179,10 @@
 //!   `(263 + 22F, 34 + 4F)`, six crests in the deep ink with four paper arcs
 //!   each, a two-row foreground sea sliding at 0.9 rad/s, and the folded tab's
 //!   sun and `1 + C` sine lines.
+//! - [`fairisle`] is treatment 30's drawing (D3.30, Atlas `volumeArt`
+//!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
+//!   bright stitch walking its top band at 8 columns a second, and the folded
+//!   tab's mini star.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -230,6 +234,9 @@ pub mod error;
 /// Treatment 11's ex libris: the bookplate, its double hairline frame and the
 /// engraved seal (#1843).
 pub(crate) mod exlibris;
+/// Treatment 30's Fair Isle: the 62 × 18 stitch field, the bright travelling
+/// stitch and the folded star (#1994).
+pub(crate) mod fairisle;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
