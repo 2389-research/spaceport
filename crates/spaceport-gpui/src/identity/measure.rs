@@ -332,7 +332,6 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     }
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     let room = metrics.width - style.lead() - style.trail();
-    let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's project row has no symbol in front of it, so it takes the whole
     // main zone; the host row keeps the room the symbol and its gap leave.
     // Afterimage's lower line shares its room with the separator and ordinal.
