@@ -461,6 +461,70 @@ fn a_rosewindow_plate_fades_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert!(cx.debug_bounds("identity-project").is_some());
 }
 
+/// A Broadside plate moves its separate white wedge only while expanded and
+/// with art: its folded tab draws the fitted shards at rest, and a covered
+/// badge or a plate with no accepted slot asks for no frames (ID-05, MT-02,
+/// PRD §43).
+#[gpui::test]
+fn a_broadside_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let broadside = Treatment::new(18).unwrap();
+    let (view, cx) = window_with(140, 45, broadside, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            broadside,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Broadside plate with shards moves its white wedge"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            broadside,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its fitted shards at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            broadside,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no wedge to move"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            broadside,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the wedge its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(390.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-broadside").is_some());
+    // Advancing the corner's clock never moves the words or the shards: only
+    // the separate white wedge inside the canvas travels.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
 /// Primary's little rule turns on the expanded plate while a working agent's
 /// badge holds an accepted dye, and stands still on the folded tab, without a
 /// dye, when covered, or when the plate may not animate (PRD §41: "Spin only
