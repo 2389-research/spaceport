@@ -341,8 +341,9 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::PhasePortrait
         | Style::Herbarium
         | Style::Bower
-            | Style::GoldSeam
-            | Style::Palace
+        | Style::GoldSeam
+        | Style::FairIsle
+        | Style::Palace => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
