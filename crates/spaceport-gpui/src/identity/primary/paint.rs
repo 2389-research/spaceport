@@ -20,6 +20,7 @@ use gpui::{
     AnyElement, Bounds, FontWeight, PathBuilder, Pixels, Window, canvas, div, fill, point,
     prelude::*, px, rgb, rgba, size,
 };
+use spaceport_settings::ColorMode;
 use spaceport_widgets::fonts::StyledFont;
 
 use super::super::display::{Density, Metrics, Style};
@@ -31,7 +32,7 @@ use super::{
     DISC_RADIUS, EYE_DROP, EYE_RADIUS, FIGURE_RADIUS, FIGURE_Y, FRAME, MINI_BOX, PANEL, QUADRANT,
     QUADRANT_LOW, RULE, SQUARE_OPENING, Shape, TAB_BASELINE, TAB_FIGURE, TAB_RADIUS, TEXT_LEAD,
     TEXT_TRAIL, TRIANGLE, accent_ink, companion_ink, companion_quadrant, cut_of, dye_ink, feet,
-    figure_x, foot, ink, paper, rule_angle, shape, tab_bite,
+    figure_x, foot, paper, rule_angle, shape, tab_bite,
 };
 
 /// Everything one plate's canvas paints, as plain data.
@@ -99,6 +100,11 @@ fn art(
     animates: bool,
 ) -> AnyElement {
     let dark = crate::caption::dark(ink.theme);
+    let pigment = Pigment {
+        mode: ink.color_mode,
+        hue: super::hue(ink.tint, ink.theme),
+    };
+    let strokes = strokes(reading, pigment, dark);
     div()
         .debug_selector(|| "identity-primary".into())
         .absolute()
@@ -107,7 +113,7 @@ fn art(
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, _| {
-                    paint(bounds, window, &scene, metrics, reading, dark, animates)
+                    paint(bounds, window, &scene, metrics, strokes, animates)
                 },
             )
             .absolute()
@@ -306,6 +312,27 @@ impl Frame {
     }
 }
 
+/// The colour mode and the tint's hue one plate maps its study stops into
+/// (PRD VS-06), copied out of the ink so the painter's canvas closure can hold
+/// them.
+#[derive(Clone, Copy)]
+struct Pigment {
+    mode: ColorMode,
+    hue: u32,
+}
+
+/// The inks one plate paints with, from `reading` in `pigment`'s colour mode.
+fn strokes(reading: Reading, pigment: Pigment, dark: bool) -> Strokes {
+    let Pigment { mode, hue } = pigment;
+    Strokes {
+        node: super::ink(reading, mode, hue),
+        paper: paper(reading.mark, dark),
+        dye: dye_ink(reading, mode, hue),
+        companion: companion_ink(reading, mode, hue),
+        accent: accent_ink(reading, mode, hue),
+    }
+}
+
 /// Paints the plate: the expanded study or the folded tab's mini study
 /// (PRD §41).
 fn paint(
@@ -313,19 +340,11 @@ fn paint(
     window: &mut Window,
     scene: &Scene,
     metrics: Metrics,
-    reading: Reading,
-    dark: bool,
+    strokes: Strokes,
     animates: bool,
 ) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let strokes = Strokes {
-        node: ink(reading.mark),
-        paper: paper(reading.mark, dark),
-        dye: dye_ink(reading),
-        companion: companion_ink(reading),
-        accent: accent_ink(reading),
-    };
     match scene.density {
         Density::Expanded => {
             let plate = Rect::new(
@@ -341,6 +360,7 @@ fn paint(
 }
 
 /// The inks one plate paints with, decided once from the reading.
+#[derive(Clone, Copy)]
 struct Strokes {
     /// The study's ink (`#141419` with 11% of the dye).
     node: u32,

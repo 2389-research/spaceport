@@ -34,12 +34,14 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::afterimage;
 use super::broadside;
 use super::cassette;
+use super::confetti;
 use super::contactsheet;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
 use super::flyback;
 use super::gridline;
+use super::interchange;
 use super::orrery;
 use super::patchbay;
 use super::pennant;
@@ -308,12 +310,16 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
 /// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px,
-/// Afterimage's 379 × 108 op-art plate whose 190 px centred text column at
-/// x = 132 leaves 37 px lead and 152 px trail, with the 188 px host line above
-/// the 190 px project and ordinal line, Flyback's 370 × 116 chronograph plate
-/// whose 128 px text lead and 32 px trailing margin leave 210 px or Phase Portrait's
-/// 386 × 108 oscilloscope plate whose 144 px text lead and 34 px trailing
-/// margin leave 208 px (PRD §26–§43, §45, §47, §50, LY-01).
+/// Confetti's 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave
+/// 148 px, Afterimage's 379 × 108 op-art plate whose 190 px centred text
+/// column at x = 132 leaves 37 px lead and 152 px trail, with the 188 px host
+/// line above the 190 px project and ordinal line, Interchange's 399 × 101
+/// wayfinding plate whose 42 px lead past the station sign and 12 px trailing
+/// room leave 345 px, less the ordinal it stands apart at the far end,
+/// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
+/// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
+/// plate whose 144 px text lead and 34 px trailing margin leave 208 px
+/// (PRD §26–§50, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -324,15 +330,23 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     if !within_ceilings(metrics, metrics.width, usable) {
         return None;
     }
+    let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     let room = metrics.width - style.lead() - style.trail();
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's project row has no symbol in front of it, so it takes the whole
     // main zone; the host row keeps the room the symbol and its gap leave.
     // Afterimage's lower line shares its room with the separator and ordinal.
-    // Every other treatment's project row takes the same column as its host.
+    // Interchange stands its ordinal apart at the far end, so its project row
+    // stops where the ordinal's own measured width and gap begin, while the
+    // host row shares the column the whole line fits in. Every other
+    // treatment's project row takes the same column as its host.
     let project_room = match style {
         Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
         Style::Afterimage => afterimage_project_room(&display, room, inputs)?,
+        Style::Interchange => match far_ordinal(&display, inputs) {
+            Some(width) => room - width - metrics.gap,
+            None => room,
+        },
         _ => room,
     };
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -474,8 +488,10 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// strip to the content and title height rather than letting the words cross
 /// it. Gridline's racing stripe takes the lower 10/108 of its stretched
 /// canvas, so a grown plate grows the title area above the stripe by that
-/// share. Broadside reserves the tilted title's full-room rise below the head
-/// line whenever the text outgrows the sheet's body, so a full-room title
+/// share. Interchange's route takes a band at the plate's foot below every
+/// detour the line and its marker reach, so a grown plate keeps the words above
+/// that band. Broadside reserves the tilted title's full-room rise below the
+/// head line whenever the text outgrows the sheet's body, so a full-room title
 /// never reaches the head band (AX-02). Afterimage measures its 40/14 host and
 /// the project/ordinal line, so the plate grows once those outgrow the 108 px
 /// sheet.
@@ -510,6 +526,14 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             metrics.height
         } else {
             standard * gridline::CANVAS_HEIGHT / gridline::STRIPE_TOP
+        };
+    }
+    if style == Style::Interchange {
+        let band = interchange::ART_BAND;
+        return if content <= metrics.height - band {
+            metrics.height
+        } else {
+            standard + band
         };
     }
     if style == Style::Broadside {
@@ -553,12 +577,13 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
 /// rosette box, Cassette's tape plate and its tab's 26 px reel box, Primary's
 /// plate and its tab's 26 px study box, Broadside's Constructivist plate and
-/// its tab's 26 px shard box, Afterimage's op-art plate and its tab's 28 px
-/// checker box, Flyback's chronograph plate and its tab's 26 px watch box,
-/// Contact Sheet's film plate and its tab's 26 px landscape box, Patchbay's
-/// modular plate and its tab's 26 px socket box or Phase Portrait's
-/// oscilloscope plate and its tab's 26 px scope box, which stay on the
-/// physical left in every locale (PRD §27–§41, §43, §45, §47–§50).
+/// its tab's 26 px shard box, Confetti's Memphis plate and its tab's 26 px
+/// motif box, Afterimage's op-art plate and its tab's 28 px checker box,
+/// Interchange's wayfinding plate and its tab's 26 px sign box, Flyback's
+/// chronograph plate and its tab's 26 px watch box, Contact Sheet's film plate
+/// and its tab's 26 px landscape box, Patchbay's modular plate and its tab's
+/// 26 px socket box or Phase Portrait's oscilloscope plate and its tab's 26 px
+/// scope box, which stay on the physical left in every locale (PRD §27–§50).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -598,8 +623,12 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Primary, Density::Tab) => primary::tab_box(rect, metrics),
         (Style::Broadside, Density::Expanded) => broadside::art_box(rect),
         (Style::Broadside, Density::Tab) => broadside::tab_box(rect, metrics),
+        (Style::Confetti, Density::Expanded) => confetti::art_box(rect),
+        (Style::Confetti, Density::Tab) => confetti::tab_box(rect, metrics),
         (Style::Afterimage, Density::Expanded) => afterimage::art_box(rect),
         (Style::Afterimage, Density::Tab) => afterimage::tab_box(rect, metrics),
+        (Style::Interchange, Density::Expanded) => interchange::art_box(rect),
+        (Style::Interchange, Density::Tab) => interchange::tab_box(rect, metrics),
         (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
         (Style::Flyback, Density::Tab) => flyback::tab_box(rect, metrics),
         (Style::ContactSheet, Density::Expanded) => contactsheet::art_box(rect),
@@ -623,6 +652,22 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         mask,
         rect,
     }
+}
+
+/// The width the ordinal Interchange draws apart at the far end takes, in its
+/// own face at the size the line is shaped at; `None` where the plate draws no
+/// ordinal at all. The measured width is what the project row of the expanded
+/// plate stops short of (PRD §46: "a separate ordinal at the far end").
+fn far_ordinal(display: &Display, inputs: &Inputs<'_>) -> Option<f32> {
+    let part = display
+        .line
+        .iter()
+        .find(|part| part.role == Role::Ordinal)?;
+    Some((inputs.advance)(
+        part.role,
+        &part.shaped(),
+        inputs.text_size,
+    ))
 }
 
 /// The measured width of one line of parts, gaps included.
