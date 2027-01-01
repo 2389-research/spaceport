@@ -10,6 +10,10 @@ pub(crate) const VERTICAL: f32 = 180.;
 /// `grad(6, l, 21, l + 15, …)`.
 pub(crate) const DIAGONAL: f32 = 135.;
 
+/// The Atlas `bevel` inner rail's shade: `#e3e3e3` on the down bevel this
+/// branch draws.
+pub(crate) const BEVEL_SHADE: u32 = 0x00E3_E3E3;
+
 /// One painted primitive of the Tracker branch, in sheet pixels: a filled
 /// rectangle, a linear gradient, a stroked segment or polyline, or a disc. The
 /// geometry returns these raw stops; [`inks::paint_ink`] maps them to the
@@ -126,27 +130,20 @@ fn rail(out: &mut Vec<Shape>, x: f32, y: f32, width: f32, height: f32, light: u3
     rect(out, x, y + height - 1., width, 1., shade);
 }
 
-/// The Atlas `bevel(x, y, w, h, v, down)`: the fill, the outer rail and the
-/// inner rail `1` unit in.
-fn bevel(out: &mut Vec<Shape>, x: f32, y: f32, width: f32, height: f32, v: u32, down: bool) {
+/// The Atlas `bevel(x, y, w, h, v, down)` as this branch uses it — the one
+/// recessed call, `bevel(5, 31, W − 10, H − 36, L, true)`: the fill, the outer
+/// `V`/`L` rail and the inner `K`/`#e3e3e3` rail `1` unit in.
+fn bevel(out: &mut Vec<Shape>, x: f32, y: f32, width: f32, height: f32, v: u32) {
     rect(out, x, y, width, height, v);
-    rail(
-        out,
-        x,
-        y,
-        width,
-        height,
-        if down { GREY } else { WHITE },
-        if down { WHITE } else { BLACK },
-    );
+    rail(out, x, y, width, height, GREY, WHITE);
     rail(
         out,
         x + 1.,
         y + 1.,
         width - 2.,
         height - 2.,
-        if down { INK } else { 0x00DF_DFDF },
-        if down { 0x00E3_E3E3 } else { GREY },
+        INK,
+        BEVEL_SHADE,
     );
 }
 
@@ -578,7 +575,6 @@ pub(crate) fn expanded_shapes(
         width - 2. * BEVEL_INSET,
         height - document - 2. * BEVEL_INSET,
         WHITE,
-        true,
     );
     desktop_icon(
         &mut out,
