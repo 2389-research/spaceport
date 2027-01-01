@@ -685,7 +685,7 @@ fn broadside_is_style_eighteen_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);
     assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
-    assert_eq!(Style::of(Treatment::new(41).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(41).unwrap()), Style::Professional);
     assert_eq!(
         Style::Broadside.metrics(Density::Expanded),
         broadside::EXPANDED

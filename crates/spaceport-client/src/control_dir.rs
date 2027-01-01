@@ -8,6 +8,9 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+/// How many names already taken to pass over before giving up.
+const MAX_TAKEN: usize = 256;
+
 /// A fresh owner-only directory for one master's control socket, removed
 /// with everything in it once dropped, which its owner does only after the
 /// master is reaped. Creation fails rather than reuse anything already at
@@ -17,17 +20,31 @@ pub(crate) struct ControlDir(PathBuf);
 
 impl ControlDir {
     /// `prefix` names who made it; the process ID and a counter make it
-    /// unique.
+    /// unique among running processes. A killed process leaves its
+    /// directories behind, and a later one can get its ID, so names already
+    /// taken are passed over.
     pub(crate) fn create(prefix: &str) -> io::Result<Self> {
+        Self::create_in(&std::env::temp_dir(), prefix)
+    }
+
+    pub(super) fn create_in(temp: &Path, prefix: &str) -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        let name = format!(
-            "{prefix}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        );
-        let path = Self::place(&std::env::temp_dir(), &name);
-        DirBuilder::new().mode(0o700).create(&path)?;
-        Ok(Self(path))
+        let mut tries = 0;
+        loop {
+            let name = format!(
+                "{prefix}-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            let path = Self::place(temp, &name);
+            match DirBuilder::new().mode(0o700).create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists && tries < MAX_TAKEN => {
+                    tries += 1;
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -67,3 +84,6 @@ impl Drop for ControlDir {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
+
+#[cfg(test)]
+mod tests;

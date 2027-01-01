@@ -28,10 +28,31 @@ pub(super) fn expanded_project_room(
 ) -> Option<f32> {
     match style {
         Style::Waybill => Some(metrics.width - 2. * metrics.inset - style.stub()),
-        Style::Afterimage => line_project_room(display, room, inputs, afterimage::SEPARATOR),
-        Style::GoldSeam => line_project_room(display, room, inputs, goldseam::SEPARATOR),
-        Style::Palace => line_project_room(display, room, inputs, palace::SEPARATOR),
-        Style::RasterRush => line_project_room(display, room, inputs, rasterrush::SEPARATOR),
+        Style::Afterimage => line_project_room(
+            display,
+            room,
+            inputs,
+            afterimage::SEPARATOR,
+            inputs.text_size,
+        ),
+        Style::GoldSeam => {
+            line_project_room(display, room, inputs, goldseam::SEPARATOR, inputs.text_size)
+        }
+        Style::Palace => {
+            line_project_room(display, room, inputs, palace::SEPARATOR, inputs.text_size)
+        }
+        Style::RasterRush => line_project_room(
+            display,
+            room,
+            inputs,
+            rasterrush::SEPARATOR,
+            inputs.text_size,
+        ),
+        Style::Professional => {
+            let size = professional::project_size(inputs.text_size);
+            line_project_room(display, room, inputs, professional::SEPARATOR, size)
+                .map(|room| room.min(professional::STATUS_ROOM))
+        }
         Style::Interchange => {
             let mono = interchange::mono_room();
             let code = display
@@ -60,15 +81,19 @@ pub(super) fn expanded_project_room(
     }
 }
 
-/// Afterimage's and Gold Seam's lower-line project room: the room less the
-/// separator and the ordinal the Atlas sets beside the project (`name / num2`,
-/// `name   #num`), or `None` when the ordinal and separator alone overflow the
-/// line.
+/// Afterimage's, Gold Seam's, Palace's, Raster Rush's and Professional's
+/// project room on a line the Atlas sets a separator and the ordinal on
+/// (`name / num2`, `name   #num`, `project  –  tag`), or `None` when the
+/// ordinal and separator alone overflow the line. `size` is the title the
+/// project is fitted at: the body for the first four, which draw the line at
+/// the body size, and Professional's own title size, which draws it 1.25×
+/// above the body (AX-02).
 pub(super) fn line_project_room(
     display: &Display,
     room: f32,
     inputs: &Inputs<'_>,
     separator: &str,
+    size: f32,
 ) -> Option<f32> {
     let has_project = display
         .project
@@ -77,8 +102,8 @@ pub(super) fn line_project_room(
     let ordinal = display.line.iter().find(|part| part.role == Role::Ordinal);
     let reserved = match (has_project, ordinal) {
         (true, Some(part)) => {
-            (inputs.advance)(Role::Ordinal, &part.shaped(), inputs.text_size)
-                + (inputs.advance)(Role::Ordinal, separator, inputs.text_size)
+            (inputs.advance)(Role::Ordinal, &part.shaped(), size)
+                + (inputs.advance)(Role::Ordinal, separator, size)
         }
         _ => 0.,
     };
@@ -170,6 +195,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             pinstripe::host_size(inputs.text_size),
             pinstripe::HOST_MAX_WIDTH,
         )),
+        Style::Professional => Some((
+            professional::host_size(inputs.text_size),
+            professional::HOST_MAX_WIDTH,
+        )),
         Style::Workplace => Some((
             workplace::host_size(inputs.text_size),
             workplace::HOST_MAX_WIDTH,
@@ -190,11 +219,13 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// and caps its centred line at the Atlas 121 units, Photon reserves its
 /// trailing control (14 px) and caps its centred title at the Atlas 112 units,
 /// Pinstripe reserves its 7-unit Atlas right margin and caps the title at the
-/// Atlas 119 units, Workplace reserves its right title button (21 px) and caps
-/// its centred title at the Atlas 115 units, and Inspector reserves its 16 px
-/// close box and caps its centred title at the Atlas 123 units, so no line
-/// touches either control or margin; every other style keeps the full room and
-/// no extra reservation.
+/// Atlas 119 units, Professional reserves its trailing control bevel (18 px
+/// plus a 5 px gap) and caps its centred title at the Atlas 111 units,
+/// Workplace reserves its right title button (21 px) and caps its centred
+/// title at the Atlas 115 units, and Inspector reserves its 16 px close box
+/// and caps its centred title at the Atlas 123 units, so no line touches
+/// either control or margin; every other style keeps the full room and no
+/// extra reservation.
 ///
 /// The room is what the painter's `tab_title_box` actually draws: the base
 /// minus the reservation, capped at the title maximum. Subtracting it only
@@ -209,6 +240,7 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
         Style::Tracker => (tracker::TAB_TITLE_MAX, tracker::TAB_TRAIL),
         Style::Photon => (photon::TAB_TITLE_MAX, photon::TAB_TRAIL),
         Style::Pinstripe => (pinstripe::TAB_TITLE_MAX, pinstripe::TAB_TRAIL),
+        Style::Professional => (professional::TAB_TITLE_MAX, professional::TAB_TRAIL),
         Style::Workplace => (workplace::TAB_TITLE_MAX, workplace::TAB_TRAIL),
         Style::Inspector => (inspector::TAB_TITLE_MAX, inspector::TAB_TRAIL),
         _ => return (base, 0.),
