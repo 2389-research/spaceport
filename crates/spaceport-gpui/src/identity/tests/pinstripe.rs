@@ -89,6 +89,25 @@ pub(super) fn push_shape(values: &mut Vec<u32>, shape: &pinstripe::Shape) {
             values.extend([x.to_bits(), y.to_bits(), width.to_bits(), height.to_bits()]);
             values.push(*ink);
         }
+        pinstripe::Shape::Outline {
+            x,
+            y,
+            width,
+            height,
+            radius,
+            ink,
+            line,
+        } => {
+            values.extend([
+                x.to_bits(),
+                y.to_bits(),
+                width.to_bits(),
+                height.to_bits(),
+                radius.to_bits(),
+                line.to_bits(),
+            ]);
+            values.push(*ink);
+        }
         pinstripe::Shape::Bands {
             x,
             y,
@@ -169,11 +188,6 @@ fn push_fill(values: &mut Vec<u32>, fill: &pinstripe::Fill) {
             values.push(1);
             values.extend([*top, *bottom]);
         }
-        pinstripe::Fill::Bands(stops) => {
-            values.push(2);
-            values.push(stops.len() as u32);
-            values.extend(stops.iter().copied());
-        }
     }
 }
 
@@ -203,6 +217,9 @@ pub(super) fn shape_at(form: u8, cut: u8, density: Density, phase: f32) -> Vec<u
                 pinstripe::PLATE_WIDTH,
                 pinstripe::PLATE_HEIGHT,
             ) {
+                push_shape(&mut values, &shape);
+            }
+            for shape in pinstripe::capsule_shapes() {
                 push_shape(&mut values, &shape);
             }
             for shape in pinstripe::pole_shapes(pinstripe::LINE_SIZE, pinstripe::PLATE_WIDTH, phase)
@@ -240,6 +257,14 @@ pub(super) fn shape_bounds(shape: &pinstripe::Shape) -> (f32, f32, f32, f32) {
             height,
             ..
         } => (*x, *y, x + width, y + height),
+        pinstripe::Shape::Outline {
+            x,
+            y,
+            width,
+            height,
+            line,
+            ..
+        } => (*x, *y, x + width + line, y + height + line),
         pinstripe::Shape::Round {
             x,
             y,
@@ -511,60 +536,75 @@ fn the_pinstripe_bead_arrangements_follow_f_and_c() {
 fn the_ordinal_sits_on_the_atlas_glass_capsule() {
     // The Atlas `i = 4` branch's `round(279, 40, 75, 27, 14, grad(0, 40, 0, 67,
     // #3392e7, #cdf5ff, #65b9ff, #b4edff), #3f74ab)` — the ordinal's blue glass
-    // pill. It is painted after the beads and before the pole's housing.
-    let shapes = pinstripe::expanded_shapes(
-        3,
-        0,
-        pinstripe::LINE_SIZE,
-        pinstripe::PLATE_WIDTH,
-        pinstripe::PLATE_HEIGHT,
-    );
-    let capsule = shapes
+    // pill, painted in its own layer clipped to the capsule's rounded rect.
+    let shapes = pinstripe::capsule_shapes();
+    let bands = shapes
         .iter()
-        .find(|shape| {
-            matches!(
-                shape,
-                pinstripe::Shape::Round { x, y, radius, .. }
-                    if (*x - pinstripe::CAPSULE_LEAD).abs() < 1e-3
-                        && (*y - pinstripe::CAPSULE_TOP).abs() < 1e-3
-                        && (*radius - pinstripe::CAPSULE_RADIUS).abs() < 1e-3
-            )
+        .find_map(|shape| match shape {
+            pinstripe::Shape::Bands {
+                x,
+                y,
+                width,
+                height,
+                stops,
+            } => Some((*x, *y, *width, *height, stops.clone())),
+            _ => None,
         })
-        .expect("the ordinal's glass capsule is painted");
-    match capsule {
-        pinstripe::Shape::Round {
-            width,
-            height,
-            fill,
-            stroke,
-            ..
-        } => {
-            assert_eq!(*width, 75.);
-            assert_eq!(*height, 27.);
-            assert_eq!(
-                fill,
-                &pinstripe::Fill::Bands(pinstripe::CAPSULE_GLASS.to_vec()),
-                "the four-stop blue glass ramp"
-            );
-            assert_eq!(*stroke, Some((pinstripe::CAPSULE_STROKE, 1.)));
-        }
-        _ => unreachable!("matched a Round"),
+        .expect("the capsule paints its four-stop ramp");
+    assert_eq!(
+        (bands.0, bands.1, bands.2, bands.3),
+        (
+            pinstripe::CAPSULE_LEAD,
+            pinstripe::CAPSULE_TOP,
+            pinstripe::CAPSULE_WIDTH,
+            pinstripe::CAPSULE_HEIGHT
+        )
+    );
+    assert_eq!(
+        bands.4,
+        pinstripe::CAPSULE_GLASS.to_vec(),
+        "the four-stop blue glass ramp"
+    );
+    let outline = shapes
+        .iter()
+        .find_map(|shape| match shape {
+            pinstripe::Shape::Outline {
+                x,
+                y,
+                radius,
+                ink,
+                line,
+                ..
+            } => Some((*x, *y, *radius, *ink, *line)),
+            _ => None,
+        })
+        .expect("the capsule paints its outline");
+    assert_eq!(
+        outline,
+        (
+            pinstripe::CAPSULE_LEAD,
+            pinstripe::CAPSULE_TOP,
+            pinstripe::CAPSULE_RADIUS,
+            pinstripe::CAPSULE_STROKE,
+            1.
+        )
+    );
+    // The capsule is inside the plate and is the ordinal's own column.
+    for shape in &shapes {
+        let (left, top, right, bottom) = shape_bounds(shape);
+        assert!(left >= 0. && top >= 0.);
+        assert!(right <= pinstripe::PLATE_WIDTH && bottom <= pinstripe::PLATE_HEIGHT);
     }
-    // The capsule is inside the plate and under the ordinal's own column.
-    let (left, top, right, bottom) = shape_bounds(capsule);
-    assert!(left >= 0. && top >= 0.);
-    assert!(right <= pinstripe::PLATE_WIDTH && bottom <= pinstripe::PLATE_HEIGHT);
+    assert_eq!(pinstripe::CAPSULE_RADIUS, 14.);
+    assert!(
+        (pinstripe::CAPSULE_LEAD + pinstripe::CAPSULE_WIDTH / 2. - pinstripe::ORDINAL_CENTRE).abs()
+            <= 1.,
+        "the ordinal is centred on the capsule"
+    );
     // Its inks are the branch's four glass stops and the held `#3f74ab` outline.
-    let reading = pinstripe::reading_of(
-        0,
-        ColorMode::Full,
-        Tint::Custom(0x6641CF),
-        &Theme::builtin("Catppuccin Latte").expect("a light theme"),
-    );
-    let hue = hue_of(
-        Tint::Custom(0x6641CF),
-        &Theme::builtin("Catppuccin Latte").expect("a light theme"),
-    );
+    let theme = Theme::builtin("Catppuccin Latte").expect("a light theme");
+    let reading = pinstripe::reading_of(0, ColorMode::Full, Tint::Custom(0x6641CF), &theme);
+    let hue = hue_of(Tint::Custom(0x6641CF), &theme);
     for glass in pinstripe::CAPSULE_GLASS {
         let painted = pinstripe::paint_ink(glass, reading, ColorMode::Full, hue) >> 8;
         assert_eq!(painted, pinstripe::enamel(glass >> 8, reading.mark));
@@ -800,6 +840,7 @@ fn the_primitive_bound_covers_every_plate() {
             pinstripe::PLATE_HEIGHT
         )
         .len()
+            + pinstripe::capsule_shapes().len()
             + pinstripe::pole_shapes(pinstripe::LINE_SIZE, pinstripe::PLATE_WIDTH, 0.).len()
     );
 }

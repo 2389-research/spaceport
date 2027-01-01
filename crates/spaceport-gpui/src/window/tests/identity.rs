@@ -15,6 +15,7 @@ use spaceport_settings::Treatment;
 
 mod motion;
 mod motion_late;
+mod motion_vintage;
 
 /// A window whose identity is switched on, drawing one agent pane that fills a
 /// `cols` × `rows` frame.
