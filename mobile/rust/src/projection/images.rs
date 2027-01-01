@@ -1,17 +1,17 @@
-// ABOUTME: Projects the focused pane's terminal images for a native layer over its text.
-// ABOUTME: Reports positions in pane cells and serves each image's untrusted bytes by serial.
+// ABOUTME: Projects the terminal images of the focused pane or its popup for native drawing.
+// ABOUTME: Reports positions in terminal cells and serves each image's untrusted bytes by serial.
 use super::Projection;
 use spaceport_client::ConnectOptions;
 use spaceport_client::protocol::{
-    SurfaceGraphicsFormat, SurfaceGraphicsPlacement, SurfaceGraphicsSource, SurfaceGraphicsTarget,
-    SurfaceRect,
+    ClientShellSnapshot, PaneSurfaceFrame, SurfaceGraphicsFormat, SurfaceGraphicsPlacement,
+    SurfaceGraphicsSource, SurfaceGraphicsTarget, SurfaceRect,
 };
 
-/// Images drawn at once in one pane. The phone gives each its own layer.
+/// Images drawn at once in one terminal. The iPhone gives each its own layer.
 const MAX_SHOWN: usize = 256;
 
-/// One visible image. Position and size are in terminal cells from the pane's
-/// top left corner. The crop is a fraction of the whole image.
+/// One visible image. Position and size are in terminal cells from the top left
+/// corner of its pane or popup. The crop is a fraction of the whole image.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct MobileImagePlacement {
     /// Names the bytes to pass to `MobileSession::terminal_image`.
@@ -24,8 +24,11 @@ pub struct MobileImagePlacement {
     pub crop_y: f64,
     pub crop_width: f64,
     pub crop_height: f64,
-    /// Kitty's stacking order. Later placements win a tie.
+    /// Kitty's stacking order. Later placements win a tie. Negative goes behind text.
     pub z: i32,
+    /// Size of the bytes `MobileSession::terminal_image` would copy.
+    #[uniffi(default = 0)]
+    pub encoded_bytes: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -50,6 +53,13 @@ pub struct MobileImage {
     pub data: Vec<u8>,
 }
 
+/// The terminal whose images are wanted.
+#[derive(Clone, Copy)]
+enum Owner<'a> {
+    Pane(&'a str),
+    Popup(&'a str),
+}
+
 impl Projection {
     /// The images on `pane`, or `None` while its surface is not current.
     pub(crate) fn image_scene(&self, pane: &str) -> Option<MobileImageScene> {
@@ -65,11 +75,46 @@ impl Projection {
             .iter()
             .find(|candidate| candidate.pane_id == pane)?
             .inner_rect;
+        Some(MobileImageScene {
+            version: self.version,
+            placements: self.placements(surface, Owner::Pane(pane), area),
+        })
+    }
+
+    /// The images in the terminal that `view` draws from the same frame.
+    pub(super) fn drawn_images(
+        &self,
+        snapshot: &ClientShellSnapshot,
+        surface: &PaneSurfaceFrame,
+    ) -> Vec<MobileImagePlacement> {
+        if let Some(popup) = &surface.popup {
+            let area = SurfaceRect {
+                x: 0,
+                y: 0,
+                width: popup.frame.width,
+                height: popup.frame.height,
+            };
+            return self.placements(surface, Owner::Popup(&popup.terminal_id), area);
+        }
+        snapshot
+            .focused_pane_id
+            .as_deref()
+            .and_then(|focused| surface.panes.iter().find(|pane| pane.pane_id == focused))
+            .map(|pane| self.placements(surface, Owner::Pane(&pane.pane_id), pane.inner_rect))
+            .unwrap_or_default()
+    }
+
+    fn placements(
+        &self,
+        surface: &PaneSurfaceFrame,
+        owner: Owner<'_>,
+        area: SurfaceRect,
+    ) -> Vec<MobileImagePlacement> {
         let mut placements: Vec<_> = surface
             .graphics
             .placements
             .iter()
-            .filter(|placement| belongs(&placement.asset.source, pane))
+            .filter(|placement| belongs(&placement.asset.source, owner))
             .filter_map(|placement| {
                 let serial = self.images.get(&placement.asset)?.serial();
                 position(placement, serial, area, &self.options)
@@ -77,41 +122,52 @@ impl Projection {
             .take(MAX_SHOWN)
             .collect();
         placements.sort_by_key(|placement| placement.z);
-        Some(MobileImageScene {
-            version: self.version,
-            placements,
-        })
+        placements
     }
 
-    pub(crate) fn image(&self, serial: u64) -> Option<MobileImage> {
+    /// Finds an image now and copies its bytes when called, so the caller can
+    /// release the projection before a copy of many megabytes.
+    pub(crate) fn image(&self, serial: u64) -> Option<impl FnOnce() -> MobileImage + use<>> {
         let (_, surface) = self.coherent()?;
         surface.graphics.placements.iter().find_map(|placement| {
             let image = self.images.get(&placement.asset)?;
-            (image.serial() == serial).then(|| MobileImage {
-                format: match placement.asset.format {
+            (image.serial() == serial).then(|| {
+                let format = match placement.asset.format {
                     SurfaceGraphicsFormat::Rgb => MobileImageFormat::Rgb,
                     SurfaceGraphicsFormat::Rgba => MobileImageFormat::Rgba,
                     SurfaceGraphicsFormat::Png => MobileImageFormat::Png,
-                },
-                width: placement.asset.image_width,
-                height: placement.asset.image_height,
-                data: image.data().to_vec(),
+                };
+                let (width, height) = (placement.asset.image_width, placement.asset.image_height);
+                let data = image.data().clone();
+                move || MobileImage {
+                    format,
+                    width,
+                    height,
+                    data: data.to_vec(),
+                }
             })
         })
     }
 }
 
-fn belongs(source: &SurfaceGraphicsSource, pane: &str) -> bool {
-    match source {
-        SurfaceGraphicsSource::Terminal {
-            target: SurfaceGraphicsTarget::Pane { pane_id },
-            ..
-        }
-        | SurfaceGraphicsSource::PaneLayer { pane_id, .. } => pane_id == pane,
-        SurfaceGraphicsSource::Terminal {
-            target: SurfaceGraphicsTarget::Popup { .. },
-            ..
-        } => false,
+fn belongs(source: &SurfaceGraphicsSource, owner: Owner<'_>) -> bool {
+    match (source, owner) {
+        (
+            SurfaceGraphicsSource::Terminal {
+                target: SurfaceGraphicsTarget::Pane { pane_id },
+                ..
+            }
+            | SurfaceGraphicsSource::PaneLayer { pane_id, .. },
+            Owner::Pane(pane),
+        ) => pane_id == pane,
+        (
+            SurfaceGraphicsSource::Terminal {
+                target: SurfaceGraphicsTarget::Popup { terminal_id },
+                ..
+            },
+            Owner::Popup(popup),
+        ) => terminal_id == popup,
+        _ => false,
     }
 }
 
@@ -169,5 +225,6 @@ fn position(
         crop_width,
         crop_height,
         z: placement.z,
+        encoded_bytes: key.data_len,
     })
 }
