@@ -408,5 +408,7 @@ When a feature adds something an agent could ask the running app for, add a
   friends never reach the release page. Put the why in the commit body. A
   breaking change is the exception: `type!:` or a `BREAKING CHANGE:` footer
   publishes under Changed, whatever the commit's type.
+- CodeRabbit reviews only on request. For security, saved data, protocol or concurrency changes,
+  comment `@coderabbitai review` on the PR. Read its reply: a rate-limited request is not a review.
 - Follow `.github/pull_request_template.md` for PRs: exact checks run,
   screenshots of visible changes, unticked manual QA. No AI attribution.
