@@ -45,9 +45,10 @@ class LiveTerminalImageTest : LiveMobileUi() {
                 input(requireNotNull(args.getString("herdrPassword")))
                 after("terminal", { click("Sign in") }, { label("Go To") != null && label("Terminal") != null })
                 poll("The expected terminal never accepted input") { ready(app, args.getString("herdrImagePopup") == "true").takeIf { it } }
-                // The session may still show an earlier run, or hold its image in scrollback.
-                run(app, "show-terminal-image --clear", "no earlier images") { it.contains("images cleared") }
+                // An earlier run may have left its chart in scrollback, where deleting images misses it.
+                // Herdr moves that chart to the first row when clear erases the scrollback, so delete it after that.
                 run(app, "clear", "the cleared terminal") { !it.contains("last row") && !it.contains("images cleared") }
+                run(app, "show-terminal-image --clear", "no earlier images") { it.contains("images cleared") }
                 chartLeaves(app)
                 run(app, "show-terminal-image", "the chart's text") { it.contains("last row; pixels") }
                 val first = chart(app, "shown")
@@ -59,7 +60,9 @@ class LiveTerminalImageTest : LiveMobileUi() {
                 near(7 * cell.second, first.bounds.height())
                 // The colors meet in the middle only when the whole picture is there.
                 near(first.bounds.exactCenterX(), first.divider)
-                run(app, "seq 1 80", "text that scrolls the chart away") { screen -> screen.lines().any { it.trim() == "80" } }
+                // Every row gets a number, however tall the screen is.
+                val last = (rows(app) + 10).toString()
+                run(app, "seq 1 $last", "text that scrolls the chart away") { screen -> screen.lines().any { it.trim() == last } }
                 chartLeaves(app)
                 run(app, "show-terminal-image", "the chart's text again") { it.contains("last row; pixels") }
                 assertEquals(first, chart(app, "shown-again"))
@@ -100,6 +103,12 @@ class LiveTerminalImageTest : LiveMobileUi() {
                 minOf(view.gridSize.cellHeight.toFloat(), view.height / grid.height.toFloat())
         }
         return size
+    }
+
+    private fun rows(app: ActivityScenario<MainActivity>): Int {
+        var rows = 0
+        app.onActivity { rows = requireNotNull(surface(it.window.decorView)?.terminal).height.toInt() }
+        return rows
     }
 
     private fun ready(app: ActivityScenario<MainActivity>, popup: Boolean): Boolean {
