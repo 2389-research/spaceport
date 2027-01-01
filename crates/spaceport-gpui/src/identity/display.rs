@@ -393,8 +393,8 @@ impl Style {
     /// zone (PRD §35), Ex Libris's hairline-frame margin (PRD §36) or
     /// Gridline's 12 px trailing margin (PRD §37), Truss's 12 px (PRD §38),
     /// Rose Window's 12 px (PRD §39), Cassette's 154.4 px window strip (PRD
-    /// §40), Broadside's 57.47 px kept clear of the shard group (PRD §43) or
-    /// Flyback's 32 px past the rule's end (PRD §47).
+    /// §40), Broadside's 92.37 px kept clear of the shard group and the tilted
+    /// title's rise (PRD §43) or Flyback's 32 px past the rule's end (PRD §47).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {

@@ -303,8 +303,8 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
-/// 108 plate whose disc clearance and 57.47 px shard room leave 264.79 px or
-/// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
+/// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px
+/// or Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
 /// trailing margin leave 210 px (PRD §26–§43, §47, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
@@ -460,7 +460,9 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// strip to the content and title height rather than letting the words cross
 /// it. Gridline's racing stripe takes the lower 10/108 of its stretched
 /// canvas, so a grown plate grows the title area above the stripe by that
-/// share.
+/// share. Broadside reserves the tilted title's full-room rise below the head
+/// line whenever the text outgrows the sheet's body, so a full-room title
+/// never reaches the head band (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
@@ -488,6 +490,12 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
         } else {
             standard * gridline::CANVAS_HEIGHT / gridline::STRIPE_TOP
         };
+    }
+    if style == Style::Broadside {
+        return metrics
+            .height
+            .max(standard)
+            .max(broadside::tilted_height(text_size));
     }
     metrics.height.max(standard)
 }

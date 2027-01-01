@@ -1,37 +1,44 @@
-// ABOUTME: Broadside's painter: the disc, the cross diagonal wedges, the moving white wedge, the shards and the tilted title.
+// ABOUTME: Broadside's painter: the disc, the corridor wedges, the moving white wedge, the shards and the tilted title.
 // ABOUTME: Holds GPUI types and decides no colour, size, form or motion: its caller brings all four.
 
 //! Treatment 18's painted plate (PRD §43), inside [`super`]'s constants: the
-//! dyed 52-unit disc at (30, 54) with the ordinal printed inside it, the main
-//! diagonal in the dye and the cross diagonal in the second ink, the separate
+//! dyed 52-unit disc at (30, 54) with the ordinal printed inside it, the host
+//! and code along the head, the main diagonal in the dye and the cross diagonal
+//! in the second ink inside the clear corridor above the title, the separate
 //! white wedge travelling the main diagonal, `1 + F` parallel shards on the
 //! right centred at (362, 46) in the dark ink and rotated by
-//! `[0, −0.8, 0.7, −0.36, 1.43][F] + 0.73C`, the `-0.172` radian title along
-//! the foot, and the folded tab's shards fitted into a 20-unit square with the
+//! `[0, −0.8, 0.7, −0.36, 1.43][F] + 0.73C`, the `-0.172` radian title along the
+//! foot, and the folded tab's shards fitted into a 20-unit square with the
 //! background wedges suppressed.
 //!
 //! Every colour comes from [`palette`](super::super::palette) through the
 //! [`Reading`](super::super::palette::Reading), every polygon from [`super`]'s
 //! geometry and every size from the supermodule's constants: this module
-//! chooses none of them. The moving white wedge is the only thing that reads a
+//! chooses none of them. The title and the head line stand on the plain printed
+//! plate: the corridor wedges never cross their bands, so the inks the reading
+//! derives against `reading.ground` hold AX-02's floor, and the ordinal takes
+//! [`super::ordinal_ink`] so an exhausted plate inks it against the ground it
+//! actually stands on. The moving white wedge is the only thing that reads a
 //! clock, through [`super::phase`], which stands at phase zero where the plate
 //! may not animate; the identifying shards stay fixed and the folded tab reads
 //! no clock. GPUI 0.3 cannot rotate shaped glyphs, so the title's `-0.172`
 //! radian tilt is carried by the glyphs' baseline anchors, as Gridline carries
 //! its `-0.23` shear.
 
-use super::super::display::{Density, Metrics, Part, Role, Style};
-use super::super::measure::{Placement, Rect};
-use super::super::paint::Ink;
-use super::super::palette::Reading;
-use super::{
-    BORDER, Frame, HEAD_TOP, TEXT_TRAIL, TITLE_DESCENT, cross_diagonal, deep, disc, disc_box,
-    disc_ink, main_diagonal, ordinal_scale, phase, shards, tab_shards, title_anchor, title_point,
-    title_rise, wedge, wedge_ink,
-};
 use gpui::{
     AnyElement, Bounds, Font, FontWeight, Hsla, PathBuilder, Pixels, ShapedLine, SharedString,
     TextRun, Window, canvas, div, point, prelude::*, px, rgb,
+};
+use spaceport_widgets::fonts::StyledFont;
+
+use super::super::display::{Density, Metrics, Part, Role, Style};
+use super::super::measure::{self, Placement, Rect};
+use super::super::paint::Ink;
+use super::super::palette::Reading;
+use super::{
+    BORDER, Frame, TITLE_DESCENT, cross_diagonal, deep, disc, disc_box, head_top, main_diagonal,
+    ordinal_ink, ordinal_scale, phase, shards, tab_shards, text_room, title_anchor, title_point,
+    title_rise, wedge, wedge_ink,
 };
 
 /// Everything one plate's canvas paints, as plain data.
@@ -46,6 +53,9 @@ struct Scene {
     /// The sweep's phase in radians: the expanded plate's clock, zero at rest
     /// and never read in the folded tab.
     phase: f32,
+    /// The body size every part is shaped at, which the corridor's clearance
+    /// from the head band and the title's top edge reads.
+    text_size: f32,
 }
 
 /// The scene one plate draws from `ink`, or `None` where the workspace holds
@@ -62,6 +72,7 @@ fn scene(placement: &Placement, ink: &Ink<'_>) -> Option<Scene> {
             Density::Expanded => phase(ink.animates),
             Density::Tab => 0.,
         },
+        text_size: ink.text_size,
     })
 }
 
@@ -145,18 +156,26 @@ fn words(
     match display.density {
         Density::Expanded => {
             let mut layers: Vec<AnyElement> = Vec::with_capacity(3);
+            let has_art = display.commit.art.inputs.is_some();
             if let Some(ordinal) = display.line.iter().find(|part| part.role == Role::Ordinal) {
                 let disc = disc_box(rect);
-                layers.push(disc_ordinal(ordinal, disc, rect, disc_ink(reading), ink));
+                layers.push(disc_ordinal(
+                    ordinal,
+                    disc,
+                    rect,
+                    ordinal_ink(has_art, reading),
+                    ink,
+                ));
             }
             let (anchor_x, anchor_y) = title_anchor(rect);
             let lead = anchor_x - rect.left;
-            let room = rect.width() - lead - TEXT_TRAIL;
+            let room = text_room(rect);
+            let head_y = head_top(rect) - rect.top;
             layers.push(
                 div()
                     .absolute()
                     .left(px(lead))
-                    .top(px(HEAD_TOP))
+                    .top(px(head_y))
                     .w(px(room))
                     .flex()
                     .items_center()
@@ -166,14 +185,7 @@ fn words(
                             .line
                             .iter()
                             .filter(|part| part.role != Role::Ordinal)
-                            .map(|part| {
-                                super::super::paint::part_of(
-                                    part.role,
-                                    &part.shaped(),
-                                    reading,
-                                    ink,
-                                )
-                            }),
+                            .map(|part| head_part(part, reading, ink)),
                     )
                     .into_any_element(),
             );
@@ -239,11 +251,42 @@ fn disc_ordinal(part: &Part, disc: Rect, rect: Rect, colour: u32, ink: &Ink<'_>)
         .into_any_element()
 }
 
+/// One part of the expanded plate's head line: the same monospaced face and
+/// ink [`paint::part_of`](super::super::paint::part_of) gives a host or code,
+/// at the body's own line height so the head band [`head_band`](super::head_band)
+/// bounds the drawn line exactly and the corridor stays clear of it (AX-02).
+fn head_part(part: &Part, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+    let colour = match part.role {
+        Role::Code | Role::Host => reading.muted,
+        Role::Initials | Role::Ordinal | Role::Project => reading.text,
+    };
+    let selector = match part.role {
+        Role::Code => "identity-code",
+        Role::Host => "identity-host",
+        Role::Initials => "identity-initials",
+        Role::Ordinal => "identity-ordinal",
+        Role::Project => "identity-project",
+    };
+    let content = part.shaped();
+    div()
+        .debug_selector(move || selector.into())
+        .flex_none()
+        .text_size(px(ink.text_size))
+        .line_height(px(measure::body_height(ink.text_size)))
+        .text_font(ink.mono)
+        .font_weight(crate::config::font_for(ink.mono).weight)
+        .text_color(rgb(colour))
+        .whitespace_nowrap()
+        .child(crate::sidebar::label_text(&content))
+        .into_any_element()
+}
+
 /// The expanded plate's condensed project title along the foot: the fitted
 /// project shaped in the project face at [`Style::Broadside`]'s scale and
 /// semibold weight, then painted on a `-0.172` radian baseline. The element's
-/// box is the tilted run's upright bounds so a proof reads the title inside the
-/// plate and clear of the trailing room.
+/// box is the upright bounds of a full-room run (the fitted room's rise and
+/// [`TITLE_DESCENT`] below the baseline), which stays below the head band at
+/// the plate's reserved height, so a proof reads the title inside the plate.
 fn project_title(
     project: &str,
     lead: f32,
@@ -306,17 +349,13 @@ fn paint_ordinal(
         + line.ascent.as_f32() * scale;
     for run in &line.runs {
         for glyph in &run.glyphs {
-            if glyph.is_emoji {
-                continue;
-            }
             let x = start + glyph.position.x.as_f32() * scale;
-            let _ = window.paint_glyph(
-                point(px(x), px(baseline)),
-                run.font_id,
-                glyph.id,
-                px(fitted),
-                ink,
-            );
+            let origin = point(px(x), px(baseline));
+            if glyph.is_emoji {
+                let _ = window.paint_emoji(origin, run.font_id, glyph.id, px(fitted));
+            } else {
+                let _ = window.paint_glyph(origin, run.font_id, glyph.id, px(fitted), ink);
+            }
         }
     }
 }
@@ -341,6 +380,8 @@ fn shape(window: &Window, font: &Font, text: &str, size: f32, colour: u32) -> Sh
 /// Paints the title's shaped glyphs along the tilted baseline: GPUI 0.3 cannot
 /// rotate shaped glyphs, so each glyph stands at its advance along the
 /// `-0.172` radian axis, as Gridline stands its numeral on the sheared panel.
+/// Emoji runs paint through the window's emoji path so no shaped glyph of the
+/// heading is dropped.
 fn paint_title(
     bounds: Bounds<Pixels>,
     window: &mut Window,
@@ -361,11 +402,13 @@ fn paint_title(
     );
     for run in &line.runs {
         for glyph in &run.glyphs {
-            if glyph.is_emoji {
-                continue;
-            }
             let (x, y) = title_point(origin, glyph.position.x.as_f32());
-            let _ = window.paint_glyph(point(px(x), px(y)), run.font_id, glyph.id, px(size), ink);
+            let origin = point(px(x), px(y));
+            if glyph.is_emoji {
+                let _ = window.paint_emoji(origin, run.font_id, glyph.id, px(size));
+            } else {
+                let _ = window.paint_glyph(origin, run.font_id, glyph.id, px(size), ink);
+            }
         }
     }
 }
@@ -415,19 +458,23 @@ fn paint(
                 width + 2. * BORDER,
                 height + 2. * BORDER,
             );
-            paint_expanded(window, Frame::expanded(plate), scene, reading);
+            paint_expanded(window, plate, Frame::expanded(plate), scene, reading);
         }
         Density::Tab => paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, reading),
     }
 }
 
-/// The expanded plate: the main diagonal in the dye, the cross diagonal in the
-/// second ink, the separate white wedge through the main diagonal, the dyed
-/// disc and `1 + F` shards in the dark ink (PRD §43).
-fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading) {
-    fill_sheet(window, &frame, &main_diagonal(), reading.mark);
-    fill_sheet(window, &frame, &cross_diagonal(), reading.contour);
-    fill_sheet(window, &frame, &wedge(scene.phase), wedge_ink(reading));
+/// The expanded plate: the main diagonal in the dye, the separate white wedge
+/// through it, the cross diagonal in the second ink, the dyed disc and `1 + F`
+/// shards in the dark ink (PRD §43). The white wedge paints before the cross
+/// band so it never carries over the second ink.
+fn paint_expanded(window: &mut Window, plate: Rect, frame: Frame, scene: &Scene, reading: Reading) {
+    let main = main_diagonal(plate, scene.text_size);
+    fill_points(window, &main, reading.mark);
+    let moving = wedge(plate, scene.text_size, scene.phase);
+    fill_points(window, &moving, wedge_ink(reading));
+    let cross = cross_diagonal(plate, scene.text_size);
+    fill_points(window, &cross, reading.contour);
     let disc_points: Vec<(f32, f32)> = disc().iter().map(|&(x, y)| frame.point(x, y)).collect();
     fill_points(window, &disc_points, reading.mark);
     let dark = deep(reading);

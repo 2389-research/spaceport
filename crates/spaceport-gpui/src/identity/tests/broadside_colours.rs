@@ -2,9 +2,10 @@
 // ABOUTME: Headless: the readings are the shared model's and the ratios are the real painted pairs.
 use super::*;
 
-use super::broadside::{TEXT_SIZE, broadside_identity, placed, reading_of};
+use super::broadside::{TEXT_SIZE, area, broadside_identity, placed, reading_of, rect_points};
 use crate::identity::broadside;
-use display::Density;
+use display::{Density, Style};
+use measure::Rect;
 use palette::{Field, Reading, Wash};
 use spaceport_settings::contrast::{luminance, ratio};
 use spaceport_settings::{ColorMode, Theme, Tint};
@@ -86,9 +87,9 @@ fn the_stock_and_inks_take_the_broadside_inks() {
 
 /// The contrast floors one reading must clear on its pale printed plate: the
 /// words, the dye, the second ink and the dark ink over the plate, the ordinal
-/// over the dyed disc, the moving white wedge over the dyed diagonal, the edge
-/// against both the plate and the page, the pale polarity, and — in Mono —
-/// that every ink the dye derives is a neutral value.
+/// over the dyed disc or the bare stock, the moving white wedge over the dyed
+/// diagonal, the edge against both the plate and the page, the pale polarity,
+/// and — in Mono — that every ink the dye derives is a neutral value.
 fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) {
     let deep = broadside::deep(reading);
     assert!(
@@ -133,6 +134,16 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         "{label}: the white wedge ({wedge:06x}) on the dyed diagonal ({:06x}, {:.2})",
         reading.mark,
         ratio(wedge, reading.mark)
+    );
+    // The ordinal takes the held ink over the drawn disc, and the reading's own
+    // text over the plain stock where an exhausted workspace draws no disc.
+    assert!(
+        ratio(broadside::ordinal_ink(true, reading), reading.mark) >= palette::TEXT_CONTRAST,
+        "{label}: the ordinal on the drawn disc"
+    );
+    assert!(
+        ratio(broadside::ordinal_ink(false, reading), reading.ground) >= palette::TEXT_CONTRAST,
+        "{label}: the ordinal on the plate when no disc is drawn"
     );
     // The plate's edge is the boundary between the printed plate and the page
     // behind it and answers both sides at the graphic floor in either theme.
@@ -206,6 +217,121 @@ fn broadside_inks_hold_their_contrast_in_every_mode_on_both_themes() {
                     check_reading(reading, mode, theme, &label);
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn the_title_and_head_stand_on_the_plain_plate() {
+    // The corridor wedges never reach the head line or the tilted title, so
+    // the title and head inks (derived against `reading.ground`) stand only on
+    // the plain printed stock at every text scale (AX-02).
+    let dark = Theme::builtin("Default").expect("the default dark theme");
+    let pinned = reading_of(0, ColorMode::Full, Tint::Theme, &dark);
+    assert!(
+        ratio(pinned.text, pinned.mark) < palette::TEXT_CONTRAST,
+        "fixture 01's title ink would fail over the dyed diagonal"
+    );
+    assert!(
+        ratio(pinned.muted, pinned.contour) < palette::TEXT_CONTRAST,
+        "the head ink would fail over the second ink"
+    );
+    let themes = [
+        dark,
+        Theme::builtin("Catppuccin Latte").expect("the light theme"),
+    ];
+    for text_size in [TEXT_SIZE, TEXT_SIZE * 2.] {
+        let height = measure::expanded_height(Style::Broadside, text_size);
+        let rect = Rect::new(0., 0., broadside::PLATE_WIDTH, height);
+        let head = broadside::head_band(rect, text_size);
+        let head_poly = rect_points(head);
+        let title_poly = broadside::title_band(rect, text_size);
+        let corridor = broadside::corridor(rect, text_size);
+        let cross = broadside::cross_diagonal(rect, text_size);
+        let frame = broadside::Frame::expanded(rect);
+        let disc: Vec<(f32, f32)> = broadside::disc()
+            .iter()
+            .map(|&(x, y)| frame.point(x, y))
+            .collect();
+        for (name, poly) in [
+            ("corridor", corridor.to_vec()),
+            ("cross", cross.to_vec()),
+            ("disc", disc),
+        ] {
+            assert!(
+                !broadside::overlaps_convex(&poly, &head_poly),
+                "{name} reaches the head band at {text_size} px text"
+            );
+            assert!(
+                !broadside::overlaps_convex(&poly, &title_poly),
+                "{name} reaches the title band at {text_size} px text"
+            );
+        }
+        for form in 0..5u8 {
+            for cut in 0..4u8 {
+                for triangle in broadside::shards(form, cut) {
+                    let poly: Vec<(f32, f32)> =
+                        triangle.iter().map(|&(x, y)| frame.point(x, y)).collect();
+                    assert!(!broadside::overlaps_convex(&poly, &head_poly));
+                    assert!(!broadside::overlaps_convex(&poly, &title_poly));
+                }
+            }
+        }
+        for step in 0..=24 {
+            let phase = std::f32::consts::TAU * step as f32 / 24.;
+            let moving = broadside::wedge(rect, text_size, phase);
+            assert!(!broadside::overlaps_convex(&moving, &head_poly));
+            assert!(!broadside::overlaps_convex(&moving, &title_poly));
+            let kept = broadside::clip_convex(&moving, &corridor);
+            assert!(
+                (area(&kept) - area(&moving)).abs() < 1e-2,
+                "phase {phase}: the white wedge left the corridor"
+            );
+        }
+        // With no art polygon under either band, the only drawn surface the
+        // words stand on is the plate's own stock.
+        for theme in &themes {
+            for mode in [ColorMode::Full, ColorMode::Monochrome, ColorMode::Tinted] {
+                for dye in 0..20u8 {
+                    let reading = reading_of(dye, mode, Tint::Theme, theme);
+                    assert!(
+                        ratio(reading.text, reading.ground) >= palette::TEXT_CONTRAST,
+                        "{mode:?} dye {dye} at {text_size}: the title on the plain stock"
+                    );
+                    assert!(
+                        ratio(reading.muted, reading.ground) >= palette::TEXT_CONTRAST,
+                        "{mode:?} dye {dye} at {text_size}: the head on the plain stock"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_exhausted_plate_prints_the_ordinal_on_the_stock() {
+    // An exhausted workspace draws no disc, so its ordinal must not be inked
+    // against a dye that was not painted (H-06, AX-02).
+    for name in ["Default", "Catppuccin Latte"] {
+        let theme = Theme::builtin(name).unwrap_or_else(|| panic!("built-in theme {name}"));
+        let bare = Reading::of(None, Field::Pale, &theme);
+        assert_eq!(broadside::ordinal_ink(false, bare), bare.text);
+        assert!(
+            ratio(broadside::ordinal_ink(false, bare), bare.ground) >= palette::TEXT_CONTRAST,
+            "{name}: the exhausted ordinal reads on the bare plate"
+        );
+        for dye in 0..20u8 {
+            let reading = reading_of(dye, ColorMode::Full, Tint::Theme, &theme);
+            assert!(
+                ratio(broadside::ordinal_ink(false, reading), reading.ground)
+                    >= palette::TEXT_CONTRAST,
+                "{name} dye {dye}: the exhausted ordinal reads on the stock"
+            );
+            assert!(
+                ratio(broadside::ordinal_ink(true, reading), reading.mark)
+                    >= palette::TEXT_CONTRAST,
+                "{name} dye {dye}: the drawn ordinal reads on the disc"
+            );
         }
     }
 }

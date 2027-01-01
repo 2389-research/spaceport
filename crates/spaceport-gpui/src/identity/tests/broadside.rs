@@ -1,4 +1,4 @@
-// ABOUTME: Pins Broadside (PRD §43): the 390 × 108 plate, its disc, diagonals, shards, tilt and motion.
+// ABOUTME: Pins Broadside (PRD §43): the 390 × 108 plate, its disc, corridor wedges, shards, tilt and motion.
 // ABOUTME: Headless: the placements are the measure step's and the geometry is the sheet's own.
 use super::*;
 
@@ -77,6 +77,32 @@ pub(super) fn reading_of(dye: u8, mode: ColorMode, tint: Tint, theme: &Theme) ->
     Reading::of(Some(broadside::stock(wash, mode)), field, theme)
 }
 
+/// The standard 390 × 108 plate, in its own coordinates.
+pub(super) fn plate() -> Rect {
+    Rect::new(0., 0., broadside::PLATE_WIDTH, broadside::PLATE_HEIGHT)
+}
+
+/// A rectangle's four corners, clockwise from the upper left.
+pub(super) fn rect_points(rect: Rect) -> [(f32, f32); 4] {
+    [
+        (rect.left, rect.top),
+        (rect.right, rect.top),
+        (rect.right, rect.bottom),
+        (rect.left, rect.bottom),
+    ]
+}
+
+/// A polygon's area.
+pub(super) fn area(points: &[(f32, f32)]) -> f32 {
+    let mut sum = 0.;
+    for index in 0..points.len() {
+        let (x1, y1) = points[index];
+        let (x2, y2) = points[(index + 1) % points.len()];
+        sum += x1 * y2 - x2 * y1;
+    }
+    (sum * 0.5).abs()
+}
+
 /// Points pushed into a shape signature, bit for bit.
 fn push_points(values: &mut Vec<u32>, points: &[(f32, f32)]) {
     for &(x, y) in points {
@@ -84,24 +110,38 @@ fn push_points(values: &mut Vec<u32>, points: &[(f32, f32)]) {
     }
 }
 
-/// One plate's geometry as plain bits: the disc, the two diagonal wedges, the
-/// shard count, rotation and wedges, the title tilt and the white wedge in the
-/// expanded plate, or the fitted shards in the folded tab. Two fixtures that
-/// drew the same broadside would answer the same shape.
+/// One plate's geometry as plain bits at the sheet's rest frame: the disc, the
+/// two corridor wedges, the shard count, rotation and wedges, the title tilt
+/// and the moving wedge in the expanded plate, or the fitted shards in the
+/// folded tab. Two fixtures that drew the same broadside would answer the same
+/// shape.
 pub(super) fn shape(form: u8, cut: u8, density: Density) -> Vec<u32> {
+    shape_at(form, cut, density, 0.)
+}
+
+/// The same signature with the moving white wedge at `phase`: the corridor
+/// wedges and the shards never read the clock, so only the white wedge's
+/// vertices change with the phase.
+pub(super) fn shape_at(form: u8, cut: u8, density: Density, phase: f32) -> Vec<u32> {
     let mut values = Vec::new();
+    let rect = plate();
     match density {
         Density::Expanded => {
-            push_points(&mut values, &broadside::disc());
-            push_points(&mut values, &broadside::main_diagonal());
-            push_points(&mut values, &broadside::cross_diagonal());
+            let frame = broadside::Frame::expanded(rect);
+            let disc: Vec<(f32, f32)> = broadside::disc()
+                .iter()
+                .map(|&(x, y)| frame.point(x, y))
+                .collect();
+            push_points(&mut values, &disc);
+            push_points(&mut values, &broadside::main_diagonal(rect, TEXT_SIZE));
+            push_points(&mut values, &broadside::cross_diagonal(rect, TEXT_SIZE));
             values.push(broadside::shard_count(form) as u32);
             values.push(broadside::shard_angle(form, cut).to_bits());
             for triangle in broadside::shards(form, cut) {
                 push_points(&mut values, &triangle);
             }
             values.push(broadside::TITLE_TILT.to_bits());
-            push_points(&mut values, &broadside::wedge(0.));
+            push_points(&mut values, &broadside::wedge(rect, TEXT_SIZE, phase));
         }
         Density::Tab => {
             values.push(broadside::shard_count(form) as u32);
@@ -179,28 +219,35 @@ fn the_broadside_plate_pins_the_390_by_108_plate() {
     assert_eq!(broadside::PLATE_HEIGHT, 108.);
     // The condensed title is shaped 1.8 times the body on the 390 px plate.
     assert_eq!(broadside::PROJECT_SCALE, 1.8);
+    // At the sheet's body size the plate is its standard 108 px height.
+    assert_eq!(
+        measure::expanded_height(Style::Broadside, TEXT_SIZE),
+        broadside::EXPANDED.height
+    );
+    assert!(broadside::tilted_height(TEXT_SIZE) <= broadside::EXPANDED.height);
 }
 
 #[test]
 fn the_broadside_lead_and_trail_pin_the_room() {
     // The text column starts past the 52-unit disc and its clearance, 66 sheet
-    // units across the 380-unit canvas, and keeps 56 units clear of the shard
-    // group: 390 − 67.74 − 57.47 = 264.79 px.
+    // units across the 380-unit canvas, and keeps 90 sheet units clear of the
+    // shard group and the tilted title's rise: 390 − 67.74 − 92.37 = 229.89 px.
     assert!((broadside::TEXT_LEAD - 66. * 390. / 380.).abs() < 1e-4);
     assert!((broadside::TEXT_LEAD - 67.7368).abs() < 1e-3);
-    assert!((broadside::TEXT_TRAIL - 56. * 390. / 380.).abs() < 1e-4);
-    assert!((broadside::TEXT_TRAIL - 57.4737).abs() < 1e-3);
+    assert!((broadside::TEXT_TRAIL - 90. * 390. / 380.).abs() < 1e-4);
+    assert!((broadside::TEXT_TRAIL - 92.3684).abs() < 1e-3);
     let room = 390. - broadside::TEXT_LEAD - broadside::TEXT_TRAIL;
-    assert!((room - 264.7895).abs() < 1e-2, "{room}");
+    assert!((room - 229.8947).abs() < 1e-2, "{room}");
     // The trailing room starts left of every rotated shard's reach about the
     // group's centre, so a fitted title never crosses a shard.
     let reach = ((broadside::SHARD_LENGTH / 2.).powi(2)
         + (2. * broadside::SHARD_PITCH + broadside::SHARD_WIDTH / 2.).powi(2))
     .sqrt();
     let leftmost = broadside::SHARD_CENTRE.0 - reach;
+    let room_end = 380. - 90.;
     assert!(
-        leftmost > 380. - 56.,
-        "the shards reach {leftmost} into the title's room"
+        leftmost > room_end,
+        "the shards reach {leftmost} into the title's room ending at {room_end}"
     );
 }
 
@@ -239,18 +286,17 @@ fn the_disc_pins_its_diameter_centre_and_ordinal_box() {
     assert!(30. + 26. <= broadside::CANVAS_WIDTH);
     assert!(54. - 26. >= 0.);
     assert!(54. + 26. <= broadside::CANVAS_HEIGHT);
-    // Its bounding box on the placed plate is 52 units across the art canvas
-    // and holds the ordinal's centre.
+    // Its bounding box on the placed plate is 52 units across the stretched
+    // canvas and centred on the painted disc's own frame.
     let identity = broadside_identity("Sidebar rewrite");
     let expanded = placed(&identity, Density::Expanded);
-    let area = broadside::art_box(expanded.rect);
-    let frame = broadside::Frame::expanded(area);
+    let frame = broadside::Frame::expanded(expanded.rect);
     let box_ = broadside::disc_box(expanded.rect);
     assert!((box_.width() - 52. * frame.ux).abs() < 1e-3);
     assert!((box_.height() - 52. * frame.uy).abs() < 1e-3);
     let (cx, cy) = frame.point(broadside::DISC_CENTRE.0, broadside::DISC_CENTRE.1);
-    assert!(((box_.left + box_.width() / 2.) - cx).abs() < 1e-3);
-    assert!(((box_.top + box_.height() / 2.) - cy).abs() < 1e-3);
+    assert!(((box_.left + box_.width() / 2.) - cx).abs() < 1e-4);
+    assert!(((box_.top + box_.height() / 2.) - cy).abs() < 1e-4);
     assert!(box_.left >= expanded.rect.left && box_.right <= expanded.rect.right);
     assert!(box_.top >= expanded.rect.top && box_.bottom <= expanded.rect.bottom);
 }
@@ -280,46 +326,100 @@ fn the_ordinal_fits_inside_the_disc_at_any_text_scale() {
 }
 
 #[test]
-fn the_diagonals_pin_their_wedges_and_the_title_tilt() {
+fn the_corridor_pins_the_wedges_and_the_title_tilt() {
     // PRD §43: "Cross diagonal wedges behind a −0.172 radian condensed title."
+    // The corridor above the title and below the head line holds both wedges
+    // so the words never stand on a wedge (AX-02).
     assert_eq!(broadside::TITLE_TILT, -0.172);
     assert_eq!(broadside::TITLE_ANCHOR, (66., 92.));
-    let main = broadside::main_diagonal();
-    let main_start = ((main[0].0 + main[3].0) / 2., (main[0].1 + main[3].1) / 2.);
-    let main_end = ((main[1].0 + main[2].0) / 2., (main[1].1 + main[2].1) / 2.);
-    assert!((main_start.0 - 52.).abs() < 1e-3);
-    assert!((main_start.1 - 82.).abs() < 1e-3);
-    let direction = (main_end.0 - main_start.0, main_end.1 - main_start.1);
-    let angle = direction.1.atan2(direction.0);
-    assert!((angle - broadside::TITLE_TILT).abs() < 1e-4);
-    let width = |a: (f32, f32), b: (f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
-    assert!((width(main[0], main[3]) - 2. * broadside::MAIN_HALF_START).abs() < 1e-3);
-    assert!((width(main[1], main[2]) - 2. * broadside::MAIN_HALF_END).abs() < 1e-3);
-    assert!(width(main[1], main[2]) > width(main[0], main[3]));
-    let cross = broadside::cross_diagonal();
-    let cross_start = (
-        (cross[0].0 + cross[3].0) / 2.,
-        (cross[0].1 + cross[3].1) / 2.,
+    let rect = plate();
+    let lead = rect.left + broadside::TEXT_LEAD;
+    let room = broadside::text_room(rect);
+    assert_eq!(broadside::head_top(rect), 8.);
+    assert_eq!(broadside::title_anchor(rect), (lead, 92.));
+    let [top_left, top_right, lower_left] = broadside::corridor(rect, TEXT_SIZE);
+    // The top edge sits the clearance below the head band.
+    let head = broadside::head_band(rect, TEXT_SIZE);
+    assert!((head.top - 8.).abs() < 1e-4);
+    assert!((head.height() - measure::body_height(TEXT_SIZE)).abs() < 1e-4);
+    assert!((top_left.1 - (head.bottom + broadside::WEDGE_CLEARANCE)).abs() < 1e-4);
+    assert!((top_right.1 - top_left.1).abs() < 1e-4);
+    assert!((top_left.0 - lead).abs() < 1e-4);
+    assert!((top_right.0 - (lead + room)).abs() < 1e-4);
+    // The lower edge starts the clearance above the title's top line.
+    let title_top = broadside::title_anchor(rect).1 - TEXT_SIZE * broadside::PROJECT_SCALE;
+    assert!((lower_left.1 - (title_top - broadside::WEDGE_CLEARANCE)).abs() < 1e-4);
+    assert!((lower_left.0 - lead).abs() < 1e-4);
+    // The lower edge is at least as steep as the title's own tilt, so it stays
+    // above the title's top line all the way across.
+    let slope = (top_right.1 - lower_left.1) / (top_right.0 - lower_left.0);
+    assert!(
+        slope <= broadside::TITLE_TILT.tan() + 1e-4,
+        "the corridor's lower edge {slope} crosses the title"
     );
-    let cross_end = (
-        (cross[1].0 + cross[2].0) / 2.,
-        (cross[1].1 + cross[2].1) / 2.,
+    // The corridor never intersects the head band or the tilted title band.
+    let head_poly = rect_points(head);
+    let title_poly = broadside::title_band(rect, TEXT_SIZE);
+    assert!(!broadside::overlaps_convex(
+        &[top_left, top_right, lower_left],
+        &head_poly
+    ));
+    assert!(!broadside::overlaps_convex(
+        &[top_left, top_right, lower_left],
+        &title_poly
+    ));
+    assert!(
+        title_poly
+            .iter()
+            .map(|&(_, y)| y)
+            .fold(f32::INFINITY, f32::min)
+            >= head.bottom,
+        "the title's band overlaps the head band"
     );
-    let cross_mid = (
-        (cross_start.0 + cross_end.0) / 2.,
-        (cross_start.1 + cross_end.1) / 2.,
+    // The cross diagonal's four corners are convex combinations of the
+    // corridor's, so it stays inside the corridor and crosses the main wedge.
+    let cross = broadside::cross_diagonal(rect, TEXT_SIZE);
+    assert!(area(&cross) > 1.);
+    assert!(broadside::overlaps_convex(
+        &cross,
+        &[top_left, top_right, lower_left]
+    ));
+    let kept = broadside::clip_convex(&cross, &[top_left, top_right, lower_left]);
+    assert!((area(&kept) - area(&cross)).abs() < 1e-2);
+    assert!(!broadside::overlaps_convex(&cross, &head_poly));
+    assert!(!broadside::overlaps_convex(&cross, &title_poly));
+    // At 200% text the plate reserves the tilted title's rise below the head
+    // line, so the corridor reaches the full room at the title's own tilt.
+    let big = TEXT_SIZE * 2.;
+    let height = measure::expanded_height(Style::Broadside, big);
+    assert!(height > broadside::EXPANDED.height);
+    assert!((height - broadside::tilted_height(big)).abs() < 1e-3);
+    let grown = Rect::new(0., 0., broadside::PLATE_WIDTH, height);
+    let [a, b, c] = broadside::corridor(grown, big);
+    assert!(
+        (b.0 - a.0 - room).abs() < 0.5,
+        "the corridor reaches {}",
+        b.0 - a.0
     );
-    assert!((cross_mid.0 - 190.).abs() < 1e-3);
-    assert!((cross_mid.1 - 58.).abs() < 1e-3);
-    let cross_angle = (cross_end.1 - cross_start.1).atan2(cross_end.0 - cross_start.0);
-    assert!((cross_angle - broadside::CROSS_ANGLE).abs() < 1e-4);
-    assert!(width(cross[1], cross[2]) > width(cross[0], cross[3]));
-    // The two bands cross right at the plate's middle: the main diagonal passes
-    // through the cross diagonal's centre.
-    let main_y = main_start.1 + (190. - main_start.0) * angle.tan();
-    assert!((main_y - 58.).abs() < 0.1, "{main_y}");
-    // The title's baseline runs at the same -0.172 radians, 100 units along it.
-    let origin = broadside::TITLE_ANCHOR;
+    let grown_slope = (b.1 - c.1) / (b.0 - a.0);
+    assert!(
+        (grown_slope - broadside::TITLE_TILT.tan()).abs() < 1e-3,
+        "{grown_slope}"
+    );
+    let grown_head = rect_points(broadside::head_band(grown, big));
+    let grown_title = broadside::title_band(grown, big);
+    assert!(!broadside::overlaps_convex(&[a, b, c], &grown_head));
+    assert!(!broadside::overlaps_convex(&[a, b, c], &grown_title));
+    assert!(
+        grown_title
+            .iter()
+            .map(|&(_, y)| y)
+            .fold(f32::INFINITY, f32::min)
+            >= broadside::head_band(grown, big).bottom - 0.01,
+        "at 200% text the title's band reaches the head band"
+    );
+    // The title's baseline runs at the same -0.172 radians.
+    let origin = broadside::title_anchor(rect);
     let along = broadside::title_point(origin, 100.);
     let tilt = (along.1 - origin.1).atan2(along.0 - origin.0);
     assert!((tilt - broadside::TITLE_TILT).abs() < 1e-5);
@@ -484,54 +584,50 @@ fn the_white_wedge_travels_the_diagonal_while_the_shards_stay_fixed() {
     }
     let running = broadside::phase(true);
     assert!((0. ..std::f32::consts::TAU).contains(&running), "{running}");
-    // The sweep runs from the diagonal's leading end to its trailing end and
+    // The sweep runs from the corridor's leading end to its trailing end and
     // back: progress zero, a half and one.
     assert_eq!(broadside::wedge_progress(0.), 0.);
     assert!((broadside::wedge_progress(std::f32::consts::FRAC_PI_2) - 0.5).abs() < 1e-5);
     assert!((broadside::wedge_progress(std::f32::consts::PI) - 1.).abs() < 1e-5);
-    let centre = |triangle: [(f32, f32); 3]| {
-        (
-            (triangle[0].0 + triangle[1].0 + triangle[2].0) / 3.,
-            (triangle[0].1 + triangle[1].1 + triangle[2].1) / 3.,
-        )
+    let rect = plate();
+    let corridor = broadside::corridor(rect, TEXT_SIZE);
+    let head_poly = rect_points(broadside::head_band(rect, TEXT_SIZE));
+    let title_poly = broadside::title_band(rect, TEXT_SIZE);
+    let centroid = |polygon: &[(f32, f32)]| {
+        let count = polygon.len() as f32;
+        let sum = polygon
+            .iter()
+            .fold((0., 0.), |acc, &(x, y)| (acc.0 + x, acc.1 + y));
+        (sum.0 / count, sum.1 / count)
     };
-    let start = centre(broadside::wedge(0.));
-    let middle = centre(broadside::wedge(std::f32::consts::FRAC_PI_2));
-    let end = centre(broadside::wedge(std::f32::consts::PI));
-    // The wedge moves up and right along the -0.172 radian diagonal.
-    assert!(middle.0 > start.0 && middle.1 < start.1);
-    assert!(end.0 > middle.0 && end.1 < middle.1);
-    // Its centre travels the main diagonal's axis and its body stays inside the
-    // tapering band.
-    let (sin, cos) = broadside::TITLE_TILT.sin_cos();
-    let (nx, ny) = (-sin, cos);
-    for (index, (point, phase)) in [start, middle, end]
-        .into_iter()
-        .zip([0., std::f32::consts::FRAC_PI_2, std::f32::consts::PI])
-        .enumerate()
-    {
-        let (dx, dy) = (
-            point.0 - broadside::MAIN_START.0,
-            point.1 - broadside::MAIN_START.1,
-        );
-        let along = dx * cos + dy * sin;
-        let across = dx * nx + dy * ny;
-        assert!(across.abs() < 1e-2, "sample {index}: {across}");
+    let start = broadside::wedge(rect, TEXT_SIZE, 0.);
+    let middle = broadside::wedge(rect, TEXT_SIZE, std::f32::consts::FRAC_PI_2);
+    let end = broadside::wedge(rect, TEXT_SIZE, std::f32::consts::PI);
+    assert!(start.len() >= 3 && middle.len() >= 3 && end.len() >= 3);
+    // The wedge moves up and right along the corridor.
+    let (s, m, e) = (centroid(&start), centroid(&middle), centroid(&end));
+    assert!(m.0 > s.0 && m.1 < s.1, "{s:?} -> {m:?}");
+    assert!(e.0 > m.0 && e.1 < m.1, "{m:?} -> {e:?}");
+    // At every phase it stays clipped inside the corridor, so it never
+    // crosses the head band or the tilted title band (AX-02).
+    for step in 0..=24 {
+        let phase = std::f32::consts::TAU * step as f32 / 24.;
+        let moving = broadside::wedge(rect, TEXT_SIZE, phase);
+        assert!(!moving.is_empty(), "phase {phase}");
+        let kept = broadside::clip_convex(&moving, &corridor);
         assert!(
-            (-broadside::WEDGE_LENGTH..=broadside::MAIN_LENGTH + broadside::WEDGE_LENGTH)
-                .contains(&along),
-            "sample {index}: {along}"
+            (area(&kept) - area(&moving)).abs() < 1e-2,
+            "phase {phase}: the white wedge left the corridor"
         );
-        let half = broadside::MAIN_HALF_START
-            + (broadside::MAIN_HALF_END - broadside::MAIN_HALF_START)
-                * (along / broadside::MAIN_LENGTH);
-        assert!(
-            broadside::WEDGE_HALF <= half,
-            "phase {phase}: the wedge outgrows the band"
-        );
+        assert!(!broadside::overlaps_convex(&moving, &head_poly));
+        assert!(!broadside::overlaps_convex(&moving, &title_poly));
     }
+    assert_ne!(
+        triangle_bits(&[start[0], start[1], start[2]]),
+        triangle_bits(&[middle[0], middle[1], middle[2]])
+    );
     // The identifying shards never rotate or move: they depend on F and C
-    // alone, and the white wedge is a separate wedge at every phase.
+    // alone, and the clock changes only the separate white wedge.
     for form in 0..5u8 {
         for cut in 0..4u8 {
             let first = broadside::shards(form, cut);
@@ -540,8 +636,13 @@ fn the_white_wedge_travels_the_diagonal_while_the_shards_stay_fixed() {
         }
     }
     assert_ne!(
-        triangle_bits(&broadside::wedge(0.)),
-        triangle_bits(&broadside::wedge(std::f32::consts::FRAC_PI_2))
+        shape_at(1, 0, Density::Expanded, 0.),
+        shape_at(1, 0, Density::Expanded, std::f32::consts::FRAC_PI_2)
+    );
+    assert_eq!(
+        shape_at(1, 0, Density::Tab, 0.),
+        shape_at(1, 0, Density::Tab, std::f32::consts::FRAC_PI_2),
+        "the folded shards never read the clock"
     );
 }
 
@@ -577,7 +678,7 @@ fn the_broadside_placements_pin_the_plate_the_lead_and_the_art_box() {
     assert_eq!(expanded.rect.right, 1200. - 12.);
     assert_eq!(expanded.rect.top, 12.);
     let text_room = expanded.rect.width() - broadside::TEXT_LEAD - broadside::TEXT_TRAIL;
-    assert!((text_room - 264.7895).abs() < 0.01, "{text_room}");
+    assert!((text_room - 229.8947).abs() < 0.01, "{text_room}");
     // The mask is the whole plate inside its 1 px border.
     assert_eq!(expanded.mask, broadside::art_box(expanded.rect));
     assert_eq!(expanded.mask.left, expanded.rect.left + broadside::BORDER);
@@ -655,6 +756,10 @@ fn the_project_is_fitted_to_the_room_the_lead_leaves() {
         "the grown plate {} is under {}",
         grown.rect.height(),
         content + 2. * broadside::V_PAD
+    );
+    assert!(
+        (grown.rect.height() - measure::expanded_height(Style::Broadside, big)).abs() < 1e-2,
+        "the grown plate reserves the tilted title's rise"
     );
     assert!(grown.rect.height() > broadside::EXPANDED.height);
 }

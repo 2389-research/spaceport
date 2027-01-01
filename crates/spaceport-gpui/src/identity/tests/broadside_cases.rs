@@ -69,16 +69,21 @@ fn broadside_grows_its_plate_at_two_hundred_percent_text() {
     let content = measure::body_height(big * broadside::PROJECT_SCALE)
         + measure::body_height(big)
         + broadside::EXPANDED.gap;
-    let expected = content + 2. * broadside::V_PAD;
+    let standard = content + 2. * broadside::V_PAD;
     assert!(
-        expected > broadside::EXPANDED.height,
-        "the content outgrows the standard plate: {expected}"
+        standard > broadside::EXPANDED.height,
+        "the content outgrows the standard plate: {standard}"
     );
+    // The grown plate also reserves the tilted title's full-room rise below
+    // the head line, so a full-room title at 200% text clears the head band
+    // (AX-02).
+    let expected = standard.max(broadside::tilted_height(big));
     assert!(
         (placement.rect.height() - expected).abs() < 0.01,
         "{} against {expected}",
         placement.rect.height()
     );
+    assert!(placement.rect.height() >= standard);
     assert_eq!(placement.rect.width(), broadside::EXPANDED.width);
     assert_eq!(
         measure::expanded_height(Style::Broadside, big),
@@ -116,7 +121,7 @@ fn the_corner_band_covers_the_broadside_plate_and_its_shards() {
     // The disc's box sits inside the plate, and the shard group's centre is on
     // the plate's right at (362, 46) with every shard inside its height. The
     // rotated group may crop at the trailing edge, as the sheet draws it.
-    let frame = broadside::Frame::expanded(broadside::art_box(anchored));
+    let frame = broadside::Frame::expanded(anchored);
     let disc = broadside::disc_box(anchored);
     assert!(disc.left >= anchored.left && disc.right <= anchored.right);
     assert!(disc.top >= anchored.top && disc.bottom <= anchored.bottom);
@@ -297,9 +302,12 @@ fn the_shards_are_fixed_across_activity() {
     let idle = plate(&mut window);
     assert!(!idle.3, "an idle agent's corner animates nothing");
     assert_eq!(&working.0, &idle.0, "activity never redraws the art");
+    // `shape` pins the rest frame (the white wedge at phase zero); the moving
+    // wedge's phases are pinned in `tests/broadside.rs` and the window's
+    // spinning path in `window::tests::identity::motion`.
     assert_eq!(
         &working.1, &idle.1,
-        "the pinned phase-zero plate geometry is fixed"
+        "the rest-frame plate geometry is fixed"
     );
     assert_eq!(&working.2, &idle.2, "the folded shards are fixed");
     // The frozen wedge stands at the rest frame, and the identifying shards

@@ -1,11 +1,11 @@
-// ABOUTME: Pins Broadside's painter through the real GPUI window: the disc, wedges, shards, tilt and folded square.
-// ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
+// ABOUTME: Draws Broadside's painter through the real GPUI window: the plate, art box, words, tilt and folded square.
+// ABOUTME: The harness reads element bounds and painted quads only, so the geometry and inks stay pinned headless.
 use super::*;
 
 use super::painting::{TEXT_SIZE, selector};
 use crate::identity::broadside;
 use crate::window::identity::shaped;
-use display::{Density, Role};
+use display::{Density, Role, Style};
 use fixtures::{FIRST, commit};
 use gpui::{
     Bounds, Context, Pixels, TestAppContext, VisualTestContext, Window, div, prelude::*, px, size,
@@ -13,6 +13,11 @@ use gpui::{
 use measure::{Inputs, Rect, place};
 use paint::Ink;
 use spaceport_settings::{ColorMode, Tint, Treatment};
+
+// The GPUI test harness exposes element bounds and painted quads, not painted
+// paths: the disc, corridor wedges, shards and title glyphs are exercised here
+// through the real painter, while their geometry, inks and contrast floors are
+// pinned headless in `tests/broadside.rs` and `tests/broadside_colours.rs`.
 
 /// One Broadside badge on an empty plate, drawn at one text size, colour mode
 /// and cadence.
@@ -160,22 +165,22 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
         f32::from(ordinal.top()) + f32::from(ordinal.size.height) / 2.,
     );
     assert!(
-        (ordinal_cx - disc_cx).abs() <= 1.,
+        (ordinal_cx - disc_cx).abs() <= 0.25,
         "the ordinal is centred in the disc across: {ordinal_cx} against {disc_cx}"
     );
     assert!(
-        (ordinal_cy - disc_cy).abs() <= 1.,
+        (ordinal_cy - disc_cy).abs() <= 0.25,
         "the ordinal is centred in the disc down: {ordinal_cy} against {disc_cy}"
     );
     assert!(
-        f32::from(ordinal.left()) >= disc.left - 0.5
-            && f32::from(ordinal.right()) <= disc.right + 0.5,
-        "the ordinal leaves the disc: {ordinal:?} in {disc:?}"
+        (f32::from(ordinal.left()) - disc.left).abs() <= 0.25
+            && (f32::from(ordinal.right()) - disc.right).abs() <= 0.25,
+        "the ordinal's box is not the painted disc's: {ordinal:?} in {disc:?}"
     );
     assert!(
-        f32::from(ordinal.top()) >= disc.top - 0.5
-            && f32::from(ordinal.bottom()) <= disc.bottom + 0.5,
-        "the ordinal leaves the disc: {ordinal:?} in {disc:?}"
+        (f32::from(ordinal.top()) - disc.top).abs() <= 0.25
+            && (f32::from(ordinal.bottom()) - disc.bottom).abs() <= 0.25,
+        "the ordinal's box is not the painted disc's: {ordinal:?} in {disc:?}"
     );
     let project = cx
         .debug_bounds("identity-project")
@@ -190,11 +195,18 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
     );
     assert!(project.top() >= px(rect.top) && project.bottom() <= px(rect.bottom));
     let size = broadside::PROJECT_SCALE * TEXT_SIZE;
-    let rise = broadside::title_rise(rect.width() - broadside::TEXT_LEAD - broadside::TEXT_TRAIL);
-    let baseline = rect.height() - broadside::TITLE_FOOT;
+    let rise = broadside::title_rise(broadside::text_room(rect));
+    let baseline = broadside::title_anchor(rect).1 - rect.top;
     assert!(
         close(project.top(), rect.top + baseline - size - rise),
         "the title's box starts where the tilted run's bounds start"
+    );
+    // The head band is the body's own line height, and the title's box stays
+    // below it, so the words stand on the plain plate (AX-02).
+    let head = broadside::head_band(rect, TEXT_SIZE);
+    assert!(
+        project.top() >= px(head.bottom) - px(0.5),
+        "the title reaches the head band: {project:?} against {head:?}"
     );
     for part in placed
         .display
@@ -206,11 +218,23 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
         let drawn = cx
             .debug_bounds(selector)
             .unwrap_or_else(|| panic!("{selector} is not drawn"));
+        assert!(
+            f32::from(drawn.left()) >= rect.left + broadside::TEXT_LEAD - 0.5,
+            "{selector} starts before the lead: {drawn:?}"
+        );
         assert!(drawn.left() >= px(rect.left) && drawn.right() <= px(rect.right));
         assert!(drawn.top() >= px(rect.top) && drawn.bottom() <= px(rect.bottom));
         assert!(
             f32::from(drawn.right()) <= rect.right - broadside::TEXT_TRAIL + 0.5,
             "{selector} at {drawn:?} crossed the trailing room"
+        );
+        assert!(
+            (f32::from(drawn.size.height) - measure::body_height(TEXT_SIZE)).abs() <= 0.6,
+            "{selector} is not the body's line height: {drawn:?}"
+        );
+        assert!(
+            f32::from(drawn.bottom()) <= head.bottom + 0.5,
+            "{selector} outgrew the head band: {drawn:?} against {head:?}"
         );
     }
 }
@@ -230,6 +254,43 @@ fn broadside_draws_the_disc_the_wedges_the_shards_and_the_tilted_title(cx: &mut 
     assert_eq!(placed.rect.height(), 108.);
     check_expanded_art(cx, &placed);
     check_expanded_words(cx, &placed);
+    // A painted-op check: the badge paints its ground quad across the plate.
+    let config = crate::config::Config::default();
+    let theme = crate::config::Theme::default();
+    let ink = Ink {
+        color_mode: ColorMode::Full,
+        mono: &config.terminal,
+        project: &config.sidebar,
+        text_size: TEXT_SIZE,
+        theme: &theme,
+        opaque: false,
+        tint: Tint::Theme,
+        animates: false,
+    };
+    let ground = paint::reading(&placed, &ink).ground;
+    let plate_ground = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let target = gpui::rgb(ground);
+        let wanted = placed.rect;
+        window.painted_quads().into_iter().any(|quad| {
+            let Some(solid) = quad.background.as_solid().map(gpui::Rgba::from) else {
+                return false;
+            };
+            let near = |a: f32, b: f32| (a - b).abs() <= 3. / 255.;
+            near(solid.r, target.r)
+                && near(solid.g, target.g)
+                && near(solid.b, target.b)
+                && solid.a > 0.5
+                && quad.bounds.origin.x.0 <= wanted.left * scale + 2.
+                && quad.bounds.origin.y.0 <= wanted.top * scale + 2.
+                && quad.bounds.origin.x.0 + quad.bounds.size.width.0 >= wanted.right * scale - 2.
+                && quad.bounds.origin.y.0 + quad.bounds.size.height.0 >= wanted.bottom * scale - 2.
+        })
+    });
+    assert!(
+        plate_ground,
+        "the badge paints its ground quad across the plate"
+    );
     // The pinned fixture-01 frame: R = 0, F = 1 (two shards at -0.8 rad),
     // C = 0, E = 1, D = 1393523891.
     let inputs = placed
@@ -498,6 +559,10 @@ fn broadside_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundr
         "the grown plate {} keeps the model's words {content} and padding",
         placed.rect.height()
     );
+    assert!(
+        (placed.rect.height() - measure::expanded_height(Style::Broadside, big)).abs() < 0.01,
+        "the grown plate reserves the tilted title's rise"
+    );
     assert_eq!(placed.mask, broadside::art_box(placed.rect));
     let project = cx
         .debug_bounds("identity-project")
@@ -515,22 +580,26 @@ fn broadside_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundr
         "the grown title left the foot: {project:?}"
     );
     let size = broadside::PROJECT_SCALE * big;
-    let rise =
-        broadside::title_rise(placed.rect.width() - broadside::TEXT_LEAD - broadside::TEXT_TRAIL);
-    let baseline = placed.rect.height() - broadside::TITLE_FOOT;
+    let rise = broadside::title_rise(broadside::text_room(placed.rect));
+    let baseline = broadside::title_anchor(placed.rect).1 - placed.rect.top;
     assert!(
         close(project.top(), placed.rect.top + baseline - size - rise),
         "the grown title's box starts where the tilted run's bounds start"
     );
-    // The ordinal stays inside the grown disc and the disc inside the plate.
+    let head = broadside::head_band(placed.rect, big);
+    assert!(
+        project.top() >= px(head.bottom) - px(0.5),
+        "the grown title reaches the head band: {project:?} against {head:?}"
+    );
+    // The ordinal sits exactly in the grown disc and the disc inside the plate.
     let disc = broadside::disc_box(placed.rect);
     let ordinal = cx
         .debug_bounds("identity-ordinal")
         .expect("the grown plate prints the ordinal in the disc");
-    assert!(f32::from(ordinal.left()) >= disc.left - 0.5);
-    assert!(f32::from(ordinal.right()) <= disc.right + 0.5);
-    assert!(f32::from(ordinal.top()) >= disc.top - 0.5);
-    assert!(f32::from(ordinal.bottom()) <= disc.bottom + 0.5);
+    assert!((f32::from(ordinal.left()) - disc.left).abs() <= 0.25);
+    assert!((f32::from(ordinal.right()) - disc.right).abs() <= 0.25);
+    assert!((f32::from(ordinal.top()) - disc.top).abs() <= 0.25);
+    assert!((f32::from(ordinal.bottom()) - disc.bottom).abs() <= 0.25);
     // Every part of the host line stays inside the grown plate.
     for part in placed
         .display
@@ -550,12 +619,12 @@ fn broadside_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundr
         );
         let host_height = f32::from(drawn.size.height);
         assert!(
-            host_height > measure::body_height(big) - 0.5,
-            "{selector} is shorter than the model line: {host_height}"
+            (host_height - measure::body_height(big)).abs() <= 0.6,
+            "{selector} is not the body's line height: {host_height}"
         );
         assert!(
-            host_height < placed.rect.height() - 2. * broadside::V_PAD,
-            "{selector} outgrew the grown plate: {host_height}"
+            f32::from(drawn.bottom()) <= broadside::head_band(placed.rect, big).bottom + 0.5,
+            "{selector} outgrew the head band: {drawn:?}"
         );
     }
     // The canvas covers the grown plate and the disc and shards scale with it.
