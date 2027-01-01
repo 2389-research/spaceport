@@ -40,7 +40,9 @@ impl Render for Disclosure {
 fn a_disclosure_is_finished_at_once_under_reduced_motion(cx: &mut TestAppContext) {
     for reduced in [false, true] {
         cx.update(|cx| cx.set_reduce_motion(reduced));
-        let since = now();
+        // In the future, so the one frame the test draws sees elapsed zero
+        // (the fold has only begun) whatever the host's load.
+        let since = now() + std::time::Duration::from_secs(1);
         let (_, cx) = cx.add_window_view(|_, _| Disclosure {
             since,
             folded: true,
@@ -64,4 +66,17 @@ fn a_disclosure_is_finished_at_once_under_reduced_motion(cx: &mut TestAppContext
         // Unit tests see a disclosure open, so the at-rest frame is open too.
         assert_eq!(unfolded, Some(40.), "unfold {unfolded:?}");
     }
+}
+
+/// The step seam both self-timed motions share: GPUI's `k == 1` is the
+/// at-rest frame, so the motion is over there whatever `since` says; before
+/// it the motion's own progress stands.
+#[::std::prelude::v1::test]
+fn a_self_timed_motion_is_over_at_gpui_last_step() {
+    assert_eq!(at_gpui_step(1., Some(0.25)), None);
+    assert_eq!(at_gpui_step(1., Some(0.)), None);
+    assert_eq!(at_gpui_step(0.5, Some(0.25)), Some(0.25));
+    assert_eq!(at_gpui_step(0., Some(1.)), Some(1.));
+    assert_eq!(at_gpui_step(0.5, None), None);
+    assert_eq!(at_gpui_step(1., None), None);
 }

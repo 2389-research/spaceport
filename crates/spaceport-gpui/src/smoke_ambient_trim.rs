@@ -126,9 +126,9 @@ impl Options {
             bail!("HERDR_TEST_AMBIENT_TRIM_STYLE expects a style that draws, not Off");
         }
         let agents = match agents {
-            Some(value) => value
-                .parse::<usize>()
-                .with_context(|| format!("HERDR_TEST_AMBIENT_TRIM_AGENTS is not a count: {value}"))?,
+            Some(value) => value.parse::<usize>().with_context(|| {
+                format!("HERDR_TEST_AMBIENT_TRIM_AGENTS is not a count: {value}")
+            })?,
             None => DEFAULT_AGENTS,
         };
         ensure!(
@@ -136,9 +136,9 @@ impl Options {
             "HERDR_TEST_AMBIENT_TRIM_AGENTS expects 1..={MAX_AGENTS}, not {agents}"
         );
         let width = match width {
-            Some(value) => value
-                .parse::<f32>()
-                .with_context(|| format!("HERDR_TEST_AMBIENT_TRIM_WIDTH is not a width: {value}"))?,
+            Some(value) => value.parse::<f32>().with_context(|| {
+                format!("HERDR_TEST_AMBIENT_TRIM_WIDTH is not a width: {value}")
+            })?,
             None => SIDEBAR_WIDTH,
         };
         ensure!(
@@ -146,8 +146,9 @@ impl Options {
             "HERDR_TEST_AMBIENT_TRIM_WIDTH expects {MIN_WIDTH}..={MAX_WIDTH}, not {width}"
         );
         let window = match window {
-            Some(value) => parse_window(value)
-                .with_context(|| format!("HERDR_TEST_AMBIENT_TRIM_WINDOW is not <width>x<height>: {value}"))?,
+            Some(value) => parse_window(value).with_context(|| {
+                format!("HERDR_TEST_AMBIENT_TRIM_WINDOW is not <width>x<height>: {value}")
+            })?,
             None => WINDOW,
         };
         ensure!(
@@ -162,9 +163,9 @@ impl Options {
             window.1
         );
         let hold_ms = match hold {
-            Some(value) => value
-                .parse::<u64>()
-                .with_context(|| format!("HERDR_TEST_AMBIENT_TRIM_HOLD_MS is not a duration: {value}"))?,
+            Some(value) => value.parse::<u64>().with_context(|| {
+                format!("HERDR_TEST_AMBIENT_TRIM_HOLD_MS is not a duration: {value}")
+            })?,
             None => DEFAULT_HOLD_MS,
         };
         Ok(Self {
@@ -322,9 +323,7 @@ fn install(
                     .idle_tracker
                     .change(&format!("ambient-p{index}"))
                     .is_some_and(|change| {
-                        change
-                            .previous
-                            .is_some_and(|previous| !previous.across_gap)
+                        change.previous.is_some_and(|previous| !previous.across_gap)
                     })
             })
             .count();

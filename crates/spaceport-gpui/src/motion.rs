@@ -29,6 +29,15 @@ pub(crate) fn unfold_progress(since: Instant) -> Option<f32> {
     progress(since, now(), duration(ENTER))
 }
 
+/// The self-timed progress an element may draw at GPUI's step `k`: `None`
+/// once GPUI's own animation reports `k == 1` (its at-rest / last frame), so
+/// a motion that times itself from `since` still settles instead of freezing
+/// mid-way when only that frame is drawn — which is the single frame Reduce
+/// Motion draws (ID-05, MT-02).
+fn at_gpui_step(k: f32, progress: Option<f32>) -> Option<f32> {
+    progress.filter(|_| k < 1.)
+}
+
 /// A disclosure opening, such as a device unfolding its sessions: the space
 /// grows from nothing to the content's height while the content fades in,
 /// so the rows around it move smoothly instead of jumping and then
@@ -69,7 +78,7 @@ pub(crate) fn unfold(
             // GPUI's own `k` reaching 1 means it asks for no more frames, so
             // the motion has to be over by then: under Reduce Motion that is
             // at once.
-            move |element, k| match unfold_progress(since).filter(|_| k < 1.) {
+            move |element, k| match at_gpui_step(k, unfold_progress(since)) {
                 Some(k) => {
                     let shown = from + (1. - from) * k;
                     element.h(height.get() * shown).opacity(shown)
@@ -102,10 +111,8 @@ pub(crate) fn fold(
             gpui::Animation::new(duration(LEAVE)),
             move |element, k| {
                 // As in `unfold`, over once GPUI's `k` reaches 1.
-                let shown = 1.
-                    - progress(since, now(), duration(LEAVE))
-                        .filter(|_| k < 1.)
-                        .unwrap_or(1.);
+                let shown =
+                    1. - at_gpui_step(k, progress(since, now(), duration(LEAVE))).unwrap_or(1.);
                 element.h(height * shown).opacity(shown)
             },
         )

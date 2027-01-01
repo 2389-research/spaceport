@@ -48,10 +48,7 @@ fn the_agent_count_defaults_and_stays_bounded() {
 #[::std::prelude::v1::test]
 fn the_width_defaults_to_the_sidebar_width_and_stays_bounded() {
     let sized = |width| Options::parse(Some("Fenlight"), None, Some(width), None, None, false);
-    assert_eq!(
-        sized_absent().unwrap().width,
-        SIDEBAR_WIDTH
-    );
+    assert_eq!(sized_absent().unwrap().width, SIDEBAR_WIDTH);
     for accepted in ["160", "232", "260", "480"] {
         assert_eq!(
             sized(accepted).unwrap().width,
@@ -81,11 +78,24 @@ fn the_window_defaults_and_stays_bounded() {
         ("1640x1040", (1640., 1040.)),
         (" 1280x720 ", (1280., 720.)),
     ] {
-        assert_eq!(windowed(Some(accepted)).unwrap().window, expected, "{accepted}");
+        assert_eq!(
+            windowed(Some(accepted)).unwrap().window,
+            expected,
+            "{accepted}"
+        );
     }
     for refused in [
-        "1640", "1640x", "x1040", "1640x1040x24", "widex1040", "1640xNaN", "479x1040",
-        "1640x399", "4097x1040", "1640x4097", "",
+        "1640",
+        "1640x",
+        "x1040",
+        "1640x1040x24",
+        "widex1040",
+        "1640xNaN",
+        "479x1040",
+        "1640x399",
+        "4097x1040",
+        "1640x4097",
+        "",
     ] {
         assert!(windowed(Some(refused)).is_err(), "{refused} parsed");
     }
