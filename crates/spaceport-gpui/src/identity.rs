@@ -132,10 +132,20 @@
 //!   a 52 px dyed disc, an ink slab, a dye band, a −0.172 radian ink title box
 //!   holding the host, 1 + F shards rotated by F's angle and 0.73C, a caption
 //!   with the code, a moving paper wedge and the folded tab's shards.
+//! - [`confetti`] is treatment 19's drawing (PRD §44): a 366 × 105 px Memphis
+//!   plate with a 70-unit left rail of dots, a slightly tilted paper label over
+//!   the field, a bobbing motif on `C`'s backing between them and a zigzag and
+//!   cropped second-ink disc at the far end, its folded tab the motif at radius
+//!   11 on the same backing.
 //! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
 //!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
 //!   nameplate centred on the host and smaller project and ordinal, and the
 //!   folded tab's rotated `2 + F` checker.
+//! - [`interchange`] is treatment 21's drawing (PRD §46): a 399 × 101 px
+//!   wayfinding plate with a 28-unit station sign ahead of the host, a
+//!   separate ordinal at the far end, a six-stop route below it in the dye
+//!   with a marker travelling it at 50 units a second, and the folded tab's
+//!   sign alone at radius 13.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -182,6 +192,9 @@ pub(crate) mod cache;
 /// window of two reels and the folded tab's single reel (#1847).
 pub(crate) mod cassette;
 pub(crate) mod collision;
+/// Treatment 19's confetti: the dot rail, the tilted paper label, the bobbing
+/// motif, its four backings and the far end's zigzag and cropped disc (#1947).
+pub(crate) mod confetti;
 /// Treatment 23's contact sheet: the 35 mm film plate, its aperture, sun,
 /// terrain, trees, grain, glint and folded tab (#1951).
 pub(crate) mod contactsheet;
@@ -216,6 +229,9 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 21's interchange: the station sign, the six-stop route, its marker
+/// and the folded tab's sign alone (#1949).
+pub(crate) mod interchange;
 pub(crate) mod label;
 #[allow(
     dead_code,

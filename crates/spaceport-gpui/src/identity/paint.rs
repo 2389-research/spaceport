@@ -27,10 +27,10 @@
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
 //! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Contact Sheet
 //! its dark film stock (PRD §48), Phase Portrait its dark oscilloscope stock
-//! (PRD §50) and Punchcard, Gridline, Cassette, Primary, Broadside and
-//! Afterimage always draw their pale stock (PRD §32, §37, §40, §41, §43, §45),
-//! so those materials are derived on the field their sheet states whichever
-//! theme the window is in.
+//! (PRD §50) and Punchcard, Gridline, Cassette, Primary, Broadside, Confetti
+//! and Afterimage always draw their pale stock (PRD §32, §37, §40, §41, §43,
+//! §44, §45), so those materials are derived on the field their sheet states
+//! whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -80,8 +80,9 @@ pub(crate) struct Ink<'a> {
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
     /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
-    /// Cassette's teeth, Broadside's paper wedge, Afterimage's checker field,
-    /// Flyback's sweep hand, Contact Sheet's glint and Phase Portrait's moving
+    /// Cassette's teeth, Broadside's paper wedge, Confetti's motif, Afterimage's
+    /// checker field, Interchange's marker, Flyback's sweep hand, Contact
+    /// Sheet's glint, Patchbay's chasing lamps and Phase Portrait's moving
     /// point read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
@@ -127,7 +128,9 @@ pub(crate) fn badge(
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
         Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
         Style::Broadside => super::broadside::body(placement, metrics, reading, ink, plate),
+        Style::Confetti => super::confetti::body(placement, metrics, reading, ink, plate),
         Style::Afterimage => super::afterimage::body(placement, metrics, reading, ink, plate),
+        Style::Interchange => super::interchange::body(placement, metrics, reading, ink, plate),
         Style::Flyback => super::flyback::body(placement, metrics, reading, ink, plate),
         Style::ContactSheet => super::contactsheet::body(placement, metrics, reading, ink, plate),
         Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
@@ -281,11 +284,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// both themes); Primary always draws its pale study (PRD §41); Broadside
 /// always draws its pale printed stock (the Atlas `volumeInk` paper `#f3e8c8`
 /// for `k = 17` has luminance 0.63, so `dark` is false in both themes);
-/// Afterimage always draws its lightly dyed paper (PRD §45); Patchbay always
-/// draws its pale plate (PRD §49); and Callsign, Waybill, Silk, Pennant, Ex
-/// Libris and Truss keep the polarity of the interface (PRD §36: Ex Libris
-/// draws on book paper in a light theme and on its deep ground in a dark one;
-/// PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
+/// Confetti draws its light paper field in both themes (PRD §44); Afterimage
+/// always draws its lightly dyed paper (PRD §45); Patchbay always draws its
+/// pale plate (PRD §49); and Callsign, Waybill, Silk, Pennant, Ex Libris and
+/// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
+/// paper in a light theme and on its deep ground in a dark one; PRD §38: the
+/// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -302,6 +306,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Cassette
         | Style::Primary
         | Style::Broadside
+        | Style::Confetti
         | Style::Afterimage
         | Style::Patchbay => Field::Pale,
         Style::Callsign
@@ -309,7 +314,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Silk
         | Style::Pennant
         | Style::ExLibris
-        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
+        | Style::Truss
+        | Style::Interchange => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 
@@ -340,6 +346,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             super::primary::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
         }
         Style::Broadside => super::broadside::stock(wash, ink.color_mode),
+        Style::Confetti => super::confetti::stock(wash, ink.color_mode),
         Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),
         Style::ContactSheet => super::contactsheet::stock(wash, ink.color_mode),
