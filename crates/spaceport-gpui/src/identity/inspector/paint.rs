@@ -122,6 +122,7 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
     let rect = placement.rect;
     let area = inner_mask(placement, plate);
     let scene = scene(placement, ink);
+    let drawn = scene.is_some();
     let strokes = Strokes::of(reading, ink);
     let mut layers: Vec<AnyElement> = Vec::with_capacity(2);
     if let Some(scene) = scene {
@@ -151,7 +152,7 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
                 .into_any_element(),
         );
     }
-    layers.push(expanded_words(placement, reading, ink, plate));
+    layers.push(expanded_words(placement, reading, ink, plate, drawn));
     div().children(layers).into_any_element()
 }
 
@@ -163,6 +164,7 @@ fn expanded_words(
     reading: Reading,
     ink: &Ink<'_>,
     plate: Rect,
+    drawn: bool,
 ) -> AnyElement {
     let rect = placement.rect;
     let ox = rect.left - plate.left;
@@ -190,7 +192,7 @@ fn expanded_words(
     }
     if let Some(host) = display.line.iter().find(|part| part.role == Role::Host) {
         let size = host_size(ink.text_size);
-        let colour = super::host_ink(reading, mode, hue);
+        let colour = super::host_ink(drawn, reading, mode, hue);
         nodes.push(
             div()
                 .absolute()
@@ -206,7 +208,7 @@ fn expanded_words(
     if let Some(ordinal) = display.line.iter().find(|part| part.role == Role::Ordinal) {
         let size = ordinal_size(ink.text_size);
         let box_top = ordinal_baseline(ink.text_size) - size;
-        let colour = super::ordinal_ink(reading, mode, hue);
+        let colour = super::ordinal_ink(drawn, reading, mode, hue);
         nodes.push(ordinal_layer(ordinal, box_top, size, colour, ink, ox, oy));
     }
     div().children(nodes).into_any_element()

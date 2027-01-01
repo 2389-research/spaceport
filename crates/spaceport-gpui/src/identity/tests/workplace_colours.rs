@@ -266,16 +266,15 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, tint: Tint, l
     );
     // The words held over the bar, the paper and each index stock.
     let bar = workplace::paint_ink(workplace::VIOLET, reading, mode, hue);
-    let title = workplace::title_ink(reading, mode, hue);
+    let title = workplace::title_ink(true, reading, mode, hue);
     assert!(
         ratio(title, bar) >= palette::TEXT_CONTRAST,
         "{label}: the project on the violet bar ({title:06x} on {bar:06x})"
     );
     let paper = workplace::paint_ink(workplace::PAPER, reading, mode, hue);
-    for (name, colour) in [
-        ("the host", workplace::paper_ink(reading, mode, hue)),
-        ("the ordinal", workplace::ordinal_ink(reading, mode, hue)),
-    ] {
+    let host = workplace::paper_ink(true, reading, mode, hue);
+    let ordinal = workplace::ordinal_ink(true, reading, mode, hue);
+    for (name, colour) in [("the host", host), ("the ordinal", ordinal)] {
         assert!(
             ratio(colour, paper) >= palette::TEXT_CONTRAST,
             "{label}: {name} on the paper ({colour:06x} on {paper:06x})"
@@ -283,14 +282,14 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, tint: Tint, l
     }
     for index in 0..workplace::INDEX.len() {
         let stock = workplace::paint_ink(workplace::INDEX[index], reading, mode, hue);
-        let label_colour = workplace::index_ink(index, reading, mode, hue);
+        let label_colour = workplace::index_ink(true, index, reading, mode, hue);
         assert!(
             ratio(label_colour, stock) >= palette::TEXT_CONTRAST,
             "{label}: index label {index} on its stock ({label_colour:06x} on {stock:06x})"
         );
     }
     for role in [Role::Code, Role::Host, Role::Ordinal, Role::Initials] {
-        let colour = workplace::line_ink(role, reading, mode, hue);
+        let colour = workplace::line_ink(true, role, reading, mode, hue);
         assert!(
             ratio(colour, bar) >= palette::TEXT_CONTRAST,
             "{label}: the folded {role:?} line on the bar ({colour:06x} on {bar:06x})"
@@ -335,6 +334,56 @@ fn workplace_inks_hold_their_contrast_in_every_mode_on_both_themes() {
                     let label = format!("{mode:?} {tint:?} dye {dye}");
                     check_reading(reading, mode, theme, *tint, &label);
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_exhausted_plate_grounds_workplace_words_on_the_reading() {
+    // An exhausted workspace draws no notebook, so every word stands on the
+    // reading's ground rather than on an artwork stock (H-06, AX-02).
+    for name in ["Default", "Catppuccin Latte"] {
+        let theme = Theme::builtin(name).unwrap_or_else(|| panic!("built-in theme {name}"));
+        let hue = hue_of(Tint::Theme, &theme);
+        let bare = Reading::of(None, Field::Pale, &theme);
+        for mode in [ColorMode::Full, ColorMode::Monochrome, ColorMode::Tinted] {
+            let label = format!("{name} {mode:?}");
+            let title = workplace::title_ink(false, bare, mode, hue);
+            let host = workplace::paper_ink(false, bare, mode, hue);
+            let ordinal = workplace::ordinal_ink(false, bare, mode, hue);
+            assert_eq!(title, bare.text, "{label}: the project");
+            assert_eq!(host, bare.muted, "{label}: the host");
+            assert_eq!(ordinal, bare.text, "{label}: the ordinal");
+            for (name, colour) in [
+                ("the project", title),
+                ("the host", host),
+                ("the ordinal", ordinal),
+            ] {
+                assert!(
+                    ratio(colour, bare.ground) >= palette::TEXT_CONTRAST,
+                    "{label}: {name} reads on the bare plate"
+                );
+            }
+            for index in 0..workplace::INDEX.len() {
+                let colour = workplace::index_ink(false, index, bare, mode, hue);
+                assert_eq!(colour, bare.text, "{label}: index label {index}");
+                assert!(
+                    ratio(colour, bare.ground) >= palette::TEXT_CONTRAST,
+                    "{label}: index label {index} reads on the bare plate"
+                );
+            }
+            for role in [Role::Code, Role::Host, Role::Ordinal, Role::Initials] {
+                let colour = workplace::line_ink(false, role, bare, mode, hue);
+                assert_eq!(
+                    colour,
+                    paint::role_colour(role, bare),
+                    "{label}: the folded {role:?} line"
+                );
+                assert!(
+                    ratio(colour, bare.ground) >= palette::TEXT_CONTRAST,
+                    "{label}: the folded {role:?} line reads on the bare plate"
+                );
             }
         }
     }
