@@ -6,15 +6,12 @@ use super::*;
 
 /// A shape's fill: one flat colour, or a vertical gradient from its top edge
 /// to its bottom edge.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fill {
     /// A flat colour.
     Flat(u32),
     /// A top-to-bottom two-stop gradient.
     Vertical(u32, u32),
-    /// A top-to-bottom n-stop gradient, each stop at an even share: the Atlas's
-    /// longer ramps, which GPUI 0.3 paints as consecutive two-stop bands.
-    Bands(Vec<u32>),
 }
 
 /// One painted primitive of the Pinstripe branch, in sheet pixels. The geometry
@@ -39,6 +36,17 @@ pub(crate) enum Shape {
         width: f32,
         height: f32,
         stops: Vec<u32>,
+    },
+    /// A rounded rectangle outline, with no fill: the ordinal's glass capsule,
+    /// drawn over its own clipped band layer.
+    Outline {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        radius: f32,
+        ink: u32,
+        line: f32,
     },
     /// A rounded rectangle, filled and optionally stroked.
     Round {
@@ -74,7 +82,9 @@ impl Shape {
     #[cfg(test)]
     pub(crate) fn inks(&self) -> Vec<u32> {
         match self {
-            Self::Rect { ink, .. } | Self::Ellipse { ink, .. } => vec![*ink],
+            Self::Rect { ink, .. } | Self::Ellipse { ink, .. } | Self::Outline { ink, .. } => {
+                vec![*ink]
+            }
             Self::Polygon { ink, .. } => vec![*ink],
             Self::Bands { stops, .. } => stops.clone(),
             Self::Round { fill, stroke, .. } => fill
@@ -83,7 +93,6 @@ impl Shape {
                 .chain(stroke.map(|(ink, _)| ink))
                 .collect(),
             Self::Disc { fill, stroke, .. } => fill
-                .as_ref()
                 .map(Fill::inks)
                 .unwrap_or_default()
                 .into_iter()
@@ -96,13 +105,12 @@ impl Shape {
 impl Fill {
     /// The raw inks this fill paints, in painting order.
     #[cfg(test)]
-    pub(crate) fn inks(&self) -> Vec<u32> {
+    pub(crate) fn inks(self) -> Vec<u32> {
         match self {
-            Self::Flat(ink) => vec![*ink],
+            Self::Flat(ink) => vec![ink],
             // Both ends of the two-stop gradient, which for a bead is its
             // shadow and its lit face; the Atlas's middle stop is not painted.
-            Self::Vertical(from, to) => vec![*from, *to],
-            Self::Bands(stops) => stops.clone(),
+            Self::Vertical(from, to) => vec![from, to],
         }
     }
 }
@@ -304,8 +312,8 @@ pub(crate) fn beads(out: &mut Vec<Shape>, cx: f32, cy: f32, u: f32, form: u8, cu
 /// The expanded plate's chrome for `form`, `cut` at `text_size` on a
 /// `width × height` plate: the pinstriped sheet and its rules, the title ramp
 /// and its rules, the three conventional lamps, the glass tab button, the
-/// separator, the session beads in their housing, the ordinal's glass capsule
-/// and the pole's housing. The
+/// separator, the session beads in their housing and the pole's housing. The
+/// ordinal's glass capsule is the separate [`capsule_shapes`] layer. The
 /// pole's bars and gloss are the separate [`pole_shapes`] layer, which the
 /// painter clips to the pole's rounded box.
 pub(crate) fn expanded_shapes(
@@ -369,15 +377,6 @@ pub(crate) fn expanded_shapes(
     );
     beads(&mut out, BEAD_CENTRE.0, BEAD_CENTRE.1, BEAD_UNIT, form, cut);
     out.push(Shape::Round {
-        x: CAPSULE_LEAD,
-        y: CAPSULE_TOP,
-        width: CAPSULE_WIDTH,
-        height: CAPSULE_HEIGHT,
-        radius: CAPSULE_RADIUS,
-        fill: Fill::Bands(CAPSULE_GLASS.to_vec()),
-        stroke: Some((CAPSULE_STROKE, 1.)),
-    });
-    out.push(Shape::Round {
         x: POLE_LEAD,
         y: pole_top(text_size),
         width: POLE_WIDTH,
@@ -426,6 +425,33 @@ pub(crate) fn pole_shapes(text_size: f32, width: f32, phase: f32) -> Vec<Shape> 
     out
 }
 
+/// The ordinal's glass capsule `round(279, 40, 75, 27, 14, grad(0, 40, 0, 67,
+/// #3392e7, #cdf5ff, #65b9ff, #b4edff), #3f74ab)`: its four-stop ramp and its
+/// outline, painted in a layer the painter clips to the capsule's own 14-radius
+/// rounded rect — a banded quad cannot carry a 27-unit capsule's arcs on its
+/// inner edges, so the ramp is painted square and the clip shapes it.
+pub(crate) fn capsule_shapes() -> Vec<Shape> {
+    let mut out = Vec::new();
+    bands(
+        &mut out,
+        CAPSULE_LEAD,
+        CAPSULE_TOP,
+        CAPSULE_WIDTH,
+        CAPSULE_HEIGHT,
+        &CAPSULE_GLASS,
+    );
+    out.push(Shape::Outline {
+        x: CAPSULE_LEAD,
+        y: CAPSULE_TOP,
+        width: CAPSULE_WIDTH,
+        height: CAPSULE_HEIGHT,
+        radius: CAPSULE_RADIUS,
+        ink: CAPSULE_STROKE,
+        line: 1.,
+    });
+    out
+}
+
 /// The folded tab's strip shapes on a `width × height` tab: the title ramp
 /// across the strip and its white rules. The Atlas mini draws the ramp over the
 /// whole strip, which covers the field it painted first, so the tab paints the
@@ -469,12 +495,12 @@ pub(crate) fn tab_beads(form: u8, cut: u8) -> Vec<Shape> {
 /// The drawing operations one expanded plate paints at most, at the standard
 /// text size and rest phase: the sheet and its 38 rules, the title ramp and its
 /// 9, the three lamps, the glass button, the separator, the largest housing
-/// with its four beads, the ordinal's glass capsule, the pole's housing, its 17
-/// bars and its gloss. An
+/// with its four beads, the pole's housing, its 17 bars and its gloss, and the
+/// ordinal's glass capsule. An
 /// explicit bounded proxy, not a frame time — the native frame and GPU cost
 /// stays owed on #1384.
 #[cfg(test)]
-pub(crate) const MAX_PRIMITIVES: usize = 87;
+pub(crate) const MAX_PRIMITIVES: usize = 88;
 
 /// How many draw operations one plate paints for `density`: the expanded
 /// plate's chrome and its pole layer at the standard plate, or the folded tab's
@@ -484,6 +510,7 @@ pub(crate) fn primitive_count(form: u8, cut: u8, density: Density) -> usize {
     match density {
         Density::Expanded => {
             expanded_shapes(form, cut, LINE_SIZE, PLATE_WIDTH, PLATE_HEIGHT).len()
+                + capsule_shapes().len()
                 + pole_shapes(LINE_SIZE, PLATE_WIDTH, 0.).len()
         }
         Density::Tab => tab_shapes(TAB.width, TAB.height).len() + tab_beads(form, cut).len(),
