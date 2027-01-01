@@ -151,6 +151,7 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             windowshade::host_size(inputs.text_size),
             windowshade::HOST_MAX_WIDTH,
         )),
+        Style::Photon => Some((photon::host_size(inputs.text_size), photon::HOST_MAX_WIDTH)),
         _ => None,
     }
 }
@@ -166,6 +167,10 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
         Style::WindowShade => (
             base.clamp(0., windowshade::TAB_TITLE_MAX),
             windowshade::TAB_TRAIL,
+        ),
+        Style::Photon => (
+            (base - photon::TAB_TRAIL).clamp(0., photon::TAB_TITLE_MAX),
+            photon::TAB_TRAIL,
         ),
         _ => (base, 0.),
     }

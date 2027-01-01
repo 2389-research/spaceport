@@ -228,6 +228,12 @@
 //!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
 //!   with a leading icon, a centred title capped at 107 units and a trailing
 //!   shade square.
+//! - [`photon`] is treatment 43's drawing (D4.43, Atlas `vintageArt` `i = 7`):
+//!   a 374 × 106 px QNX Neutrino console with a three-stop gradient header, a
+//!   recessed host field, three round title controls and a shade bar, a
+//!   nine-cell World View Workplace map wired by `E = F + 5C`, eight
+//!   independent activity bars, and the folded tab's 20 px wired grid and
+//!   shared line.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -365,6 +371,10 @@ pub(crate) mod permutation;
 /// Treatment 25's phase portrait: the scope, graticule, phase curve and moving
 /// point, and the folded tab's curve (#1953).
 pub(crate) mod phaseportrait;
+/// Treatment 43's Photon: the gradient QNX console, recessed host field,
+/// nine-cell Workplace map, controls, activity bars and folded wired grid
+/// (#2026).
+pub(crate) mod photon;
 pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
