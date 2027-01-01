@@ -577,10 +577,17 @@ impl SpaceportWindow {
             // Alone, a group moves among its browser tabs and otherwise
             // follows the terminal again, wherever the daemon's focus is.
             let split = self.is_split();
+            let focus_elsewhere = self.menu.page.is_some()
+                || self.menu.application.is_some()
+                || self.chrome_region.is_some();
             let near = |tab: &Pick| split || matches!(tab, Pick::Page(_));
             match neighbour(&before, &pick, near) {
                 Some(next) => self.show_group_tab(group, next, window, cx),
                 None if split => self.close_group(group, window, cx),
+                None if !focus_elsewhere && self.group_shown(group, cx) == Shown::Empty => {
+                    // The empty workspace carries window shortcuts once the tab is gone.
+                    window.focus(&self.focus, cx);
+                }
                 None => {}
             }
         }
