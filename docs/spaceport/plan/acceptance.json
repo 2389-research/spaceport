@@ -2431,7 +2431,10 @@
         },
         "rex.linux": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/rex-p0-device-budgets.md",
+            "evidence/rex-p1-process-measures.md"
+          ]
         },
         "rex.windows": {
           "status": "not_run",

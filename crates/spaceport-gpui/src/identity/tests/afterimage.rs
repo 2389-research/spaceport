@@ -615,13 +615,17 @@ fn the_checker_phase_advances_at_052_rad_a_second_and_stops_at_rest() {
 #[test]
 fn afterimage_is_style_twenty_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 20 is Afterimage, and the treatments this test names beside it
-    // are their own: 15 is Cassette, 14 is Rose Window, and 16–19 are not drawn
-    // by this build yet.
+    // are their own: 15 is Cassette, 14 is Rose Window, 16 is Primary, 22 is
+    // Flyback, 24 is Patchbay, and 17–19, 21 and 23 are not drawn by this build
+    // yet.
     assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
-    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(19).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
+    assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(
         Style::Afterimage.metrics(Density::Expanded),
         afterimage::EXPANDED

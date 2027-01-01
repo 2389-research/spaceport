@@ -122,10 +122,20 @@
 //!   plate with a paper label of two dyed stripes, a dark recessed window of
 //!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
 //!   single reel at rest.
+//! - [`primary`] is treatment 16's drawing (PRD §41): a 362 × 104 px plate with
+//!   a 96 × 88 framed study at the left, four quadrants of stock, dye and
+//!   contrasting ink, the five forms (`F`) with their four cuts (`C`), the
+//!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
+//!   heavy baseline with its square bites.
 //! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
 //!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
 //!   nameplate centred on the host and smaller project and ordinal, and the
 //!   folded tab's rotated `2 + F` checker.
+//! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
+//!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
+//!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
+//!   `0.67 + C·π/2` and a sweep hand turning at 0.77 rad/s, and the folded
+//!   tab's 12-unit rim at rest.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -167,6 +177,9 @@ pub(crate) mod exlibris;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
+/// Treatment 22's flyback chronograph: the metallic bezel, ticks, subdials,
+/// fixed and sweep hands and the folded rim (#1950).
+pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
@@ -202,6 +215,7 @@ pub(crate) mod outline;
 pub(crate) mod owner;
 pub(crate) mod paint;
 pub(crate) mod palette;
+pub(crate) mod patchbay;
 /// Treatment 06's pennant: the flag cloth, its seam and second-ink strip and
 /// the folded tab's 26 px flag (#1838).
 pub(crate) mod pennant;
@@ -210,6 +224,7 @@ pub(crate) mod pennant;
     reason = "2026-12-21: no window reads a treatment's permutation yet; the 75 sheets are proofed by the treatment tests (#1374)"
 )]
 pub(crate) mod permutation;
+pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
 pub(crate) mod punchcard;
