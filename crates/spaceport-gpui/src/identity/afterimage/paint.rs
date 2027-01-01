@@ -1,31 +1,34 @@
-// ABOUTME: Afterimage's painter: the warped checker field, its opaque nameplate, the centred words and the folded checker.
+// ABOUTME: Afterimage's painter: the warped checker field, its opaque pill nameplate, the centred host and project/ordinal lines and the folded checker.
 // ABOUTME: Holds GPUI types and decides no colour, size, form or motion: its caller brings all four.
 
-//! Treatment 20's painted plate (PRD §45), inside [`super`]'s constants: the
-//! warped dark checks clipped to the rounded plate, the 240 × 84 opaque paper
-//! nameplate over the checks, the host and the smaller project and ordinal
-//! centred on the plate, and the folded tab's rotated checker clipped to a
-//! 26 × 26 inner square so every partial check keeps a 2 px light margin.
+//! Treatment 20's painted plate (PRD §45, Atlas `volumeArt` `ix = 4`), inside
+//! [`super`]'s constants: the warped dark checks clipped to the 48/5 px rounded
+//! plate, the 240 × 84 opaque paper pill at (14, 12) over the checks, the host
+//! centred at x = 132 above the `project / ordinal` line, and the folded tab's
+//! rotated checker clipped to the 28 × 28 box.
 //!
 //! Every colour comes from [`palette`](super::super::palette) through the
-//! [`Reading`](super::super::palette::Reading), every warp and checker polygon
-//! from [`super`] and every size from the supermodule's geometry: this module
-//! chooses none of them. The expanded field is the only thing that reads a
-//! clock, through [`super::phase`], which stands at phase zero where the plate
-//! may not animate; the folded tab draws the fixed phase-zero checker.
+//! [`Reading`](super::super::palette::Reading), the Atlas `volumeInk` ink
+//! through [`check_ink`], every warp and checker polygon from [`super`] and
+//! every size from the supermodule's geometry: this module chooses none of
+//! them. The expanded field is the only thing that reads a clock, through
+//! [`super::phase`], which stands at phase zero where the plate may not
+//! animate; the folded tab draws the fixed phase-zero checker.
 
 use gpui::{
     AnyElement, Bounds, Corners, FontWeight, PathBuilder, Pixels, Window, canvas, div, fill, point,
     prelude::*, px, rgb, rgba, size,
 };
+use spaceport_settings::ColorMode;
 use spaceport_widgets::fonts::StyledFont;
 
 use super::super::display::{Density, Metrics, Role, Style};
 use super::super::measure::{Placement, Rect};
-use super::super::paint::{Ink, selector};
+use super::super::paint::{Ink, role_colour, selector};
 use super::super::palette::Reading;
 use super::{
-    BORDER, Frame, NAMEPLATE_RADIUS, TAB_BOX, deep, nameplate_box, phase, plate_checks, tab_checks,
+    BORDER, Frame, LINE_MAX_WIDTH, NAMEPLATE_RADIUS, SEPARATOR, TAB_BOX, TEXT_LEAD, check_ink,
+    host_size, hue, nameplate_box, phase, plate_checks, tab_checks,
 };
 
 /// Everything one plate's canvas paints, as plain data.
@@ -36,7 +39,8 @@ struct Scene {
     /// The plate's density: the expanded checker field or the folded tab's
     /// checker.
     density: Density,
-    /// `F`: the tile size, the vertical sign and the folded cell count.
+    /// `F`: the tile size, the vertical sign and phase offset and the folded
+    /// cell count.
     form: u8,
     /// The field's phase in radians: the expanded plate's clock, zero at rest
     /// and never read in the folded tab.
@@ -87,7 +91,7 @@ pub(crate) fn body(
         .h(px(mask.height()))
         .overflow_hidden();
     let box_ = match scene(placement, ink) {
-        Some(scene) => box_.child(art(scene, metrics, reading)),
+        Some(scene) => box_.child(art(scene, metrics, reading, ink)),
         None => box_,
     };
     div()
@@ -99,11 +103,13 @@ pub(crate) fn body(
 /// The checker canvas inside the mask box, under the density's own selector:
 /// `identity-afterimage` on the expanded plate and `identity-afterimage-tab` on
 /// the folded tab, so a proof reads one canvas and never the other.
-fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
+fn art(scene: Scene, metrics: Metrics, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     let selector = match scene.density {
         Density::Expanded => "identity-afterimage",
         Density::Tab => "identity-afterimage-tab",
     };
+    let mode = ink.color_mode;
+    let tint = hue(ink.tint, ink.theme.primary());
     div()
         .debug_selector(move || selector.into())
         .absolute()
@@ -111,7 +117,9 @@ fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
         .child(
             canvas(
                 |_, _, _| (),
-                move |bounds, _, window, _| paint(bounds, window, &scene, metrics, reading),
+                move |bounds, _, window, _| {
+                    paint(bounds, window, &scene, metrics, reading, mode, tint)
+                },
             )
             .absolute()
             .size_full(),
@@ -119,8 +127,9 @@ fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
         .into_any_element()
 }
 
-/// The expanded plate's words, centred on the plate inside the nameplate, or
-/// the folded tab's line in the column the checker box leaves.
+/// The expanded plate's words — the oversized host centred above the
+/// `project / ordinal` line inside the pill — or the folded tab's line in the
+/// column the checker box leaves.
 fn words(
     placement: &Placement,
     metrics: Metrics,
@@ -130,95 +139,98 @@ fn words(
 ) -> AnyElement {
     let display = &placement.display;
     let rect = placement.rect;
-    let expanded = display.density == Density::Expanded;
-    let line = div()
-        .flex()
-        .items_center()
-        .gap(px(metrics.gap))
-        .children(display.line.iter().map(|part| {
-            line_part(
-                part.role,
-                &part.shaped(),
-                reading,
-                ink,
-                expanded && part.role == Role::Ordinal,
-            )
-        }));
-    let column = match &display.project {
-        Some(project) => div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(metrics.gap))
-            .child(project_line(project, reading, ink))
-            .child(line),
-        None => div().flex().child(line),
-    };
-    // The badge's 1 px border shifts absolute children inward; the plate's
-    // own geometry is measured from its outer edge, so the column subtracts
-    // that pixel as the art canvas does.
-    let frame = div()
+    let origin = div()
         .absolute()
         .left(px(rect.left - plate.left - BORDER))
         .top(px(rect.top - plate.top - BORDER))
         .w(px(rect.width()))
         .h(px(rect.height()));
     match display.density {
-        Density::Expanded => frame
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .child(column)
-            .into_any_element(),
-        Density::Tab => frame
-            .flex()
-            .items_center()
-            .pl(px(metrics.inset + metrics.mark + metrics.mark_gap))
-            .pr(px(metrics.inset))
-            .child(column)
-            .into_any_element(),
+        Density::Expanded => {
+            let nameplate = nameplate_box(rect);
+            let top = nameplate.top - rect.top;
+            let mut lines: Vec<AnyElement> = Vec::with_capacity(2);
+            if let Some(host) = display.line.iter().find(|part| part.role == Role::Host) {
+                lines.push(host_line(host, reading, ink));
+            }
+            let mut lower: Vec<AnyElement> = Vec::with_capacity(3);
+            let ordinal = display.line.iter().find(|part| part.role == Role::Ordinal);
+            if let Some(project) = &display.project {
+                lower.push(project_line(project, reading, ink));
+            }
+            if display.project.is_some() && ordinal.is_some() {
+                lower.push(separator_line(reading, ink));
+            }
+            if let Some(ordinal) = ordinal {
+                lower.push(ordinal_line(ordinal, reading, ink));
+            }
+            if !lower.is_empty() {
+                lines.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .children(lower)
+                        .into_any_element(),
+                );
+            }
+            origin
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(TEXT_LEAD))
+                        .top(px(top))
+                        .w(px(LINE_MAX_WIDTH))
+                        .h(px(nameplate.height()))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(metrics.gap))
+                        .children(lines),
+                )
+                .into_any_element()
+        }
+        Density::Tab => {
+            let line =
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(metrics.gap))
+                    .children(display.line.iter().map(|part| {
+                        super::super::paint::part_of(part.role, &part.shaped(), reading, ink)
+                    }));
+            origin
+                .flex()
+                .items_center()
+                .pl(px(metrics.inset + metrics.mark + metrics.mark_gap))
+                .pr(px(metrics.inset))
+                .child(line)
+                .into_any_element()
+        }
     }
 }
 
-/// One part of the host line: the ordinal takes the smaller project size on
-/// the expanded plate (PRD §45: "smaller project/ordinal"), the host and code
-/// keep the body size, and each takes the colour its role states in the shared
-/// painter.
-fn line_part(
-    role: Role,
-    content: &str,
-    reading: Reading,
-    ink: &Ink<'_>,
-    small: bool,
-) -> AnyElement {
-    let colour = match role {
-        Role::Code | Role::Host => reading.muted,
-        Role::Initials | Role::Ordinal | Role::Project => reading.text,
-    };
-    let size = if small {
-        Style::Afterimage.project_size(ink.text_size)
-    } else {
-        ink.text_size
-    };
+/// The expanded plate's oversized host, centred on x = 132 inside the pill and
+/// fitted to the Atlas 188 px maximum width (AX-02).
+fn host_line(part: &super::super::display::Part, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+    let size = host_size(ink.text_size);
+    let content = part.shaped();
     div()
-        .debug_selector(move || selector(role).into())
+        .debug_selector(|| selector(Role::Host).into())
         .flex_none()
         .text_size(px(size))
+        .line_height(px(size))
         .text_font(ink.mono)
-        // `text_font` sets family and fallbacks only; the configured weight is
-        // what LY-01 measured this role at.
         .font_weight(crate::config::font_for(ink.mono).weight)
-        .text_color(rgb(colour))
+        .text_color(rgb(role_colour(Role::Host, reading)))
         .whitespace_nowrap()
-        .child(crate::sidebar::label_text(content))
+        .child(crate::sidebar::label_text(&content))
         .into_any_element()
 }
 
-/// The expanded plate's project line: the configured project face at
-/// [`Style::Afterimage`]'s scale, at the semibold weight the measure step
-/// shapes it in, on a single line so a grown plate keeps its words inside
-/// (AX-02).
+/// The expanded plate's project word on the lower line, in the configured
+/// project face at the body's own size and semibold weight, one line high so
+/// the fitted room and the painted words agree (AX-02).
 fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     let size = Style::Afterimage.project_size(ink.text_size);
     div()
@@ -231,6 +243,41 @@ fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
         .text_color(rgb(reading.text))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(project))
+        .into_any_element()
+}
+
+/// The `" / "` between the project and the ordinal on the lower line, shaped in
+/// the monospaced face the measure step reserves room for.
+fn separator_line(reading: Reading, ink: &Ink<'_>) -> AnyElement {
+    let size = Style::Afterimage.project_size(ink.text_size);
+    div()
+        .flex_none()
+        .text_size(px(size))
+        .line_height(px(size))
+        .text_font(ink.mono)
+        .font_weight(crate::config::font_for(ink.mono).weight)
+        .text_color(rgb(role_colour(Role::Ordinal, reading)))
+        .whitespace_nowrap()
+        .child(crate::sidebar::label_text(SEPARATOR))
+        .into_any_element()
+}
+
+/// The ordinal on the lower line: the display's literal `#n` at the project
+/// size in the monospaced face, never elided.
+fn ordinal_line(part: &super::super::display::Part, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+    let role = part.role;
+    let size = Style::Afterimage.project_size(ink.text_size);
+    let content = part.shaped();
+    div()
+        .debug_selector(move || selector(role).into())
+        .flex_none()
+        .text_size(px(size))
+        .line_height(px(size))
+        .text_font(ink.mono)
+        .font_weight(crate::config::font_for(ink.mono).weight)
+        .text_color(rgb(role_colour(Role::Ordinal, reading)))
+        .whitespace_nowrap()
+        .child(crate::sidebar::label_text(&content))
         .into_any_element()
 }
 
@@ -259,8 +306,8 @@ fn fill_path(window: &mut Window, points: &[(f32, f32)], colour: u32) {
     }
 }
 
-/// The opaque rounded paper nameplate over the checks (PRD §45: "a 240 × 84
-/// opaque rounded nameplate").
+/// The opaque rounded paper pill over the checks: `bevel(14, 12, 240, 84, P)`
+/// at radius 42.
 fn paint_nameplate(window: &mut Window, plate: Rect, reading: Reading) {
     let box_ = nameplate_box(plate);
     if box_.width() <= 0. || box_.height() <= 0. {
@@ -281,17 +328,20 @@ fn paint_nameplate(window: &mut Window, plate: Rect, reading: Reading) {
     );
 }
 
-/// Paints the plate: the expanded warped checker under its nameplate, or the
-/// folded tab's rotated checker (PRD §45).
+/// Paints the plate: the expanded warped checker under its pill, or the fused
+/// tab's rotated checker.
 fn paint(
     bounds: Bounds<Pixels>,
     window: &mut Window,
     scene: &Scene,
     metrics: Metrics,
     reading: Reading,
+    mode: ColorMode,
+    tint: u32,
 ) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let dark = check_ink(reading, mode, tint);
     match scene.density {
         Density::Expanded => {
             let plate = Rect::new(
@@ -300,16 +350,24 @@ fn paint(
                 width + 2. * BORDER,
                 height + 2. * BORDER,
             );
-            paint_expanded(window, plate, Frame::expanded(plate), scene, reading);
+            paint_expanded(window, plate, Frame::expanded(plate), scene, reading, dark);
         }
-        Density::Tab => paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, reading),
+        Density::Tab => {
+            paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, reading, dark);
+        }
     }
 }
 
 /// The expanded plate: the dark checks of the warped field clipped to the
-/// plate's rounded shape, then the opaque paper nameplate over them (PRD §45).
-fn paint_expanded(window: &mut Window, plate: Rect, frame: Frame, scene: &Scene, reading: Reading) {
-    let dark = deep(reading);
+/// plate's rounded shape, then the opaque paper pill over them.
+fn paint_expanded(
+    window: &mut Window,
+    plate: Rect,
+    frame: Frame,
+    scene: &Scene,
+    reading: Reading,
+    dark: u32,
+) {
     for check in plate_checks(scene.form, scene.cut, scene.phase) {
         let placed: Vec<(f32, f32)> = check.iter().map(|&(x, y)| frame.point(x, y)).collect();
         fill_path(window, &placed, dark);
@@ -317,16 +375,14 @@ fn paint_expanded(window: &mut Window, plate: Rect, frame: Frame, scene: &Scene,
     paint_nameplate(window, plate, reading);
 }
 
-/// The folded tab: the lightly dyed paper backing the 28 × 28 box, then its
-/// rotated dark checks clipped to the 26 × 26 inner square, so every partial
-/// check keeps a 2 px light margin of paper (PRD §45).
-fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading) {
+/// The folded tab: the paper backing the 28 × 28 box, then its rotated dark
+/// checks clipped to the box.
+fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading, dark: u32) {
     let paper = Bounds::new(
         point(px(frame.x), px(frame.y)),
         size(px(TAB_BOX * frame.ux), px(TAB_BOX * frame.uy)),
     );
     window.paint_quad(fill(paper, rgba(with_alpha(reading.ground, 0xff))));
-    let dark = deep(reading);
     for check in tab_checks(scene.form, scene.cut) {
         let placed: Vec<(f32, f32)> = check
             .corners

@@ -186,7 +186,8 @@ pub(crate) enum Style {
     /// ordinal, cross diagonal wedges, rotating shard group and folded square.
     Broadside,
     /// Treatment 20, Afterimage: the op-art plate with its warped checker field
-    /// under an opaque rounded nameplate, and the folded tab's rotated checker.
+    /// under an opaque pill nameplate, the oversized host above the project and
+    /// ordinal, and the folded tab's rotated checker.
     Afterimage,
     /// Treatment 22, Flyback: the mechanical chronograph with its metallic
     /// bezel, ticks, subdials, fixed hand and sweeping hand.
@@ -339,7 +340,7 @@ impl Style {
     /// Gridline draws it at 2.2903× the body (PRD §37), Truss draws it at
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Primary draws it at 2.0588× (PRD §41),
-    /// Broadside draws it at 1.8× (PRD §43), Afterimage draws it at 0.75×
+    /// Broadside draws it at 1.8× (PRD §43), Afterimage draws it at 1.0×
     /// (PRD §45), Flyback draws it at 1.8824× (PRD §47), Contact Sheet draws it
     /// at 1.875× (PRD §48), Patchbay draws it at 2.125× (PRD §49), Phase
     /// Portrait draws it at 1.7647× (PRD §50), and Callsign draws it at the
@@ -417,8 +418,9 @@ impl Style {
     /// 33% of its 370 px plate (PRD §39), Cassette's 19.3 px, 5% of its
     /// 386 px plate (PRD §40), Primary's 119 px past the framed study (PRD
     /// §41), Broadside's 67.74 px past the 52 px disc and its clearance (PRD
-    /// §43), Afterimage's 79.5 px nameplate margin and pad (PRD §45), Flyback's
-    /// 128 px text lead (PRD §47), Contact Sheet's 148 px past the aperture
+    /// §43), Afterimage's 37 px lead of its 190 px centred text column at
+    /// x = 132 (PRD §45), Flyback's 128 px text lead (PRD §47), Contact Sheet's
+    /// 148 px past the aperture
     /// (PRD §48), Patchbay's 142 px (PRD §49) or Phase Portrait's 144 px text
     /// lead (PRD §50).
     pub(crate) fn lead(self) -> f32 {
@@ -456,9 +458,10 @@ impl Style {
     /// Gridline's 12 px trailing margin (PRD §37), Truss's 12 px (PRD §38),
     /// Rose Window's 12 px (PRD §39), Cassette's 154.4 px window strip (PRD
     /// §40), Primary's 12 px (PRD §41), Broadside's 92.37 px kept clear of the
-    /// shard group and the tilted title's rise (PRD §43), Afterimage's 79.5 px
-    /// nameplate margin and pad (PRD §45), Flyback's 32 px past the rule's end
-    /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49)
+    /// shard group and the tilted title's rise (PRD §43), Afterimage's 152 px
+    /// trailing margin beside its centred text column (PRD §45), Flyback's
+    /// 32 px past the rule's end (PRD §47), Contact Sheet's 12 px (PRD §48),
+    /// Patchbay's 33 px (PRD §49)
     /// or Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);

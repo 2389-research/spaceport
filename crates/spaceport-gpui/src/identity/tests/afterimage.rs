@@ -1,5 +1,5 @@
-// ABOUTME: Pins Afterimage (PRD §45): the 379 × 108 op-art plate, its warped checker field, nameplate and folded checker.
-// ABOUTME: Headless: the placements are the measure step's and the geometry is the sheet's own.
+// ABOUTME: Pins Afterimage (Atlas volumeArt ix = 4): the 379 × 108 op-art plate, its warped checker field, pill nameplate and folded checker.
+// ABOUTME: Headless: the placements are the measure step's and the geometry is the Atlas branch's own.
 use super::*;
 
 use crate::identity::afterimage;
@@ -70,12 +70,16 @@ pub(super) fn afterimage_identity(headline: &str) -> state::Commit {
         .at_treatment(Treatment::new(afterimage::TREATMENT).unwrap())
 }
 
-/// The plate's material on the always-pale paper (PRD §45: "lightly dyed
-/// paper").
+/// The plate's material on the Atlas light study's paper.
 pub(super) fn reading_of(dye: u8, mode: ColorMode, tint: Tint, theme: &Theme) -> Reading {
     let field = Field::Pale;
     let wash = Wash::of(dye, mode, field, tint, theme.primary()).expect("a dye");
     Reading::of(Some(afterimage::stock(wash, mode)), field, theme)
+}
+
+/// The tint hue the wash and ink use for `tint` on `theme`.
+pub(super) fn hue_of(tint: Tint, theme: &Theme) -> u32 {
+    afterimage::hue(tint, theme.primary())
 }
 
 /// Four points pushed into a shape signature, bit for bit.
@@ -132,6 +136,19 @@ fn contains(corners: &[(f32, f32)], point: (f32, f32)) -> bool {
     inside
 }
 
+/// The Atlas warp's expected `(dx, dy)` at `(x, y)` for `form`, `cut` and
+/// `phase`, written from the `volumeArt` `ix === 4` branch.
+fn expected_warp(x: f32, y: f32, form: u8, cut: u8, phase: f32) -> (f32, f32) {
+    let amplitudes = [10., 2., 24., 5.];
+    let shears = [0., -0.4, 0., 0.55];
+    let sign = if form % 2 == 1 { -1. } else { 1. };
+    let dx = (y * 0.055 + phase).sin() * amplitudes[usize::from(cut)]
+        + (y - 54.) * shears[usize::from(cut)];
+    let dy = sign
+        * (8. * (x * 0.063 + phase + f32::from(form)).sin() + 6. * (x * 0.023 + y * 0.033).cos());
+    (x + dx, y + dy)
+}
+
 #[test]
 fn the_afterimage_sheet_fixture_is_row_one_at_treatment_twenty() {
     let fixture = &FIXTURES[FIRST];
@@ -168,20 +185,21 @@ fn the_afterimage_sheet_fixture_is_row_one_at_treatment_twenty() {
 }
 
 #[test]
-fn the_afterimage_plate_pins_the_379_by_108_plate_and_the_nameplate() {
+fn the_afterimage_plate_pins_the_379_by_108_plate_and_corners() {
     let expanded = afterimage::EXPANDED;
     assert_eq!(expanded.width, 379.);
     assert_eq!(expanded.height, 108.);
     assert_eq!((expanded.narrowest, expanded.widest), (379., 379.));
+    // Atlas `.folio.t19 { border-radius: 48px 5px 5px 48px }`.
     assert_eq!(
         (
             expanded.corners_left,
             expanded.corners_right,
             expanded.corners_bottom_right
         ),
-        (10., 10., 10.)
+        (48., 5., 5.)
     );
-    assert_eq!(expanded.gap, 6.);
+    assert_eq!(expanded.gap, afterimage::LINE_GAP);
     assert_eq!(expanded.inset, afterimage::TEXT_LEAD);
     assert_eq!((expanded.mark, expanded.mark_gap), (0., 0.));
     assert_eq!(afterimage::V_PAD, 12.);
@@ -189,22 +207,28 @@ fn the_afterimage_plate_pins_the_379_by_108_plate_and_the_nameplate() {
     assert_eq!(afterimage::CANVAS_HEIGHT, 108.);
     assert_eq!(afterimage::PLATE_WIDTH, 379.);
     assert_eq!(afterimage::PLATE_HEIGHT, 108.);
-    assert_eq!(afterimage::CENTRE, (189.5, 54.));
     assert_eq!(afterimage::SHEAR_ORIGIN, 54.);
-    // The host is the large line and the project is smaller: three quarters
-    // of the body (PRD §45).
-    assert_eq!(afterimage::PROJECT_SCALE, 0.75);
-    // The 240 × 84 opaque rounded nameplate is centred at (69.5, 12), with a
-    // 10 px corner radius and a 10 px text pad.
+    // The Atlas draws the host at 40 px and the lower line at 14 px: the small
+    // line is the body size, so the host is 40/14 times the body.
+    assert_eq!(afterimage::PROJECT_SCALE, 1.);
+    assert_eq!(afterimage::HOST_SIZE, 40.);
+    assert_eq!(afterimage::LINE_SIZE, 14.);
+    assert!((afterimage::HOST_SCALE - 40. / 14.).abs() < 1e-6);
+    assert!((afterimage::host_size(14.) - 40.).abs() < 1e-4);
+    assert!((afterimage::host_size(12.) - 12. * 40. / 14.).abs() < 1e-4);
+}
+
+#[test]
+fn the_pill_and_centred_lines_pin_the_atlas_geometry() {
+    // The pill is `bevel(14, 12, 240, 84, P)` with radius 42.
+    assert_eq!(afterimage::NAMEPLATE_LEFT, 14.);
+    assert_eq!(afterimage::NAMEPLATE_TOP, 12.);
     assert_eq!(afterimage::NAMEPLATE_WIDTH, 240.);
     assert_eq!(afterimage::NAMEPLATE_HEIGHT, 84.);
-    assert_eq!(afterimage::NAMEPLATE_LEFT, 69.5);
-    assert_eq!(afterimage::NAMEPLATE_TOP, 12.);
-    assert_eq!(afterimage::NAMEPLATE_RADIUS, 10.);
-    assert_eq!(afterimage::NAMEPLATE_PAD, 10.);
+    assert_eq!(afterimage::NAMEPLATE_RADIUS, 42.);
     assert_eq!(
         afterimage::nameplate(),
-        [(69.5, 12.), (309.5, 12.), (309.5, 96.), (69.5, 96.)]
+        [(14., 12.), (254., 12.), (254., 96.), (14., 96.)]
     );
     let standard = afterimage::nameplate_box(Rect::new(0., 0., 379., 108.));
     assert_eq!(
@@ -214,35 +238,53 @@ fn the_afterimage_plate_pins_the_379_by_108_plate_and_the_nameplate() {
             standard.width(),
             standard.height()
         ),
-        (69.5, 12., 240., 84.)
+        (14., 12., 240., 84.)
     );
-    // A plate grown for larger text grows the nameplate with it so the words
-    // never leave the opaque paper.
+    // A plate grown for larger text grows the pill with it so the words never
+    // leave the opaque paper.
     let grown = afterimage::nameplate_box(Rect::new(0., 0., 379., 120.));
     assert_eq!(
         (grown.left, grown.top, grown.width(), grown.height()),
-        (69.5, 12., 240., 96.)
+        (14., 12., 240., 96.)
+    );
+    // The two centred lines: host at (132, 54), project/ordinal at (132, 78).
+    assert_eq!(afterimage::TEXT_CENTRE_X, 132.);
+    assert_eq!(afterimage::HOST_BASELINE, 54.);
+    assert_eq!(afterimage::LINE_BASELINE, 78.);
+    assert_eq!(afterimage::HOST_MAX_WIDTH, 188.);
+    assert_eq!(afterimage::LINE_MAX_WIDTH, 190.);
+    assert_eq!(afterimage::SEPARATOR, " / ");
+    assert_eq!(
+        afterimage::BASELINE_SPAN,
+        afterimage::LINE_BASELINE - afterimage::HOST_BASELINE
+    );
+    assert_eq!(
+        afterimage::LINE_GAP,
+        afterimage::BASELINE_SPAN - afterimage::LINE_SIZE
     );
 }
 
 #[test]
-fn the_afterimage_lead_and_trail_pin_the_text_room_inside_the_nameplate() {
-    // The centred text column takes the nameplate's 69.5 px margin plus its
-    // 10 px pad from each edge, leaving 220 px inside the 240 px nameplate.
-    assert_eq!(afterimage::TEXT_LEAD, 79.5);
-    assert_eq!(afterimage::TEXT_TRAIL, 79.5);
+fn the_afterimage_lead_and_trail_pin_the_centred_text_room() {
+    // The lower line's 190 px maximum centred at x = 132 spans 37..227; the
+    // host's 188 px maximum spans 38..226, both inside the 14..254 pill.
+    assert_eq!(afterimage::TEXT_LEAD, 37.);
+    assert_eq!(afterimage::TEXT_TRAIL, 152.);
+    assert_eq!(
+        afterimage::TEXT_LEAD + afterimage::TEXT_TRAIL + afterimage::LINE_MAX_WIDTH,
+        afterimage::PLATE_WIDTH
+    );
     assert_eq!(
         afterimage::TEXT_LEAD,
-        afterimage::NAMEPLATE_LEFT + afterimage::NAMEPLATE_PAD
+        afterimage::TEXT_CENTRE_X - afterimage::LINE_MAX_WIDTH / 2.
     );
-    let room = 379. - afterimage::TEXT_LEAD - afterimage::TEXT_TRAIL;
-    assert_eq!(room, 220.);
     assert_eq!(
-        room,
-        afterimage::NAMEPLATE_WIDTH - 2. * afterimage::NAMEPLATE_PAD
+        afterimage::PLATE_WIDTH - afterimage::TEXT_TRAIL,
+        afterimage::TEXT_CENTRE_X + afterimage::LINE_MAX_WIDTH / 2.
     );
-    // The text is centred on the plate, which is to say on the nameplate.
-    assert_eq!(afterimage::TEXT_LEAD, afterimage::TEXT_TRAIL);
+    let host_left = afterimage::TEXT_CENTRE_X - afterimage::HOST_MAX_WIDTH / 2.;
+    let host_right = afterimage::TEXT_CENTRE_X + afterimage::HOST_MAX_WIDTH / 2.;
+    assert_eq!((host_left, host_right), (38., 226.));
 }
 
 #[test]
@@ -258,25 +300,13 @@ fn the_folded_tab_keeps_the_28_px_checker_box_and_scale() {
     assert_eq!((tab.inset, tab.mark, tab.mark_gap), (8., 28., 7.));
     assert_eq!(Style::Afterimage.metrics(Density::Tab), afterimage::TAB);
     assert_eq!(afterimage::TAB_BOX, 28.);
-    assert_eq!(afterimage::TAB_MARGIN, 2.);
-    assert_eq!(afterimage::TAB_CHECKER, 28.);
     let frame = afterimage::Frame::tab(tab);
     assert_eq!(frame.ux, 1.);
     assert_eq!(frame.uy, 1.);
 }
 
-#[test]
-fn the_tables_pin_the_tiles_amplitudes_shears_and_tab_cells() {
-    // The sheet's tile sizes, horizontal amplitudes, shears and rotation,
-    // verbatim from PRD §45.
-    assert_eq!(afterimage::TILE_SIZES, [32., 23., 17., 12., 9.]);
-    assert_eq!(afterimage::SINE_AMPLITUDES, [10., 2., 24., 5.]);
-    assert_eq!(afterimage::SHEARS, [0., -0.4, 0., 0.55]);
-    assert_eq!(afterimage::EXTENDED_CELLS, 2);
-    assert_eq!(afterimage::VERTICAL_AMPLITUDE, 10.);
-    assert_eq!(afterimage::WAVELENGTH, 108.);
-    assert_eq!(afterimage::TAB_CELLS, 2);
-    assert_eq!(afterimage::TAB_ROTATION, 0.39);
+/// Checks `F`'s tile sizes and the folded tab's cell counts and sizes.
+fn check_form_tables() {
     for form in 0..5u8 {
         assert_eq!(
             afterimage::tile_size(form),
@@ -285,9 +315,16 @@ fn the_tables_pin_the_tiles_amplitudes_shears_and_tab_cells() {
         assert_eq!(afterimage::tab_cells(form), 2 + usize::from(form));
         assert_eq!(
             afterimage::tab_cell_size(form),
-            afterimage::TAB_CHECKER / afterimage::tab_cells(form) as f32
+            afterimage::TAB_BOX / afterimage::tab_cells(form) as f32
         );
     }
+    // The vertical displacement is reversed for odd F.
+    let signs: Vec<f32> = (0..5u8).map(afterimage::vertical_sign).collect();
+    assert_eq!(signs, vec![1., -1., 1., -1., 1.]);
+}
+
+/// Checks `C`'s horizontal amplitudes, shears and folded rotations.
+fn check_cut_tables() {
     for cut in 0..4u8 {
         assert_eq!(
             afterimage::sine_amplitude(cut),
@@ -296,12 +333,25 @@ fn the_tables_pin_the_tiles_amplitudes_shears_and_tab_cells() {
         assert_eq!(afterimage::shear(cut), afterimage::SHEARS[usize::from(cut)]);
         assert_eq!(afterimage::tab_rotation(cut), 0.39 * f32::from(cut));
     }
-    // The vertical displacement is reversed for odd F.
-    assert_eq!(afterimage::vertical_sign(0), 1.);
-    assert_eq!(afterimage::vertical_sign(1), -1.);
-    assert_eq!(afterimage::vertical_sign(2), 1.);
-    assert_eq!(afterimage::vertical_sign(3), -1.);
-    assert_eq!(afterimage::vertical_sign(4), 1.);
+}
+
+#[test]
+fn the_tables_pin_the_tiles_amplitudes_shears_and_tab_cells() {
+    // The Atlas `volumeArt` `ix === 4` branch's tables and rates, verbatim.
+    assert_eq!(afterimage::TILE_SIZES, [32., 23., 17., 12., 9.]);
+    assert_eq!(afterimage::SINE_AMPLITUDES, [10., 2., 24., 5.]);
+    assert_eq!(afterimage::SHEARS, [0., -0.4, 0., 0.55]);
+    assert_eq!(afterimage::EXTENDED_CELLS, 2);
+    assert_eq!(afterimage::HORIZONTAL_FREQUENCY, 0.055);
+    assert_eq!(afterimage::VERTICAL_FREQUENCY, 0.063);
+    assert_eq!(afterimage::VERTICAL_COS_X_FREQUENCY, 0.023);
+    assert_eq!(afterimage::VERTICAL_COS_Y_FREQUENCY, 0.033);
+    assert_eq!(afterimage::VERTICAL_SINE_AMPLITUDE, 8.);
+    assert_eq!(afterimage::VERTICAL_COS_AMPLITUDE, 6.);
+    assert_eq!(afterimage::TAB_CELLS, 2);
+    assert_eq!(afterimage::TAB_ROTATION, 0.39);
+    check_form_tables();
+    check_cut_tables();
 }
 
 #[test]
@@ -317,62 +367,44 @@ fn past_the_tables_the_first_entry_is_read() {
 }
 
 #[test]
-fn the_warp_pins_the_vertical_sine_the_horizontal_amplitude_and_the_shear() {
-    // At the plate's centre every warp returns the point itself at phase zero.
+fn the_warp_pins_the_atlas_horizontal_vertical_terms_and_phase() {
     for form in 0..5u8 {
         for cut in 0..4u8 {
-            let (x, y) =
-                afterimage::warp(afterimage::CENTRE.0, afterimage::CENTRE.1, form, cut, 0.);
-            assert!(
-                (x - afterimage::CENTRE.0).abs() < 1e-4,
-                "form {form} cut {cut}"
-            );
-            assert!(
-                (y - afterimage::CENTRE.1).abs() < 1e-4,
-                "form {form} cut {cut}"
-            );
-        }
-    }
-    // The vertical displacement only depends on x, and odd F reverses it about
-    // the even F of the same tile.
-    let x = 100.;
-    for cut in 0..4u8 {
-        let even = afterimage::warp(x, 20., 0, cut, 0.).1 - 20.;
-        let odd = afterimage::warp(x, 20., 1, cut, 0.).1 - 20.;
-        assert!((even + odd).abs() < 1e-4, "cut {cut}: {even} vs {odd}");
-        assert!(even.abs() > 1e-3, "the sample is off the sine's node");
-    }
-    // The horizontal displacement at phase zero is the amplitude's sine across
-    // y plus the shear about y = 54.
-    let wave = std::f32::consts::TAU / afterimage::WAVELENGTH;
-    for cut in 0..4u8 {
-        for y in [0., 27., 54., 81., 108.] {
-            for form in [0u8, 3] {
-                let (x, _) = afterimage::warp(200., y, form, cut, 0.);
-                let want = afterimage::sine_amplitude(cut)
-                    * (wave * (y - afterimage::SHEAR_ORIGIN)).sin()
-                    + afterimage::shear(cut) * (y - afterimage::SHEAR_ORIGIN);
-                assert!(
-                    (x - 200. - want).abs() < 1e-3,
-                    "cut {cut} y {y}: {} against {want}",
-                    x - 200.
-                );
+            for phase in [0., 1.3, 3.7] {
+                for (x, y) in [(0., 0.), (100., 20.), (189.5, 54.), (379., 108.)] {
+                    let want = expected_warp(x, y, form, cut, phase);
+                    let got = afterimage::warp(x, y, form, cut, phase);
+                    assert!(
+                        (got.0 - want.0).abs() < 1e-3 && (got.1 - want.1).abs() < 1e-3,
+                        "form {form} cut {cut} phase {phase} at ({x}, {y}): {got:?} against {want:?}"
+                    );
+                }
             }
         }
     }
-    // The shear is linear about y = 54: the plate's top and bottom edges sit
-    // on the horizontal sine's nodes, so their opposite displacements are
-    // exactly twice the shear's pull.
-    let d = 54.;
-    let lean = |cut: u8| {
-        let up = afterimage::warp(100., 54. - d, 0, cut, 0.).0 - 100.;
-        let down = afterimage::warp(100., 54. + d, 0, cut, 0.).0 - 100.;
-        (down - up) / (2. * d)
-    };
-    assert!((lean(0) - 0.).abs() < 1e-3, "{}", lean(0));
-    assert!((lean(1) - -0.4).abs() < 1e-3, "{}", lean(1));
-    assert!((lean(2) - 0.).abs() < 1e-3, "{}", lean(2));
-    assert!((lean(3) - 0.55).abs() < 1e-3, "{}", lean(3));
+    // The vertical term's `+ id` phase offset keeps equal-parity forms apart
+    // even at the same x, and an odd form reverses the whole bracket.
+    let even_a = afterimage::warp(100., 20., 0, 0, 0.).1;
+    let even_b = afterimage::warp(100., 20., 2, 0, 0.).1;
+    assert!((even_a - even_b).abs() > 1e-3);
+    let odd_a = afterimage::warp(100., 20., 1, 0, 0.).1;
+    let odd_b = afterimage::warp(100., 20., 3, 0, 0.).1;
+    assert!((odd_a - odd_b).abs() > 1e-3);
+    // The shear is linear about y = 54: at C = 1 and C = 3 the horizontal
+    // displacement changes with y by the shear's slope around the origin.
+    for (cut, slope) in [(1u8, -0.4f32), (3, 0.55)] {
+        let up = afterimage::warp(100., 54. - 1., 0, cut, 0.);
+        let down = afterimage::warp(100., 54. + 1., 0, cut, 0.);
+        let expected_difference = 2. * slope
+            + afterimage::sine_amplitude(cut)
+                * ((55.0_f32 * afterimage::HORIZONTAL_FREQUENCY).sin()
+                    - (53.0_f32 * afterimage::HORIZONTAL_FREQUENCY).sin());
+        assert!(
+            ((down.0 - up.0) - expected_difference).abs() < 1e-3,
+            "cut {cut}: {} against {expected_difference}",
+            down.0 - up.0
+        );
+    }
     // Advancing the phase moves the waves: the same point answers new
     // displacements at the 0.52 rad/s phase.
     let still = afterimage::warp(100., 20., 0, 0, 0.);
@@ -382,35 +414,38 @@ fn the_warp_pins_the_vertical_sine_the_horizontal_amplitude_and_the_shear() {
 }
 
 #[test]
-fn the_checker_grid_extends_two_cells_past_the_clip_and_covers_the_plate() {
-    assert_eq!(afterimage::EXTENDED_CELLS, 2);
+fn the_checker_grid_matches_the_atlas_loop_bounds_and_covers_the_interior() {
+    // `for (i = −2; i < 2 + W / s; i++)` and the same for j: the half-open
+    // upper bounds are ceil(2 + W / s) and ceil(2 + H / s).
+    let bounds = [
+        (-2, 14, -2, 6),
+        (-2, 19, -2, 7),
+        (-2, 25, -2, 9),
+        (-2, 34, -2, 11),
+        (-2, 45, -2, 14),
+    ];
+    for form in 0..5u8 {
+        let tile = afterimage::tile_size(form);
+        let want = (
+            -afterimage::EXTENDED_CELLS,
+            (afterimage::EXTENDED_CELLS as f32 + afterimage::PLATE_WIDTH / tile).ceil() as i32,
+            -afterimage::EXTENDED_CELLS,
+            (afterimage::EXTENDED_CELLS as f32 + afterimage::PLATE_HEIGHT / tile).ceil() as i32,
+        );
+        assert_eq!(afterimage::grid_range(form), want, "form {form}");
+        assert_eq!(want, bounds[usize::from(form)], "form {form}");
+        let (min_i, max_i, min_j, max_j) = want;
+        assert!(min_i as f32 * tile <= -afterimage::EXTENDED_CELLS as f32 * tile);
+        assert!(max_i as f32 * tile > afterimage::PLATE_WIDTH);
+        assert!(min_j as f32 * tile <= -afterimage::EXTENDED_CELLS as f32 * tile);
+        assert!(max_j as f32 * tile > afterimage::PLATE_HEIGHT);
+    }
+    // Every sample point of the plate's interior is covered by a warped cell
+    // at both the rest frame and a moving phase. The Atlas loop's exact bounds
+    // may leave a sliver at the extreme rounded corners where the warp pulls
+    // the grid past the loop, so the check keeps a 15 px inset from the edges.
     for form in 0..5u8 {
         for cut in 0..4u8 {
-            let tile = afterimage::tile_size(form);
-            let reach_x = afterimage::sine_amplitude(cut)
-                + afterimage::shear(cut).abs() * afterimage::SHEAR_ORIGIN;
-            let reach_y = afterimage::VERTICAL_AMPLITUDE;
-            let (min_i, max_i, min_j, max_j) = afterimage::grid_range(form, cut);
-            let margin_x = 2. * tile + reach_x;
-            let margin_y = 2. * tile + reach_y;
-            assert!(
-                (min_i as f32 * tile) <= -margin_x + 1e-4,
-                "form {form} cut {cut}: left cells {min_i}"
-            );
-            assert!(
-                (max_i as f32 * tile) >= afterimage::PLATE_WIDTH + margin_x - 1e-4,
-                "form {form} cut {cut}: right cells {max_i}"
-            );
-            assert!(
-                (min_j as f32 * tile) <= -margin_y + 1e-4,
-                "form {form} cut {cut}: top cells {min_j}"
-            );
-            assert!(
-                (max_j as f32 * tile) >= afterimage::PLATE_HEIGHT + margin_y - 1e-4,
-                "form {form} cut {cut}: bottom cells {max_j}"
-            );
-            // Every sample point of the plate lies in a warped cell at the rest
-            // frame and at a moving phase: the extended grid covers the clip.
             for phase in [0., 1.3] {
                 let cells = afterimage::checks(form, cut, phase);
                 for sx in 0..20 {
@@ -419,6 +454,11 @@ fn the_checker_grid_extends_two_cells_past_the_clip_and_covers_the_plate() {
                             379. * (sx as f32 + 0.5) / 20.,
                             108. * (sy as f32 + 0.5) / 11.,
                         );
+                        if !(15. ..=379. - 15.).contains(&point.0)
+                            || !(15. ..=108. - 15.).contains(&point.1)
+                        {
+                            continue;
+                        }
                         assert!(
                             cells.iter().any(|cell| contains(&cell.corners, point)),
                             "form {form} cut {cut} phase {phase}: {point:?} uncovered"
@@ -436,8 +476,6 @@ fn the_checker_cells_are_a_watertight_checkerboard() {
         for cut in 0..4u8 {
             let cells = afterimage::checks(form, cut, 0.);
             assert!(!cells.is_empty());
-            // Equal cuts and forms share the parity of their cells: every cell
-            // takes the opposite colour of its right neighbour.
             let mut grid = std::collections::BTreeMap::new();
             for cell in &cells {
                 assert_eq!(
@@ -482,7 +520,7 @@ fn the_checker_cells_are_a_watertight_checkerboard() {
 
 #[test]
 fn equal_cuts_and_forms_are_different_afterimages() {
-    // Equal cuts with different forms draw different tiles, vertical signs or
+    // Equal cuts with different forms draw different tiles, vertical terms or
     // cell counts; equal forms with different cuts draw different amplitudes,
     // shears or rotations.
     for cut in 0..4u8 {
@@ -507,9 +545,8 @@ fn equal_cuts_and_forms_are_different_afterimages() {
 }
 
 #[test]
-fn the_folded_checker_rotates_and_keeps_its_light_margins() {
+fn the_folded_checker_rotates_and_is_clipped_to_the_28_px_box() {
     assert_eq!(afterimage::TAB_BOX, 28.);
-    assert_eq!(afterimage::TAB_MARGIN, 2.);
     // Rotating a point about the 28 × 28 box's centre: a quarter turn sends
     // the upper-left corner to the upper right.
     let turned = afterimage::rotate((0., 0.), (14., 14.), std::f32::consts::FRAC_PI_2);
@@ -524,61 +561,40 @@ fn the_folded_checker_rotates_and_keeps_its_light_margins() {
             let checks = afterimage::tab_checks(form, cut);
             let angle = afterimage::tab_rotation(cut);
             assert!((angle - 0.39 * f32::from(cut)).abs() < 1e-6);
-            if cut == 0 {
-                assert_eq!(
-                    checks.len(),
-                    dark,
-                    "form {form}: the unrotated checker keeps its dark cells"
-                );
-            } else {
-                assert!(
-                    !checks.is_empty() && checks.len() <= dark,
-                    "form {form} cut {cut}: {} of {dark}",
-                    checks.len()
-                );
-            }
-            // Every partial check keeps the 2 px light margin: no polygon point
-            // leaves the inner 26 × 26 square, and every polygon has area.
+            assert_eq!(
+                checks.len(),
+                dark,
+                "form {form} cut {cut}: the clipped checker keeps its dark cells"
+            );
             for check in &checks {
                 assert!(check.corners.len() >= 3, "form {form} cut {cut}");
                 for &(x, y) in &check.corners {
                     assert!(
-                        (afterimage::TAB_MARGIN - 1e-3..=afterimage::TAB_MARGIN + 24. + 1e-3)
-                            .contains(&x),
-                        "form {form} cut {cut}: x {x} left the light margin"
-                    );
-                    assert!(
-                        (afterimage::TAB_MARGIN - 1e-3..=afterimage::TAB_MARGIN + 24. + 1e-3)
-                            .contains(&y),
-                        "form {form} cut {cut}: y {y} left the light margin"
+                        (-1e-3..=afterimage::TAB_BOX + 1e-3).contains(&x)
+                            && (-1e-3..=afterimage::TAB_BOX + 1e-3).contains(&y),
+                        "form {form} cut {cut}: ({x}, {y}) left the 28 × 28 box"
                     );
                 }
             }
         }
     }
-    // C = 0's dark cells are the unrotated 14 × 14 corner squares clipped to
-    // the inner 26 × 26 box: (2, 2)..(14, 14) and (14, 14)..(26, 26). C = 1
-    // turns them by 0.39 radians about the box's centre.
+    // C = 0's dark cells are the unrotated 14 × 14 corner squares: (0, 0)..(14,
+    // 14) and (14, 14)..(28, 28). C = 1 turns them by 0.39 radians about the
+    // box's centre.
     let cell = afterimage::tab_cell_size(0);
     assert!((cell - 14.).abs() < 1e-4);
     let flat = afterimage::tab_checks(0, 0);
     assert_eq!(flat.len(), 2);
     assert_eq!(
         flat[0].corners,
-        vec![(2., 2.), (14., 2.), (14., 14.), (2., 14.)]
+        vec![(0., 0.), (14., 0.), (14., 14.), (0., 14.)]
     );
-    for want in [(14., 14.), (26., 14.), (26., 26.), (14., 26.)] {
-        assert!(
-            flat[1]
-                .corners
-                .iter()
-                .any(|&(x, y)| (x - want.0).abs() < 1e-4 && (y - want.1).abs() < 1e-4),
-            "{want:?} missing from {:?}",
-            flat[1].corners
-        );
-    }
+    assert_eq!(
+        flat[1].corners,
+        vec![(14., 14.), (28., 14.), (28., 28.), (14., 28.)]
+    );
     let tilted = afterimage::tab_checks(0, 1);
-    assert!(!tilted.is_empty());
+    assert_eq!(tilted.len(), 2);
     assert_ne!(tilted[0].corners, flat[0].corners);
 }
 
@@ -633,31 +649,30 @@ fn afterimage_is_style_twenty_and_keeps_its_own_lead_trail_and_pad() {
         afterimage::EXPANDED
     );
     assert_eq!(Style::Afterimage.stub(), 0.);
-    assert_eq!(Style::Afterimage.project_size(16.), 16. * 0.75);
+    assert_eq!(Style::Afterimage.project_size(16.), 16.);
+    assert!((afterimage::host_size(16.) - 16. * 40. / 14.).abs() < 1e-4);
     assert_eq!(Style::Afterimage.lead(), afterimage::TEXT_LEAD);
     assert_eq!(Style::Afterimage.trail(), afterimage::TEXT_TRAIL);
     assert_eq!(Style::Afterimage.pad(), afterimage::V_PAD);
 }
 
 #[test]
-fn the_afterimage_placements_pin_the_plate_the_nameplate_and_the_checker_box() {
+fn the_afterimage_placements_pin_the_plate_the_pill_and_the_checker_box() {
     let identity = afterimage_identity("Sidebar rewrite");
     let expanded = placed(&identity, Density::Expanded);
     assert_eq!(expanded.rect.width(), 379.);
     assert_eq!(expanded.rect.height(), 108.);
     assert_eq!(expanded.rect.right, 1200. - 12.);
     assert_eq!(expanded.rect.top, 12.);
-    let text_room = expanded.rect.width() - afterimage::TEXT_LEAD - afterimage::TEXT_TRAIL;
-    assert_eq!(text_room, 220.);
     // The mask is the whole plate inside its 1 px border: the checker field
-    // covers the plate, and the opaque nameplate covers the centre.
+    // covers the plate, and the opaque pill covers the left part.
     assert_eq!(expanded.mask, afterimage::art_box(expanded.rect));
     assert_eq!(expanded.mask.left, expanded.rect.left + afterimage::BORDER);
     assert_eq!(expanded.mask.width(), 379. - 2. * afterimage::BORDER);
     let nameplate = afterimage::nameplate_box(expanded.rect);
     assert_eq!(nameplate.width(), 240.);
     assert_eq!(nameplate.height(), 84.);
-    assert_eq!(nameplate.left, expanded.rect.left + 69.5);
+    assert_eq!(nameplate.left, expanded.rect.left + 14.);
     assert_eq!(nameplate.top, expanded.rect.top + 12.);
     // The folded tab keeps the 28 px checker box at the leading inset, on the
     // physical left whatever the locale.
@@ -688,17 +703,22 @@ fn the_afterimage_placements_pin_the_plate_the_nameplate_and_the_checker_box() {
 }
 
 #[test]
-fn the_project_is_fitted_to_the_centred_room_the_nameplate_leaves() {
+fn the_project_is_fitted_to_the_centred_room_the_lower_line_leaves() {
     let identity = afterimage_identity("agent-tubes");
     let expanded = placed(&identity, Density::Expanded);
-    let text_room = 220.;
+    // The lower line is 190 px; the separator and the literal ordinal take
+    // their own shaped widths from it.
+    let reserved = advance(Role::Ordinal, "#1", TEXT_SIZE)
+        + advance(Role::Ordinal, afterimage::SEPARATOR, TEXT_SIZE);
+    let project_room = afterimage::LINE_MAX_WIDTH - reserved;
+    assert_eq!(project_room, 190. - 14.4 - 21.6);
     assert_eq!(
         expanded.display.project.as_deref(),
         Some("agent-tubes"),
-        "the whole heading fits the room the nameplate leaves"
+        "the whole heading fits the room the lower line leaves"
     );
     // A longer heading is elided in the middle, whole graphemes kept, and never
-    // crosses the nameplate's edge.
+    // crosses the lower line's maximum.
     let heading = afterimage_identity("Sidebar rewrite and review of the nightly pipeline");
     let elided = placed(&heading, Density::Expanded);
     let project = elided.display.project.as_deref().expect("a project line");
@@ -711,7 +731,7 @@ fn the_project_is_fitted_to_the_centred_room_the_nameplate_leaves() {
             Role::Project,
             project,
             afterimage::PROJECT_SCALE * TEXT_SIZE
-        ) <= text_room + 1e-3
+        ) <= project_room + 1e-3
     );
     let long = afterimage_identity(&"nightly verification run ".repeat(6));
     let fitted = placed(&long, Density::Expanded);
@@ -725,9 +745,12 @@ fn the_project_is_fitted_to_the_centred_room_the_nameplate_leaves() {
         project,
         afterimage::PROJECT_SCALE * TEXT_SIZE,
     );
-    assert!(drawn <= text_room + 1e-3, "{drawn} px past {text_room} px");
-    // At 200% text the heading stays inside the nameplate's room even in the
-    // widest face: a one-em CJK run is elided to the same room.
+    assert!(
+        drawn <= project_room + 1e-3,
+        "{drawn} px past {project_room} px"
+    );
+    // At 200% text the heading stays inside the lower line's room even in the
+    // widest face, and the host is elided to the Atlas 188 px maximum.
     let big = TEXT_SIZE * 2.;
     let wide_inputs = Inputs {
         advance: &wide_advance,
@@ -744,21 +767,51 @@ fn the_project_is_fitted_to_the_centred_room_the_nameplate_leaves() {
         .project
         .as_deref()
         .expect("the plate draws the project");
+    let wide_reserved = wide_advance(Role::Ordinal, "#1", big)
+        + wide_advance(Role::Ordinal, afterimage::SEPARATOR, big);
+    let wide_room = afterimage::LINE_MAX_WIDTH - wide_reserved;
     let drawn = wide_advance(Role::Project, project, afterimage::PROJECT_SCALE * big);
-    assert!(drawn <= text_room + 1e-3, "{project:?} is {drawn} px");
-    // The whole word column still fits the nameplate at 200% text, so the
-    // standard 108 px plate holds it without growing.
-    let content = measure::body_height(afterimage::PROJECT_SCALE * big)
-        + measure::body_height(big)
-        + afterimage::EXPANDED.gap;
+    assert!(drawn <= wide_room + 1e-3, "{project:?} is {drawn} px");
+    let host = text(&grown.display, Role::Host).expect("the host stays");
     assert!(
-        content <= afterimage::NAMEPLATE_HEIGHT,
-        "the 200% content {content} outgrew the 84 px nameplate"
+        wide_advance(Role::Host, host, afterimage::host_size(big))
+            <= afterimage::HOST_MAX_WIDTH + 1e-3,
+        "the host {host:?} left the Atlas 188 px maximum"
     );
-    assert_eq!(grown.rect.height(), 108.);
+}
+
+#[test]
+fn the_afterimage_plate_grows_when_text_outgrows_the_sheet() {
+    // The host and lower lines at 200% text outgrow the standard 108 px plate,
+    // so the plate grows with its content and padding (AX-02).
+    let identity = afterimage_identity("Sidebar rewrite");
+    let big = TEXT_SIZE * 2.;
+    let inputs = Inputs {
+        advance: &advance,
+        obstacles: &[],
+        rtl: false,
+        start: Density::Expanded,
+        text_size: big,
+        usable: Rect::new(0., 0., 1200., 720.),
+    };
+    let grown = place(&identity, &inputs).expect("the grown plate still fits");
+    let content =
+        afterimage::host_size(big) + afterimage::PROJECT_SCALE * big + afterimage::LINE_GAP;
+    let expected = content + 2. * afterimage::V_PAD;
+    assert!(
+        expected > afterimage::PLATE_HEIGHT,
+        "the 200% content {content} outgrew the 108 px plate"
+    );
+    assert_eq!(grown.rect.height(), expected);
+    assert_eq!(grown.rect.width(), 379.);
     assert_eq!(grown.mask, afterimage::art_box(grown.rect));
-    // At 300% text the content outgrows the standard plate and the plate grows
-    // with the nameplate, as AX-02 asks.
+    let nameplate = afterimage::nameplate_box(grown.rect);
+    assert!(
+        nameplate.height() >= content - 1e-3,
+        "the grown pill {} is under the words {content}",
+        nameplate.height()
+    );
+    // At 300% text the same ladder holds.
     let huge = TEXT_SIZE * 3.;
     let huge_inputs = Inputs {
         advance: &advance,
@@ -768,26 +821,20 @@ fn the_project_is_fitted_to_the_centred_room_the_nameplate_leaves() {
         text_size: huge,
         usable: Rect::new(0., 0., 1200., 720.),
     };
-    let tall = place(&afterimage_identity("Sidebar rewrite"), &huge_inputs)
-        .expect("the grown plate still fits");
-    let expected = measure::body_height(afterimage::PROJECT_SCALE * huge)
-        + measure::body_height(huge)
-        + afterimage::EXPANDED.gap
-        + 2. * afterimage::V_PAD;
-    assert!(expected > afterimage::EXPANDED.height, "{expected}");
+    let tall = place(&identity, &huge_inputs).expect("the grown plate still fits");
+    let content =
+        afterimage::host_size(huge) + afterimage::PROJECT_SCALE * huge + afterimage::LINE_GAP;
+    let expected = content + 2. * afterimage::V_PAD;
+    assert!(expected > afterimage::PLATE_HEIGHT, "{expected}");
     assert!(
         (tall.rect.height() - expected).abs() < 0.01,
         "{}",
         tall.rect.height()
     );
-    assert!(tall.rect.height() > afterimage::EXPANDED.height);
     let nameplate = afterimage::nameplate_box(tall.rect);
-    let content = measure::body_height(afterimage::PROJECT_SCALE * huge)
-        + measure::body_height(huge)
-        + afterimage::EXPANDED.gap;
     assert!(
         nameplate.height() >= content - 1e-3,
-        "the grown nameplate {} is under the words {content}",
+        "the grown pill {} is under the words {content}",
         nameplate.height()
     );
 }
@@ -803,6 +850,7 @@ fn afterimage_states_callsigns_list_with_no_stub_at_either_size() {
     assert_eq!(text(&expanded.display, Role::Host), Some("tinyboi"));
     assert_eq!(text(&expanded.display, Role::Ordinal), Some("#1"));
     assert_eq!(text(&expanded.display, Role::Code), Some("KJ"));
+    assert_eq!(expanded.display.project.as_deref(), Some("Sidebar rewrite"));
     assert_eq!(expanded.display.stub, None);
     let tab = placed(&identity, Density::Tab);
     assert_eq!(tab.display.stub, None);
