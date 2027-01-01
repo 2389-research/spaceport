@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Fair Isle 30).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Fair Isle 30, Two Pass 34).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -451,6 +451,71 @@ fn a_fairisle_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut 
     assert!(cx.debug_bounds("identity-fairisle").is_some());
     // Advancing the corner's clock never moves the words or the stitch field:
     // only the bright stitch inside the canvas walks.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Two Pass plate swings its knockout stripes only while it is expanded and
+/// has an accepted dye: its folded tab draws its offset discs at rest, and a
+/// covered badge or a plate with no dye asks for no frames (ID-05, MT-02,
+/// PRD §59).
+#[gpui::test]
+fn a_twopass_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let twopass = Treatment::new(34).unwrap();
+    let (view, cx) = window_with(141, 46, twopass, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            twopass,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Two Pass plate with a dye swings its stripes"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            twopass,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its offset discs at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            twopass,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no ink fields to knock out"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            twopass,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the stripes their next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(375.));
+    assert_eq!(plate.size.height, px(106.));
+    assert!(cx.debug_bounds("identity-twopass").is_some());
+    // Advancing the corner's clock never moves the words or the ink fields:
+    // only the knockout stripes inside the canvas swing.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

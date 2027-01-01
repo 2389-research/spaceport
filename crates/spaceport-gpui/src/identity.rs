@@ -188,6 +188,10 @@
 //!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
 //!   bright stitch walking its top band at 8 columns a second, and the folded
 //!   tab's mini star.
+//! - [`twopass`] is treatment 34's drawing (PRD §59, Atlas `volumeArt`
+//!   `ix = 18`): a 375 × 106 px two-ink plate with a solid dyed disc, a 517-dot
+//!   graduated halftone, knockout stripes swinging ±6 units at 0.84 rad/s, and
+//!   the folded tab's two offset discs and paper lines.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -350,6 +354,9 @@ pub(crate) mod trace;
 /// Treatment 13's truss: the four isometric plates, their hatching and the
 /// folded stacked diamonds (#1845).
 pub(crate) mod truss;
+/// Treatment 34's Two Pass: the dyed disc, the graduated halftone, the moving
+/// knockout stripes and the folded ink discs (#1998).
+pub(crate) mod twopass;
 /// Treatment 10's waterfall: the spectrum plate, its 122 frequency columns,
 /// the five meter marks and the playhead (#1842).
 pub(crate) mod waterfall;
