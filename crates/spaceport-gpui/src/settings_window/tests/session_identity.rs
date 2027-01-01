@@ -29,6 +29,7 @@ mod flyback;
 mod goldseam;
 mod gridline;
 mod herbarium;
+mod inspector;
 mod interchange;
 mod international;
 mod palace;
