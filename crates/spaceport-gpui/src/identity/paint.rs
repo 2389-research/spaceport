@@ -27,10 +27,11 @@
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
 //! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Contact Sheet
 //! its dark film stock (PRD §48), Phase Portrait its dark oscilloscope stock
-//! (PRD §50) and Punchcard, Gridline, Cassette, Primary, Broadside, Confetti
-//! and Afterimage always draw their pale stock (PRD §32, §37, §40, §41, §43,
-//! §44, §45), so those materials are derived on the field their sheet states
-//! whichever theme the window is in.
+//! (PRD §50), Interchange its dark wayfinding paper (PRD §46: the Atlas
+//! `volumeInk` `k = 20` reads `lum(#101a29) < .32`), and Punchcard, Gridline,
+//! Cassette, Primary, Broadside, Confetti and Afterimage always draw their
+//! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so those materials are
+//! derived on the field their sheet states whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -270,12 +271,13 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 }
 
 /// The field the treatment's plate stands on: Orrery, Sprite, Relief,
-/// Departures, Waterfall, Rose Window, Flyback, Contact Sheet and Phase
-/// Portrait always draw their dark plate (PRD §28, §29, §33, §34, §35, §39:
-/// the Atlas `newInk` `dark` for `k = 13` is in `[7,8,9,13]`, true in both
+/// Departures, Waterfall, Rose Window, Flyback, Contact Sheet, Interchange and
+/// Phase Portrait always draw their dark plate (PRD §28, §29, §33, §34, §35,
+/// §39: the Atlas `newInk` `dark` for `k = 13` is in `[7,8,9,13]`, true in both
 /// themes; PRD §47: the Atlas `volumeInk` for `k = 21` reads `lum(#101d29) <
 /// .32`, so its stock is dark in both themes; PRD §48: the film stock
-/// `#211e20` is dark; PRD §50: `lum(#071b18) < .32` for `k = 24`);
+/// `#211e20` is dark; PRD §46: the Atlas `volumeInk` for `k = 20` reads
+/// `lum(#101a29) < .32`; PRD §50: `lum(#071b18) < .32` for `k = 24`);
 /// Punchcard always draws its warm stock card on a pale field (PRD §32);
 /// Gridline always draws its off-white stock (PRD §37; the Atlas `newInk`
 /// `dark` is false for `k = 11` in both themes); Cassette always draws its
@@ -298,6 +300,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::RoseWindow
         | Style::Flyback
         | Style::ContactSheet
+        | Style::Interchange
         | Style::PhasePortrait => Field::Deep,
         Style::Punchcard
         | Style::Gridline
@@ -312,8 +315,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Silk
         | Style::Pennant
         | Style::ExLibris
-        | Style::Truss
-        | Style::Interchange => Field::of(crate::caption::dark(ink.theme)),
+        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 
@@ -348,6 +350,9 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),
         Style::ContactSheet => super::contactsheet::stock(wash, ink.color_mode),
+        Style::Interchange => {
+            super::interchange::stock(wash, ink.color_mode, crate::caption::dark(ink.theme))
+        }
         Style::Patchbay => super::patchbay::stock(wash, ink.color_mode, field),
         Style::PhasePortrait => super::phaseportrait::stock(
             wash,
