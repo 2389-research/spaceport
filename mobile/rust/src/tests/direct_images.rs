@@ -68,7 +68,7 @@ fn an_image_is_placed_from_its_panes_corner() {
     assert_eq!((image.x, image.y), (0., 1.));
     assert_eq!((image.width, image.height), (2., 1.));
     assert_eq!((image.crop_width, image.crop_height), (1., 1.));
-    let bytes = state.image(image.serial).unwrap();
+    let bytes = state.image(image.serial).unwrap()();
     assert_eq!((bytes.width, bytes.height), (4, 2));
     assert_eq!(bytes.data, vec![7; 24]);
     assert!(state.image(image.serial + 1_000_000).is_none());
@@ -148,4 +148,55 @@ fn a_stale_or_parked_view_has_no_scene() {
     state.images = images;
     state.park();
     assert!(state.image_scene("w1:p1").is_none());
+}
+
+#[test]
+fn a_drawn_frame_carries_its_own_images() {
+    let state = state(vec![placement(key("w1:p1", 1)), placement(key("other", 2))]);
+    let terminal = state.view().terminal.unwrap();
+    assert_eq!(
+        terminal.images,
+        state.image_scene("w1:p1").unwrap().placements
+    );
+    assert_eq!(terminal.images.len(), 1);
+    assert_eq!(terminal.images[0].encoded_bytes, 24);
+}
+
+#[test]
+fn a_popup_shows_only_its_own_images_from_its_own_corner() {
+    let popup = |id: &str, image| SurfaceGraphicsAssetKey {
+        source: SurfaceGraphicsSource::Terminal {
+            target: SurfaceGraphicsTarget::Popup {
+                terminal_id: id.into(),
+            },
+            image_id: image,
+        },
+        ..key("w1:p1", image)
+    };
+    let placements = vec![
+        placement(key("w1:p1", 1)),
+        placement(popup("popup1", 2)),
+        placement(popup("closed", 3)),
+    ];
+    let mut state = state(placements.clone());
+    let mut frame = surface();
+    frame.graphics.placements = placements;
+    frame.popup = Some(Box::new(ClientShellPopupSurface {
+        terminal_id: "popup1".into(),
+        title: String::new(),
+        width: None,
+        height: None,
+        frame: frame.frame.clone(),
+        mouse_reporting: false,
+        sgr_pixel_mouse: false,
+        pixel_width: 24,
+        pixel_height: 32,
+    }));
+    state.surface(Arc::new(frame));
+    let images = state.view().terminal.unwrap().images;
+    let serial = state.images.get(&popup("popup1", 2)).unwrap().serial();
+    assert_eq!(images.len(), 1, "{images:?}");
+    assert_eq!(images[0].serial, serial);
+    // The pane starts at column 1, but a popup counts from its own corner.
+    assert_eq!((images[0].x, images[0].y), (1., 1.));
 }

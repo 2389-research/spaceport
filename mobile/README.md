@@ -67,7 +67,10 @@ Do not run it, or a manual upload, while the workflow's `play` job is uploading;
    Key login requires Android 9 or later and secure hardware. The phone must be unlocked to sign.
    Android 8 and devices without a hardware-backed key support password sign-in.
 5. Tap **Go To** to select an agent or workspace. For a split tab, tap a tile on the pane map.
-   Android draws Herdr’s terminal cells on a native Canvas.
+   Android draws Herdr’s terminal cells and images on a native Canvas.
+   An image behind text stays behind it. Popups show their own images.
+   An image over 48 MB encoded or 32 megapixels stays blank.
+   Fast animation can flicker, because each new picture is decoded before it shows.
 
 Home groups saved sessions under their SSH account. Tap **New session** to add a Herdr session on that account.
 Tap **Details** for the address, trusted host key, phone key, and sessions. Hold a session there to rename or remove it.
@@ -108,6 +111,9 @@ To run [LiveSessionTest](android/app/src/androidTest/java/ai/spaceport/mobile/Li
 Pass `herdrHost`, `herdrPort`, `herdrUser`, `herdrPassword`, `herdrFingerprint`, and `herdrSession` as Android instrumentation arguments.
 For the [terminal UI test](android/app/src/androidTest/java/ai/spaceport/mobile/LiveTerminalTest.kt), seed a separate session with `mobile/test-support/seed-agent-order`.
 Pass its name as `herdrTerminalSession`. The test replies to the disposable Reviewer pane.
+The [terminal image test](android/app/src/androidTest/java/ai/spaceport/mobile/LiveTerminalImageTest.kt) needs a shell with `mobile/test-support/show-terminal-image` on its `PATH`.
+The script needs Python 3 on that host. Pass the session's name as `herdrImageSession`, and use a tab without splits.
+To check a popup, open a shell in one first and also pass `herdrImagePopup=true`.
 The [Home UI test](android/app/src/androidTest/java/ai/spaceport/mobile/LiveHomeTest.kt) accepts a separately seeded session through `herdrHomeSession`.
 These tests skip themselves when their fixture is absent.
 
