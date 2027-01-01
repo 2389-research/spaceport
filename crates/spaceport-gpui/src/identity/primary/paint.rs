@@ -31,7 +31,7 @@ use super::{
     DISC_RADIUS, EYE_DROP, EYE_RADIUS, FIGURE_RADIUS, FIGURE_Y, FRAME, MINI_BOX, PANEL, QUADRANT,
     QUADRANT_LOW, RULE, SQUARE_OPENING, Shape, TAB_BASELINE, TAB_FIGURE, TAB_RADIUS, TEXT_LEAD,
     TEXT_TRAIL, TRIANGLE, accent_ink, companion_ink, companion_quadrant, cut_of, dye_ink, feet,
-    figure_x, foot, ink, paper, rule_angle, shape, tab_bite,
+    figure_x, foot, paper, rule_angle, shape, tab_bite,
 };
 
 /// Everything one plate's canvas paints, as plain data.
@@ -99,6 +99,7 @@ fn art(
     animates: bool,
 ) -> AnyElement {
     let dark = crate::caption::dark(ink.theme);
+    let (mode, hue) = (ink.color_mode, super::hue(ink.tint, ink.theme));
     div()
         .debug_selector(|| "identity-primary".into())
         .absolute()
@@ -107,7 +108,9 @@ fn art(
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, _| {
-                    paint(bounds, window, &scene, metrics, reading, dark, animates)
+                    paint(
+                        bounds, window, &scene, metrics, reading, mode, hue, dark, animates,
+                    )
                 },
             )
             .absolute()
@@ -308,23 +311,26 @@ impl Frame {
 
 /// Paints the plate: the expanded study or the folded tab's mini study
 /// (PRD §41).
+#[allow(clippy::too_many_arguments)]
 fn paint(
     bounds: Bounds<Pixels>,
     window: &mut Window,
     scene: &Scene,
     metrics: Metrics,
     reading: Reading,
+    mode: spaceport_settings::ColorMode,
+    hue: u32,
     dark: bool,
     animates: bool,
 ) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let strokes = Strokes {
-        node: ink(reading.mark),
+        node: super::ink(reading, mode, hue),
         paper: paper(reading.mark, dark),
-        dye: dye_ink(reading),
-        companion: companion_ink(reading),
-        accent: accent_ink(reading),
+        dye: dye_ink(reading, mode, hue),
+        companion: companion_ink(reading, mode, hue),
+        accent: accent_ink(reading, mode, hue),
     };
     match scene.density {
         Density::Expanded => {
