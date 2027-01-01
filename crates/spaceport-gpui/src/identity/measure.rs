@@ -720,6 +720,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
         (Style::Palace, Density::Expanded) => palace::art_box(rect),
         (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
+        (Style::Float, Density::Expanded) => crate::identity::float::art_box(rect),
+        (Style::Float, Density::Tab) => crate::identity::float::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
         (Style::RasterRush, Density::Expanded) => rasterrush::art_box(rect),

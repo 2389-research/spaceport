@@ -40,6 +40,7 @@ use super::cutpaste;
 use super::departures;
 use super::exlibris;
 use super::fairisle;
+use super::float;
 use super::flyback;
 use super::goldseam;
 use super::gridline;
@@ -153,7 +154,7 @@ impl Density {
 /// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
 /// 19 Confetti, 20 Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet,
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
-/// 29 Gold Seam, 30 Fair Isle, 32 Cut & Paste, 33 Palace, 35 Raster Rush,
+/// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 35 Raster Rush,
 /// and Callsign for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
@@ -247,6 +248,10 @@ pub(crate) enum Style {
     /// field, trailing motif and bright travelling stitch, and the folded
     /// tab's star.
     FairIsle,
+    /// Treatment 31, Float: the Aqua glass plate with its 40-unit lens,
+    /// gradient field, specular ellipse, `F` dimples, rising bubbles and
+    /// folded mini lens.
+    Float,
     /// Treatment 32, Cut & Paste: the torn-zine plate with its grain, tilted
     /// accent band, halftone dots, host slips, project strip, ink burst,
     /// flexing underline and folded square.
@@ -272,7 +277,6 @@ impl Style {
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28,
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
     /// Raster Rush for 35, and Callsign for every other treatment (PRD EN-03).
-    /// and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -304,6 +308,7 @@ impl Style {
             bower::TREATMENT => Self::Bower,
             goldseam::TREATMENT => Self::GoldSeam,
             fairisle::TREATMENT => Self::FairIsle,
+            float::TREATMENT => Self::Float,
             cutpaste::TREATMENT => Self::CutPaste,
             palace::TREATMENT => Self::Palace,
             rasterrush::TREATMENT => Self::RasterRush,
@@ -353,6 +358,7 @@ impl Style {
             Self::Bower => Self::pick(density, bower::EXPANDED, bower::TAB),
             Self::GoldSeam => Self::pick(density, goldseam::EXPANDED, goldseam::TAB),
             Self::FairIsle => Self::pick(density, fairisle::EXPANDED, fairisle::TAB),
+            Self::Float => Self::pick(density, float::EXPANDED, float::TAB),
             Self::CutPaste => Self::pick(density, cutpaste::EXPANDED, cutpaste::TAB),
             Self::Palace => Self::pick(density, palace::EXPANDED, palace::TAB),
             Self::RasterRush => Self::pick(density, rasterrush::EXPANDED, rasterrush::TAB),
@@ -419,6 +425,7 @@ impl Style {
             Self::Bower => text_size * bower::PROJECT_SCALE,
             Self::GoldSeam => text_size * goldseam::PROJECT_SCALE,
             Self::FairIsle => text_size * fairisle::PROJECT_SCALE,
+            Self::Float => text_size * float::PROJECT_SCALE,
             Self::CutPaste => text_size * cutpaste::PROJECT_SCALE,
             Self::Palace => text_size * palace::PROJECT_SCALE,
             Self::RasterRush => text_size * rasterrush::PROJECT_SCALE,
@@ -464,6 +471,7 @@ impl Style {
             | Self::Bower
             | Self::GoldSeam
             | Self::FairIsle
+            | Self::Float
             | Self::CutPaste
             | Self::Palace
             | Self::RasterRush => 0.,
@@ -530,6 +538,7 @@ impl Style {
             Self::Bower => bower::TEXT_LEAD,
             Self::GoldSeam => goldseam::TEXT_LEAD,
             Self::FairIsle => fairisle::TEXT_LEAD,
+            Self::Float => float::TEXT_LEAD,
             Self::CutPaste => cutpaste::TEXT_LEAD,
             Self::Palace => palace::TEXT_LEAD,
             Self::RasterRush => rasterrush::TEXT_LEAD,
@@ -593,6 +602,7 @@ impl Style {
             Self::Bower => bower::TEXT_TRAIL,
             Self::GoldSeam => goldseam::TEXT_TRAIL,
             Self::FairIsle => fairisle::TEXT_TRAIL,
+            Self::Float => float::TEXT_TRAIL,
             Self::CutPaste => cutpaste::TEXT_TRAIL,
             Self::Palace => palace::TEXT_TRAIL,
             Self::RasterRush => rasterrush::TEXT_TRAIL,
@@ -638,6 +648,7 @@ impl Style {
             Self::Bower => bower::V_PAD,
             Self::GoldSeam => goldseam::V_PAD,
             Self::FairIsle => fairisle::V_PAD,
+            Self::Float => float::V_PAD,
             Self::CutPaste => cutpaste::V_PAD,
             Self::Palace => palace::V_PAD,
             Self::RasterRush => rasterrush::V_PAD,
