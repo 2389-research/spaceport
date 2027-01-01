@@ -188,7 +188,9 @@ impl SpaceportWindow {
         };
         // `target` borrows the window, so the field is set directly.
         self.last_input = Some(std::time::Instant::now());
-        let handle = &self.endpoints[self.selected_endpoint].connection.handle;
+        let handle = self
+            .selected_endpoint()
+            .and_then(|endpoint| endpoint.connection.handle.as_ref());
         if let Some(handle) = handle
             && let Err(error) =
                 ConnectionBridge::send_input(handle, &target.boot, &target.input, event)
@@ -322,7 +324,9 @@ impl SpaceportWindow {
     /// Whether the selected endpoint is down or reconnecting after a drop.
     pub(super) fn disconnected(&self) -> bool {
         !self.live.status.is_connected()
-            || self.endpoints[self.selected_endpoint].outage().is_some()
+            || self
+                .selected_endpoint()
+                .is_some_and(|endpoint| endpoint.outage().is_some())
     }
 
     /// Hold input only across a projection gap on an unchanged connection.
@@ -358,10 +362,9 @@ impl SpaceportWindow {
             && self.pending_navigation.is_none()
             && self.live.status.is_connected()
             && !self.live.activation_pending()
-            && self.endpoints[self.selected_endpoint]
-                .connection
-                .handle
-                .is_some()
+            && self
+                .selected_endpoint()
+                .is_some_and(|endpoint| endpoint.connection.handle.is_some())
             && self
                 .pending_input
                 .target
@@ -398,10 +401,9 @@ impl SpaceportWindow {
             .target
             .as_ref()
             .is_some_and(|target| previous.as_ref() == Some(target))
-            && self.endpoints[self.selected_endpoint]
-                .connection
-                .handle
-                .is_some();
+            && self
+                .selected_endpoint()
+                .is_some_and(|endpoint| endpoint.connection.handle.is_some());
         if let Some(behind) = &self.pending_input.behind {
             if unchanged && behind.strong_count() > 0 {
                 // The preparation's outcome releases or discards the input.
@@ -575,7 +577,10 @@ impl SpaceportWindow {
         event: ClientPaneInputEvent,
         cx: &mut Context<Self>,
     ) -> Delivery {
-        let error = match &self.endpoints[self.selected_endpoint].connection.handle {
+        let error = match self
+            .selected_endpoint()
+            .and_then(|endpoint| endpoint.connection.handle.as_ref())
+        {
             Some(handle) => {
                 match ConnectionBridge::send_input(handle, &target.boot, &target.input, event) {
                     Ok(()) => return Delivery::Queued,

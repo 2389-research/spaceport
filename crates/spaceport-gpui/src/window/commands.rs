@@ -237,15 +237,17 @@ impl SpaceportWindow {
         let Some(snapshot) = self.live.snapshot.clone() else {
             return;
         };
-        let Some((index, pane)) = self.endpoints[self.selected_endpoint]
-            .history
-            .peek(step, &snapshot)
+        let Some((index, pane)) = self
+            .selected_endpoint()
+            .and_then(|endpoint| endpoint.history.peek(step, &snapshot))
             .map(|(index, pane)| (index, pane.to_owned()))
         else {
             return;
         };
-        if self.navigate(NavigationTarget::Pane(&pane), cx) {
-            self.endpoints[self.selected_endpoint].history.begin(index);
+        if self.navigate(NavigationTarget::Pane(&pane), cx)
+            && let Some(endpoint) = self.selected_endpoint_mut()
+        {
+            endpoint.history.begin(index);
         }
     }
 
@@ -257,9 +259,8 @@ impl SpaceportWindow {
             return true;
         }
         self.live.snapshot.as_deref().is_some_and(|snapshot| {
-            self.endpoints[self.selected_endpoint]
-                .history
-                .can(step, snapshot)
+            self.selected_endpoint()
+                .is_some_and(|endpoint| endpoint.history.can(step, snapshot))
         })
     }
 
@@ -300,7 +301,8 @@ impl SpaceportWindow {
         ) -> Result<String, spaceport_client::SendError>,
     ) -> bool {
         if let (Some(handle), Some(snapshot)) = (
-            &self.endpoints[self.selected_endpoint].connection.handle,
+            self.selected_endpoint()
+                .and_then(|endpoint| endpoint.connection.handle.as_ref()),
             &self.live.snapshot,
         ) {
             if let Err(error) = enqueue(handle, &snapshot.boot_id) {
@@ -327,36 +329,66 @@ impl SpaceportWindow {
         if !self.live.supports_surface {
             return;
         }
-        if let (Some(handle), Some(snapshot)) = (
-            &self.endpoints[self.selected_endpoint].connection.handle,
-            &self.live.snapshot,
-        ) && let Ok(mut state) = self.endpoints[self.selected_endpoint]
-            .connection
-            .inbox
-            .lock()
-        {
-            // An ordered surface barrier prevents input hitting the previous
-            // pane while navigation/creation and its projection are in flight.
-            // Register the barrier under the inbox lock before input can resume.
-            let result = handle.set_surface_active(&snapshot.boot_id, true);
-            if let Err(error) = &result
-                && !matches!(error, spaceport_client::Error::Full)
-            {
-                self.notices
-                    .show(crate::notice::Cause::Command, error.to_string());
-            }
-            state
+        let Some(endpoint) = self.endpoints.get(self.selected_endpoint) else {
+            return;
+        };
+        let (Some(handle), Some(snapshot)) = (&endpoint.connection.handle, &self.live.snapshot)
+        else {
+            return;
+        };
+        let boot_id = snapshot.boot_id.clone();
+        let Ok(mut state) = endpoint.connection.inbox.try_lock() else {
+            // The reader thread holds the inbox; fence the window's copy in
+            // Retry so input stays blocked until the next poll queues the
+            // barrier without blocking the UI thread.
+            self.live
                 .activation
                 .transition(state::activation::Transition::Queued {
-                    result,
-                    boot: snapshot.boot_id.clone(),
+                    result: Err(spaceport_client::Error::Full),
+                    boot: boot_id,
                     focus,
                     active: true,
                     now: std::time::Instant::now(),
                 });
-            state.invalidate_surface();
-            state.dirty = true;
-            self.live = state.clone();
+            self.live.invalidate_surface();
+            return;
+        };
+        // An ordered surface barrier prevents input hitting the previous
+        // pane while navigation/creation and its projection are in flight.
+        // Register the barrier under the inbox lock before input can resume.
+        let result = handle.set_surface_active(&boot_id, true);
+        if let Err(error) = &result
+            && !matches!(error, spaceport_client::Error::Full)
+        {
+            self.notices
+                .show(crate::notice::Cause::Command, error.to_string());
+        }
+        state
+            .activation
+            .transition(state::activation::Transition::Queued {
+                result,
+                boot: boot_id,
+                focus,
+                active: true,
+                now: std::time::Instant::now(),
+            });
+        state.invalidate_surface();
+        state.dirty = true;
+        let dialog_response = self.live.dialog_response.clone();
+        let next_live = state.clone();
+        drop(state);
+        self.live = next_live;
+        // take_update already moved this response out of the inbox.
+        if self
+            .live
+            .dialog_response
+            .as_ref()
+            .is_none_or(|(_, result)| result.is_none())
+            && dialog_response
+                .as_ref()
+                .is_some_and(|(_, result)| result.is_some())
+        {
+            self.live.dialog_response = dialog_response;
         }
     }
 

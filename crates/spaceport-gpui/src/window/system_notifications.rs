@@ -289,7 +289,11 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         let index = self.selected_endpoint;
-        let snapshot = self.endpoints[index].live().snapshot.clone();
+        let Some(endpoint) = self.endpoints.get(index) else {
+            return;
+        };
+        let snapshot = endpoint.live().snapshot.clone();
+        let endpoint_id = endpoint.id.clone();
         let title = crate::i18n::fl!("notifications-preview-attention");
         let body = crate::i18n::fl!("notifications-preview-attention-body");
         let mut notice = crate::notifications::Notice::new(
@@ -317,11 +321,14 @@ impl SpaceportWindow {
         let post = SystemPost {
             endpoint: index,
             id: 0,
-            tag: format!("herdr-preview:{}", self.endpoints[index].id),
+            tag: format!("herdr-preview:{endpoint_id}"),
             title: notice.title.clone(),
             body: notice.body.clone(),
         };
-        let toasts = &mut self.endpoints[index].toasts;
+        let Some(endpoint) = self.endpoints.get_mut(index) else {
+            return;
+        };
+        let toasts = &mut endpoint.toasts;
         toasts.receive([notice]);
         let Some((id, _)) = toasts.entries.back() else {
             return;

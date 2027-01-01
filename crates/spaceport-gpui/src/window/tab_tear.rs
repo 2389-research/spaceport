@@ -78,13 +78,14 @@ impl SpaceportWindow {
                 epoch,
             }
         } else {
+            let (Some(first), Some(selected)) = (self.endpoints.first(), self.selected_endpoint())
+            else {
+                return;
+            };
             TornRoute::Legacy {
-                target: self.endpoints[0].connection.target.clone(),
-                endpoint: self.endpoints[self.selected_endpoint].id.clone(),
-                session: self.endpoints[self.selected_endpoint]
-                    .connection
-                    .target
-                    .clone(),
+                target: first.connection.target.clone(),
+                endpoint: selected.id.clone(),
+                session: selected.connection.target.clone(),
             }
         };
         let frame = window.bounds();

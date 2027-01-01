@@ -117,7 +117,9 @@ impl SpaceportWindow {
         if !self.selection_fence_holds(&gesture.fence) {
             return;
         }
-        if let Some(handle) = &self.endpoints[self.selected_endpoint].connection.handle
+        if let Some(handle) = self
+            .selected_endpoint()
+            .and_then(|endpoint| endpoint.connection.handle.as_ref())
             && let Some(button) = button(gesture.button)
             && let Err(error) = ConnectionBridge::send_input(
                 handle,
@@ -167,7 +169,9 @@ impl SpaceportWindow {
             return false;
         }
         let (Some(handle), Some(snapshot)) = (
-            &self.endpoints[self.selected_endpoint].connection.handle,
+            self.endpoints
+                .get(self.selected_endpoint)
+                .and_then(|endpoint| endpoint.connection.handle.as_ref()),
             &self.live.snapshot,
         ) else {
             return false;
@@ -698,8 +702,11 @@ impl SpaceportWindow {
             }
             return;
         };
-        let connection = &self.endpoints[self.selected_endpoint].connection;
-        let (Some(handle), Some(snapshot)) = (&connection.handle, &self.live.snapshot) else {
+        let Some((connection, Some(handle), Some(snapshot))) = self
+            .endpoints
+            .get(self.selected_endpoint)
+            .map(|e| (&e.connection, &e.connection.handle, &self.live.snapshot))
+        else {
             self.scrollbar_drag = None;
             return;
         };
@@ -925,8 +932,11 @@ impl SpaceportWindow {
             }
             return;
         };
-        let connection = &self.endpoints[self.selected_endpoint].connection;
-        let (Some(handle), Some(snapshot)) = (&connection.handle, &self.live.snapshot) else {
+        let Some((connection, Some(handle), Some(snapshot))) = self
+            .endpoints
+            .get(self.selected_endpoint)
+            .map(|e| (&e.connection, &e.connection.handle, &self.live.snapshot))
+        else {
             self.split_drag = None;
             return;
         };

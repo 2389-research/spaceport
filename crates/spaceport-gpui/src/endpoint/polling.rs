@@ -64,9 +64,9 @@ impl SpaceportWindow {
     /// keep copying it.
     pub(crate) fn take_answer(&mut self, answer: Answer, request: &str) -> Option<DialogResponse> {
         let result = self.live.take_answer(answer, request)?;
-        self.endpoints[self.selected_endpoint]
-            .connection
-            .retire_answer(answer, request);
+        if let Some(endpoint) = self.selected_endpoint() {
+            endpoint.connection.retire_answer(answer, request);
+        }
         Some(result)
     }
 
@@ -324,11 +324,38 @@ impl SpaceportWindow {
                 .activation
                 .deadline()
                 .filter(|_| !endpoint.initial_surface);
+            // A focus-change fence deferred while the reader held the inbox
+            // still needs `queue_retry_activation` to send its barrier once
+            // this pre-fence update lands.
+            let deferred_retry = match &self.live.activation {
+                crate::state::activation::Fence::Retry { boot, focus }
+                    if matches!(
+                        &endpoint.live().activation,
+                        crate::state::activation::Fence::Open
+                            | crate::state::activation::Fence::Ready { .. }
+                    ) =>
+                {
+                    Some((boot.clone(), focus.clone()))
+                }
+                _ => None,
+            };
             self.live = endpoint.live().clone();
             if let Some(deadline) = budget {
                 self.live
                     .activation
                     .transition(crate::state::activation::Transition::Select(deadline));
+            }
+            if let Some((boot, focus)) = deferred_retry {
+                self.live
+                    .activation
+                    .transition(crate::state::activation::Transition::Queued {
+                        result: Err(spaceport_client::Error::Full),
+                        boot,
+                        focus,
+                        active: true,
+                        now: Instant::now(),
+                    });
+                self.live.invalidate_surface();
             }
             if !self.live.status.is_connected() {
                 self.notices.clear();
@@ -414,8 +441,18 @@ impl SpaceportWindow {
             && let Ok(mut state) = endpoint.connection.inbox.try_lock()
         {
             // A newer inbox transition can supersede this window's retry.
+            // `Open`/`Ready` here means `fence_focus_change` deferred while
+            // the reader held the inbox, so this retry is the one waiting to send.
             let current_retry = retry.as_ref().is_none_or(|(boot, focus)| {
-                matches!(&state.activation, crate::state::activation::Fence::Retry { boot: current, focus: target, .. } if current == boot && target == focus)
+                matches!(
+                    &state.activation,
+                    crate::state::activation::Fence::Open
+                        | crate::state::activation::Fence::Ready { .. }
+                ) || matches!(
+                    &state.activation,
+                    crate::state::activation::Fence::Retry { boot: current, focus: target, .. }
+                        if current == boot && target == focus
+                )
             });
             if current_retry
                 && retry

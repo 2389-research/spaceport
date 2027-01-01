@@ -19,10 +19,9 @@ pub(in crate::menu) enum Edit {
 impl SpaceportWindow {
     pub(super) fn local_management_available(&self) -> bool {
         !self.local_development()
-            && !matches!(
-                self.endpoints[0].connection.target,
-                ConnectTarget::Socket(_)
-            )
+            && self.endpoints.first().is_some_and(|endpoint| {
+                !matches!(endpoint.connection.target, ConnectTarget::Socket(_))
+            })
     }
 
     pub(super) fn add_session_entry(&self, target: Target) -> Entry {

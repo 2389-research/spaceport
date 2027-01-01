@@ -48,7 +48,9 @@ impl SpaceportWindow {
     ) {
         let mut devices = devices(hosts, wsl);
         devices.sort_by_key(|device| super::order::rank(&self.device_order, &device.id));
-        let selected = &self.endpoints[self.selected_endpoint];
+        let Some(selected) = self.selected_endpoint() else {
+            return;
+        };
         let selected_id = selected.id.clone();
         let selected_retired = self.selected_endpoint != 0
             && !devices.iter().any(|device| {

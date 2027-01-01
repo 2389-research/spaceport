@@ -13,6 +13,7 @@ use std::sync::Arc;
 mod backdrop;
 mod close_window;
 mod core_join;
+mod core_only_endpoints;
 mod core_only_tick;
 mod core_opt_in;
 mod core_title;

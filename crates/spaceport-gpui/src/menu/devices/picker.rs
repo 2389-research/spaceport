@@ -638,19 +638,21 @@ impl SpaceportWindow {
         if !endpoint.enabled() {
             return;
         }
+        let Some(selected_id) = self.selected_endpoint().map(|endpoint| endpoint.id.clone()) else {
+            return;
+        };
         let enabled = self
             .endpoints
             .iter()
             .filter(|endpoint| endpoint.enabled())
             .map(|endpoint| endpoint.id.as_str());
-        let Some(scope) = self.device_filter.toggled(
-            &endpoint.id,
-            &self.endpoints[self.selected_endpoint].id,
-            enabled,
-        ) else {
+        let Some(scope) = self
+            .device_filter
+            .toggled(&endpoint.id, &selected_id, enabled)
+        else {
             return;
         };
-        if !scope.shows(&self.endpoints[self.selected_endpoint].id) {
+        if !scope.shows(&selected_id) {
             let Some(next) = self
                 .displayed_devices()
                 .into_iter()

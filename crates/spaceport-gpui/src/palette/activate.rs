@@ -187,7 +187,9 @@ impl SpaceportWindow {
     ) {
         if self.rex_visible(cx)
             || self.live.activation.fenced()
-            || !self.endpoints[self.selected_endpoint].surface_requested()
+            || !self
+                .selected_endpoint()
+                .is_some_and(crate::endpoint::Endpoint::surface_requested)
         {
             return;
         }

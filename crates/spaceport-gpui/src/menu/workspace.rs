@@ -59,10 +59,7 @@ impl SpaceportWindow {
         self.hover = None;
         self.hover_menu = None;
         self.menu.reset();
-        self.menu.endpoint_target = (
-            self.selection_epoch,
-            self.endpoints[self.selected_endpoint].generation,
-        );
+        self.menu.endpoint_target = (self.selection_epoch, self.selected_endpoint_generation());
         let muted = self.muted_on_selected(crate::notification_mutes::Scope::Workspace, id, cx);
         self.menu.target = Some(WorkspaceTarget {
             muted,
@@ -134,7 +131,9 @@ impl SpaceportWindow {
         // Only where creating at once would be allowed, so the prompt never
         // offers what the command itself would refuse.
         if self.live.activation.fenced()
-            || !self.endpoints[self.selected_endpoint].surface_requested()
+            || !self
+                .selected_endpoint()
+                .is_some_and(crate::endpoint::Endpoint::surface_requested)
         {
             return false;
         }

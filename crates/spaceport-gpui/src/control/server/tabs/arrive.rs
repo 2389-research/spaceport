@@ -142,7 +142,13 @@ fn opened(
     cx: &App,
     shows: impl Fn(&Location) -> bool,
 ) -> Response {
-    let scope = crate::browser::scope(&view.endpoints[view.selected_endpoint]);
+    let Some(endpoint) = view.selected_endpoint() else {
+        return Response::error(
+            ErrorCode::Failed,
+            format!("Could not open {what}; the window says why"),
+        );
+    };
+    let scope = crate::browser::scope(endpoint);
     let id = cx.try_global::<Store>().and_then(|store| {
         store
             .in_workspace(&scope, workspace)

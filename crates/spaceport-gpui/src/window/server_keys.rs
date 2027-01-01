@@ -98,7 +98,12 @@ impl SpaceportWindow {
     /// or the opt-in changed. Until the first snapshot arrives there is no
     /// profile to judge, so the local keymap applies without a diagnostic.
     pub(crate) fn sync_server_keymap(&mut self, cx: &mut Context<Self>) {
-        let endpoint = &self.endpoints[self.selected_endpoint].id;
+        let Some(endpoint) = self
+            .selected_endpoint()
+            .map(|endpoint| endpoint.id.as_str())
+        else {
+            return;
+        };
         let wanted = self.config.keybinding_source(endpoint) == KeybindingSource::Server;
         let next =
             match (wanted, &self.live.snapshot) {

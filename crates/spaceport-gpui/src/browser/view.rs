@@ -144,7 +144,10 @@ impl SpaceportWindow {
         let Some(snapshot) = self.live.snapshot.as_ref() else {
             return;
         };
-        let scope = scope(&self.endpoints[self.selected_endpoint]);
+        let Some(endpoint) = self.selected_endpoint() else {
+            return;
+        };
+        let scope = scope(endpoint);
         let unchanged = self
             .browser
             .workspaces

@@ -107,7 +107,7 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
+fn changing_devices_parks_the_original_stream_and_keeps_in_flight_operation(
     cx: &mut gpui::TestAppContext,
 ) {
     cx.add_window_view(|window, cx| {
@@ -154,7 +154,7 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
         assert_eq!(office.device.as_deref(), Some("office"));
         assert!(office.input_view().is_none());
         assert!(office.parked.is_empty());
-        assert!(ticket.cancelled());
+        assert!(!ticket.cancelled());
         let Some(lab) = Monitor::find(Some("lab"), cx) else {
             panic!("original device disconnected")
         };

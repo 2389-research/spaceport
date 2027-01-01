@@ -142,14 +142,17 @@ impl SpaceportWindow {
             this.flush_find(cx);
             cx.notify();
         });
+        let Some(inbox) = self
+            .selected_endpoint()
+            .map(|endpoint| endpoint.connection.scrollback.clone())
+        else {
+            return;
+        };
         self.find = Some(FindBar {
             input: input.clone(),
             search: Search::new(pane),
             boot_id,
-            inbox: self.endpoints[self.selected_endpoint]
-                .connection
-                .scrollback
-                .clone(),
+            inbox,
             _changed: changed,
         });
         // After the subscription, so the query is searched like a typed one.
@@ -171,7 +174,7 @@ impl SpaceportWindow {
             return;
         };
         if let Some(request) = bar.search.in_flight()
-            && let Ok(mut inbox) = bar.inbox.lock()
+            && let Ok(mut inbox) = bar.inbox.try_lock()
         {
             inbox.discard(request);
         }
@@ -210,7 +213,14 @@ impl SpaceportWindow {
         let Some(bar) = &mut self.find else {
             return;
         };
-        let connection = &self.endpoints[self.selected_endpoint].connection;
+        let Some(connection) = self
+            .endpoints
+            .get(self.selected_endpoint)
+            .map(|endpoint| &endpoint.connection)
+        else {
+            self.dismiss_find(None, window, cx);
+            return;
+        };
         let current = Arc::ptr_eq(&bar.inbox, &connection.scrollback)
             && self.live.snapshot.as_ref().is_some_and(|snapshot| {
                 snapshot.boot_id == bar.boot_id
@@ -303,7 +313,11 @@ impl SpaceportWindow {
         let Some((step, params)) = bar.search.next_request(pane) else {
             return;
         };
-        let Some(handle) = &self.endpoints[self.selected_endpoint].connection.handle else {
+        let Some(handle) = self
+            .endpoints
+            .get(self.selected_endpoint)
+            .and_then(|endpoint| endpoint.connection.handle.as_ref())
+        else {
             return;
         };
         let Ok(mut inbox) = bar.inbox.try_lock() else {
@@ -330,7 +344,11 @@ impl SpaceportWindow {
         else {
             return;
         };
-        let Some(handle) = &self.endpoints[self.selected_endpoint].connection.handle else {
+        let Some(handle) = self
+            .endpoints
+            .get(self.selected_endpoint)
+            .and_then(|endpoint| endpoint.connection.handle.as_ref())
+        else {
             return;
         };
         if let Err(error) = handle.request(

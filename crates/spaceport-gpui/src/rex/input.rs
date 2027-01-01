@@ -373,7 +373,6 @@ impl Monitor {
     pub(super) fn park_input(&mut self) {
         self.interrupt_resume();
         self.terminal_attempt = 0;
-        self.session.release();
         self.park_siblings();
         if let Input::Attached(active) = std::mem::take(&mut self.input) {
             self.screens.frames.remove(&active.key);

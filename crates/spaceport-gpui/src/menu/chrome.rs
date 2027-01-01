@@ -43,10 +43,7 @@ impl SpaceportWindow {
         self.menu.reset();
         self.tab_cards.close();
         self.apply_shared_theme(cx);
-        self.menu.endpoint_target = (
-            self.selection_epoch,
-            self.endpoints[self.selected_endpoint].generation,
-        );
+        self.menu.endpoint_target = (self.selection_epoch, self.selected_endpoint_generation());
         self.menu.page = Some(Page::Menu);
         self.discard_composition(cx);
         // A preset is read from its own file and resolved against the saved
@@ -116,24 +113,20 @@ impl SpaceportWindow {
     }
 
     pub(crate) fn menu_target_current(&self) -> bool {
-        self.menu.endpoint_target
-            == (
-                self.selection_epoch,
-                self.endpoints[self.selected_endpoint].generation,
-            )
+        self.menu.endpoint_target == (self.selection_epoch, self.selected_endpoint_generation())
     }
 
     /// Asks the selected daemon to reread its config file.
     pub(crate) fn reload_daemon_config(&mut self) {
-        let error = self.endpoints[self.selected_endpoint]
-            .reload_config()
-            .err()
-            .map(|error| {
-                fl!(
-                    "menu-chrome-reload-config-failed",
-                    error = error.to_string()
-                )
-            });
+        let Some(endpoint) = self.selected_endpoint_mut() else {
+            return;
+        };
+        let error = endpoint.reload_config().err().map(|error| {
+            fl!(
+                "menu-chrome-reload-config-failed",
+                error = error.to_string()
+            )
+        });
         match error {
             Some(error) => self
                 .notices
@@ -153,17 +146,13 @@ impl SpaceportWindow {
             Item::CommandPalette,
             Item::About,
         ];
-        application.push(
-            if self.endpoints[self.selected_endpoint]
-                .connection
-                .handle
-                .is_some()
-            {
+        if let Some(endpoint) = self.selected_endpoint() {
+            application.push(if endpoint.connection.handle.is_some() {
                 Item::Detach
             } else {
                 Item::Reconnect
-            },
-        );
+            });
+        }
         let mut exceptions = vec![Item::ReloadGuiConfig];
         if self.live.status.is_connected() {
             exceptions.push(Item::ReloadDaemonConfig);

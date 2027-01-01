@@ -79,12 +79,15 @@ fn only_one_request_can_own_the_active_device() {
     );
     monitor.publish(workspace_sample());
     assert!(monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
-    assert!(request.ticket.cancelled());
-    let Some(next) = monitor.reserve_workspace(crate::rex::tests::surface(), None) else {
-        panic!("expected live device")
-    };
+    // Parking input on selection change must not drop an in-flight operation ticket.
+    assert!(!request.ticket.cancelled());
+    assert!(
+        monitor
+            .reserve_workspace(crate::rex::tests::surface(), None)
+            .is_none()
+    );
     monitor.fail(Failure::Unreachable);
-    assert!(next.ticket.cancelled());
+    assert!(request.ticket.cancelled());
     assert!(
         monitor
             .reserve_workspace(crate::rex::tests::surface(), None)

@@ -101,8 +101,10 @@ impl SpaceportWindow {
         let Some(snapshot) = &self.live.snapshot else {
             return Err(Refusal::NotConnected);
         };
-        let connection = &self.endpoints[self.selected_endpoint].connection;
-        let Some(handle) = &connection.handle else {
+        let Some(handle) = self
+            .selected_endpoint()
+            .and_then(|endpoint| endpoint.connection.handle.as_ref())
+        else {
             return Err(Refusal::NotConnected);
         };
         let workspaces = &snapshot.workspaces;
@@ -151,8 +153,11 @@ impl SpaceportWindow {
         let Some(target) = target.clone() else {
             return true;
         };
-        let connection = &self.endpoints[self.selected_endpoint].connection;
-        let (Some(handle), Some(snapshot)) = (&connection.handle, &self.live.snapshot) else {
+        let (Some(handle), Some(snapshot)) = (
+            self.selected_endpoint()
+                .and_then(|endpoint| endpoint.connection.handle.as_ref()),
+            &self.live.snapshot,
+        ) else {
             return true;
         };
         if snapshot.boot_id != drag.boot {

@@ -189,6 +189,7 @@ impl SpaceportWindow {
                 })
             });
             if ready && self.select_rex_pane(key, window, cx) {
+                Monitor::current_mut(cx).session.release();
                 return true;
             }
             if !expired {

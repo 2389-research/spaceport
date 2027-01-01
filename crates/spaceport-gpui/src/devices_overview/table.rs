@@ -198,7 +198,9 @@ fn agent_list(look: &Look, device: &Device, slot: Slot, cx: &mut Context<Spacepo
                         workspace_id,
                     } => {
                         // Read before navigating, which may switch devices.
-                        let on_screen = this.endpoints[this.selected_endpoint].id == endpoint
+                        let on_screen = this
+                            .selected_endpoint()
+                            .is_some_and(|selected| selected.id == endpoint)
                             && this
                                 .browser_key()
                                 .is_some_and(|(_, shown)| shown == workspace_id.as_str());

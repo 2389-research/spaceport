@@ -249,8 +249,11 @@ impl SpaceportWindow {
         let Some(boot) = self.live.snapshot.as_ref().map(|s| s.boot_id.clone()) else {
             return;
         };
-        let endpoint = self.endpoints[self.selected_endpoint].id.clone();
-        let typed = self.endpoints[self.selected_endpoint]
+        let Some(endpoint) = self.selected_endpoint() else {
+            return;
+        };
+        let endpoint_id = endpoint.id.clone();
+        let typed = endpoint
             .connection
             .handle
             .as_ref()
@@ -260,7 +263,7 @@ impl SpaceportWindow {
             tracing::warn!(%error, "Could not open the agent's model picker");
             return;
         }
-        self.navigate_endpoint(&endpoint, crate::NavigationTarget::Pane(&pane), cx);
+        self.navigate_endpoint(&endpoint_id, crate::NavigationTarget::Pane(&pane), cx);
     }
 
     fn connection_dot(&self) -> AnyElement {

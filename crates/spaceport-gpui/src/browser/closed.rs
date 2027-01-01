@@ -18,7 +18,10 @@ impl SpaceportWindow {
     /// Remembers a Herdr tab whose close was just sent to the daemon so it can
     /// be reopened right away and in the order it was closed.
     pub(crate) fn record_closed_herdr_tab(&mut self, tab: ClosedHerdrTab, cx: &mut Context<Self>) {
-        let scope = scope(&self.endpoints[self.selected_endpoint]);
+        let Some(endpoint) = self.selected_endpoint() else {
+            return;
+        };
+        let scope = scope(endpoint);
         if let Some((seen_scope, _, _, tabs)) = &mut self.browser.herdr_tabs
             && *seen_scope == scope
         {
@@ -35,7 +38,10 @@ impl SpaceportWindow {
         let Some(snapshot) = self.live.snapshot.as_ref() else {
             return;
         };
-        let scope = scope(&self.endpoints[self.selected_endpoint]);
+        let Some(endpoint) = self.selected_endpoint() else {
+            return;
+        };
+        let scope = scope(endpoint);
         let unchanged =
             self.browser
                 .herdr_tabs
@@ -129,11 +135,9 @@ impl SpaceportWindow {
             }
             ClosedTab::Herdr(_) => {
                 if self.live.activation.fenced()
-                    || !self.endpoints[self.selected_endpoint].surface_requested()
-                    || self.endpoints[self.selected_endpoint]
-                        .connection
-                        .handle
-                        .is_none()
+                    || !self.selected_endpoint().is_some_and(|endpoint| {
+                        endpoint.surface_requested() && endpoint.connection.handle.is_some()
+                    })
                     || !self.live.snapshot.as_ref().is_some_and(|snapshot| {
                         snapshot
                             .workspaces
