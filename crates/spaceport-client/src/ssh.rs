@@ -35,6 +35,8 @@ pub(crate) mod observe;
 mod unverified;
 pub use error::Error;
 pub use failure::SshFailure;
+#[cfg(unix)]
+pub(crate) use failure::drain as drain_stderr;
 pub(crate) use unverified::HostKeys;
 pub use unverified::{MAX_UNVERIFIED_HOSTS, set_unverified_hosts};
 mod powershell;

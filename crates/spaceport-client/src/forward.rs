@@ -60,6 +60,10 @@ const STARTING_POLL: Duration = Duration::from_millis(50);
 /// master inherited and kept open.
 #[cfg(unix)]
 const LISTENING_POLL: Duration = Duration::from_millis(250);
+/// How long an already-exited master's stderr drain may take to deliver its
+/// bounded tail for OpenSSH < 8.7 option-rejection classification.
+#[cfg(unix)]
+const STDERR_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// SSH connects, authenticates, and binds within its own `ConnectTimeout`.
 #[cfg(windows)]
@@ -106,10 +110,12 @@ impl PortForward {
     ) -> Result<Self> {
         validate_target(target)?;
         let (master_target, forward_target) = (target.to_owned(), target.to_owned());
-        Self::start_with(
+        Self::start_with_master(
             preferred,
             READY_TIMEOUT,
-            move |socket| master_command(&master_target, socket),
+            move |socket, fork_after_auth| {
+                master_command_with(&master_target, socket, fork_after_auth)
+            },
             move |socket, local_port| {
                 forward_command(
                     &forward_target,
@@ -122,10 +128,29 @@ impl PortForward {
         )
     }
 
+    #[cfg(test)]
     fn start_with(
         preferred: Option<u16>,
         ready_timeout: Duration,
         master: impl FnOnce(&Path) -> Command + Send + 'static,
+        forward: impl Fn(&Path, u16) -> Command + Send + 'static,
+    ) -> Result<Self> {
+        let mut master = Some(master);
+        Self::start_with_master(
+            preferred,
+            ready_timeout,
+            move |socket, _fork_after_auth| match master.take() {
+                Some(build) => build(socket),
+                None => Command::new("/nonexistent/herdr-test-ssh-unexpected-retry"),
+            },
+            forward,
+        )
+    }
+
+    fn start_with_master(
+        preferred: Option<u16>,
+        ready_timeout: Duration,
+        master: impl FnMut(&Path, bool) -> Command + Send + 'static,
         forward: impl Fn(&Path, u16) -> Command + Send + 'static,
     ) -> Result<Self> {
         let slot = Arc::new(Mutex::new(Slot::default()));
@@ -305,12 +330,155 @@ fn spawn_exit_watcher(mut output: std::process::ChildStdout, wake: mpsc::Sender<
         .map_err(Error::ForwardSpawn)
 }
 
+/// Whether `ssh` rejected `ForkAfterAuthentication` as an unknown option
+/// (OpenSSH before 8.7). Checked against a bounded stderr tail only; stderr
+/// text is never retained, logged, or shown.
+#[cfg(unix)]
+fn unsupported_fork_after_auth(stderr: &[u8]) -> bool {
+    String::from_utf8_lossy(stderr).lines().any(|line| {
+        let lower = line.to_ascii_lowercase();
+        lower.contains("bad configuration option") && lower.contains("forkafterauthentication")
+    })
+}
+
+#[cfg(unix)]
+enum Ready {
+    Listening {
+        wake: mpsc::Sender<()>,
+        woken: mpsc::Receiver<()>,
+    },
+    Stopped,
+    Ended(Error),
+}
+
+#[cfg(unix)]
+enum WaitReady {
+    Ready,
+    Stopped,
+    Ended(Error),
+}
+
+#[cfg(unix)]
+fn wait_ready(
+    slot: &Mutex<Slot>,
+    socket: &Path,
+    deadline: Instant,
+    woken: &mpsc::Receiver<()>,
+) -> WaitReady {
+    loop {
+        match master(slot) {
+            Master::Running => {}
+            Master::Stopped => return WaitReady::Stopped,
+            Master::Ended(error) => return WaitReady::Ended(error),
+        }
+        if socket.exists() {
+            return WaitReady::Ready;
+        }
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+            return WaitReady::Ended(Error::ForwardTimeout);
+        };
+        let _ = woken.recv_timeout(left.min(STARTING_POLL));
+    }
+}
+
+/// Starts the forward's master and waits for its control socket. If OpenSSH
+/// before 8.7 rejects `-o ForkAfterAuthentication=no` before dialing, retries
+/// once without that option (those versions do not support it in ssh_config
+/// either).
+#[cfg(unix)]
+fn start_master(
+    slot: &Mutex<Slot>,
+    ready_timeout: Duration,
+    socket: &Path,
+    mut master_command: impl FnMut(&Path, bool) -> Command,
+    mut spawn_watcher: impl FnMut(std::process::ChildStdout, mpsc::Sender<()>) -> Result<()>,
+) -> Result<Ready> {
+    let deadline = Instant::now() + ready_timeout;
+    let mut fork_after_auth = true;
+    loop {
+        if lock(slot).stopped {
+            return Ok(Ready::Stopped);
+        }
+        // Stderr can carry banners or secrets; it is drained into a bounded
+        // tail only to detect an unsupported ForkAfterAuthentication option on
+        // OpenSSH < 8.7, and never retained, logged, or shown.
+        let mut child = master_command(socket, fork_after_auth)
+            .stdin(Stdio::null())
+            // Piped only to hear the master end: closing it is the one
+            // notification a child process gives this one. Nothing reads what
+            // it writes.
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(Error::ForwardSpawn)?;
+        let output = child.stdout.take();
+        let stderr = child.stderr.take();
+        // A stop that came while spawning is seen by the checks below.
+        lock(slot).child = Some(child);
+        let (wake, woken) = mpsc::channel();
+        if let Some(output) = output
+            && let Err(error) = spawn_watcher(output, wake.clone())
+        {
+            drop(wake);
+            discard_child(slot);
+            return Err(error);
+        }
+        let stderr = match stderr {
+            Some(stderr) => match ssh::drain_stderr(stderr) {
+                Ok(rx) => Some(rx),
+                Err(Error::Io(io)) => {
+                    drop(wake);
+                    discard_child(slot);
+                    return Err(Error::ForwardSpawn(io));
+                }
+                Err(error) => {
+                    drop(wake);
+                    discard_child(slot);
+                    return Err(error);
+                }
+            },
+            None => None,
+        };
+        match wait_ready(slot, socket, deadline, &woken) {
+            WaitReady::Ready => return Ok(Ready::Listening { wake, woken }),
+            WaitReady::Stopped => {
+                drop(wake);
+                discard_child(slot);
+                return Ok(Ready::Stopped);
+            }
+            WaitReady::Ended(Error::ForwardExit(status))
+                if fork_after_auth && status.code() == Some(255) =>
+            {
+                drop(wake);
+                discard_child(slot);
+                let tail = stderr
+                    .and_then(|rx| rx.recv_timeout(STDERR_TIMEOUT).ok())
+                    .unwrap_or_default();
+                if unsupported_fork_after_auth(&tail) {
+                    tracing::info!(
+                        category = "forward",
+                        "ssh rejected ForkAfterAuthentication; retrying forward master without it"
+                    );
+                    fork_after_auth = false;
+                    continue;
+                }
+                return Ok(Ready::Ended(Error::ForwardExit(status)));
+            }
+            WaitReady::Ended(error) => {
+                drop(wake);
+                discard_child(slot);
+                return Ok(Ready::Ended(error));
+            }
+        }
+    }
+}
+
 #[cfg(unix)]
 fn run(
     slot: &Mutex<Slot>,
     preferred: Option<u16>,
     ready_timeout: Duration,
-    master_command: impl FnOnce(&Path) -> Command,
+    master_command: impl FnMut(&Path, bool) -> Command,
     forward_command: impl Fn(&Path, u16) -> Command,
     events: &mpsc::SyncSender<ForwardEvent>,
 ) -> Result<()> {
@@ -330,10 +498,10 @@ fn run_with(
     slot: &Mutex<Slot>,
     preferred: Option<u16>,
     ready_timeout: Duration,
-    master_command: impl FnOnce(&Path) -> Command,
+    master_command: impl FnMut(&Path, bool) -> Command,
     forward_command: impl Fn(&Path, u16) -> Command,
     events: &mpsc::SyncSender<ForwardEvent>,
-    spawn_watcher: impl FnOnce(std::process::ChildStdout, mpsc::Sender<()>) -> Result<()>,
+    spawn_watcher: impl FnMut(std::process::ChildStdout, mpsc::Sender<()>) -> Result<()>,
 ) -> Result<()> {
     if lock(slot).stopped {
         return Ok(());
@@ -341,73 +509,35 @@ fn run_with(
     // Dropped last, after the master that listens in it is reaped.
     let dir = ControlDir::create("herdr-fwd").map_err(Error::ForwardControl)?;
     let socket = dir.socket();
-    // Stderr can carry banners or secrets; nothing reads it.
-    let mut child = master_command(&socket)
-        .stdin(Stdio::null())
-        // Piped only to hear the master end: closing it is the one notification
-        // a child process gives this one. Nothing reads what it writes.
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(Error::ForwardSpawn)?;
-    let output = child.stdout.take();
-    // A stop that came while spawning is seen by the first check below.
-    lock(slot).child = Some(child);
-    let (wake, woken) = mpsc::channel();
-    if let Some(output) = output
-        && let Err(error) = spawn_watcher(output, wake.clone())
-    {
-        drop(wake);
-        discard_child(slot);
-        return Err(error);
-    }
-    let ended = supervise(
-        slot,
-        preferred,
-        ready_timeout,
-        &socket,
-        forward_command,
-        events,
-        &woken,
-    );
-    // Held until the wait is over, so a closed pipe is the only wake it can
-    // have and a disconnect never has to stand for one.
-    drop(wake);
-    discard_child(slot);
+    let ended = match start_master(slot, ready_timeout, &socket, master_command, spawn_watcher)? {
+        Ready::Listening { wake, woken } => {
+            let ended = supervise(slot, preferred, &socket, forward_command, events, &woken);
+            // Held until the wait is over, so a closed pipe is the only wake
+            // it can have and a disconnect never has to stand for one.
+            drop(wake);
+            discard_child(slot);
+            ended
+        }
+        Ready::Stopped => None,
+        Ready::Ended(error) => Some(error),
+    };
     if let Some(error) = ended {
         let _ = events.try_send(ForwardEvent::Ended(error));
     }
     Ok(())
 }
 
-/// Waits for the master, asks it for a listener, then watches it. Returns
-/// why the forward ended, or `None` once its owner stopped it.
+/// Asks a ready master for a listener, then watches it. Returns why the
+/// forward ended, or `None` once its owner stopped it.
 #[cfg(unix)]
 fn supervise(
     slot: &Mutex<Slot>,
     preferred: Option<u16>,
-    ready_timeout: Duration,
     socket: &Path,
     forward_command: impl Fn(&Path, u16) -> Command,
     events: &mpsc::SyncSender<ForwardEvent>,
     woken: &mpsc::Receiver<()>,
 ) -> Option<Error> {
-    // The master opens its control socket only once it has authenticated.
-    let deadline = Instant::now() + ready_timeout;
-    loop {
-        match master(slot) {
-            Master::Running => {}
-            Master::Stopped => return None,
-            Master::Ended(error) => return Some(error),
-        }
-        if socket.exists() {
-            break;
-        }
-        if Instant::now() >= deadline {
-            return Some(Error::ForwardTimeout);
-        }
-        thread::sleep(STARTING_POLL);
-    }
     // The preferred port, then one the system picks. Either can be taken by
     // another process first; the master then refuses it rather than this
     // forward reporting someone else's listener.
@@ -652,35 +782,42 @@ fn run_direct(
 /// keep it after this child is killed), and a master only for this forward's
 /// private socket. `ExitOnForwardFailure` stays off so a `LocalForward` or
 /// `RemoteForward` from the user's config that is busy elsewhere cannot end it.
-#[cfg(unix)]
+#[cfg(all(unix, test))]
 fn master_command(target: &str, socket: &Path) -> Command {
+    master_command_with(target, socket, true)
+}
+
+#[cfg(unix)]
+fn master_command_with(target: &str, socket: &Path, fork_after_auth: bool) -> Command {
     let mut command = crate::environment::command("ssh");
     // The user's host key choice comes first, so it wins over the default.
+    command.args(ssh::HostKeys::of(target).options()).args([
+        "-N",
+        "-T",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "NumberOfPasswordPrompts=0",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "ConnectionAttempts=1",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=4",
+        "-o",
+        "ForwardX11=no",
+        "-o",
+        "ForwardAgent=no",
+    ]);
+    if fork_after_auth {
+        command.args(["-o", "ForkAfterAuthentication=no"]);
+    }
     command
-        .args(ssh::HostKeys::of(target).options())
         .args([
-            "-N",
-            "-T",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "NumberOfPasswordPrompts=0",
-            "-o",
-            "StrictHostKeyChecking=yes",
-            "-o",
-            "ConnectTimeout=10",
-            "-o",
-            "ConnectionAttempts=1",
-            "-o",
-            "ServerAliveInterval=15",
-            "-o",
-            "ServerAliveCountMax=4",
-            "-o",
-            "ForwardX11=no",
-            "-o",
-            "ForwardAgent=no",
-            "-o",
-            "ForkAfterAuthentication=no",
             "-o",
             "ExitOnForwardFailure=no",
             "-o",
