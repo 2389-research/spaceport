@@ -29,13 +29,13 @@ fn twenty_fixtures_draw_twenty_distinct_afterimages() {
         plates.insert(shape(inputs.form, inputs.cut, Density::Expanded));
         folded.insert(shape(inputs.form, inputs.cut, Density::Tab));
         // The plate's own pigments: the lightly dyed paper, the dye, the second
-        // ink and the deep check ink.
+        // ink and the Atlas check ink.
         let reading = reading_of(fixture.dye, ColorMode::Full, Tint::Theme, &theme);
         inks.insert((
             reading.ground,
             reading.mark,
             reading.contour,
-            afterimage::deep(reading),
+            afterimage::check_ink(reading, ColorMode::Full, 0),
         ));
     }
     assert_eq!(pairs.len(), 20, "the fixtures repeat an (F, C) pair");
@@ -51,9 +51,10 @@ fn twenty_fixtures_draw_twenty_distinct_afterimages() {
 
 #[test]
 fn afterimage_grows_its_plate_when_the_text_outgrows_the_nameplate() {
-    // The 84 px nameplate holds the two lines at 100% and 200% text; past that
-    // the plate grows with the content and its padding, and the nameplate grows
-    // with it so the words never leave the paper (PRD §45, AX-02).
+    // The 108 px plate holds the 40/14 host and the 14 px lower line at 100%
+    // text; from 200% they outgrow it, so the plate grows with the content and
+    // its padding, and the pill grows with it so the words never leave the
+    // paper (PRD §45, AX-02).
     let identity = afterimage_identity("Sidebar rewrite");
     let standard = TEXT_SIZE;
     assert_eq!(
@@ -61,9 +62,16 @@ fn afterimage_grows_its_plate_when_the_text_outgrows_the_nameplate() {
         afterimage::EXPANDED.height
     );
     let double = TEXT_SIZE * 2.;
+    let double_content =
+        afterimage::host_size(double) + afterimage::PROJECT_SCALE * double + afterimage::LINE_GAP;
+    let double_expected = double_content + 2. * afterimage::V_PAD;
+    assert!(
+        double_expected > afterimage::EXPANDED.height,
+        "the 200% content outgrows the standard plate: {double_expected}"
+    );
     assert_eq!(
         measure::expanded_height(Style::Afterimage, double),
-        afterimage::EXPANDED.height
+        double_expected
     );
     let big = TEXT_SIZE * 3.;
     let inputs = Inputs {
@@ -75,9 +83,8 @@ fn afterimage_grows_its_plate_when_the_text_outgrows_the_nameplate() {
         usable: Rect::new(0., 0., 1200., 720.),
     };
     let placement = place(&identity, &inputs).expect("the grown plate still fits");
-    let content = measure::body_height(big * afterimage::PROJECT_SCALE)
-        + measure::body_height(big)
-        + afterimage::EXPANDED.gap;
+    let content =
+        afterimage::host_size(big) + afterimage::PROJECT_SCALE * big + afterimage::LINE_GAP;
     let expected = content + 2. * afterimage::V_PAD;
     assert!(
         expected > afterimage::EXPANDED.height,
@@ -139,7 +146,7 @@ fn the_corner_band_covers_the_afterimage_plate_and_its_nameplate() {
             nameplate.left - anchored.left,
             nameplate.top - anchored.top
         ),
-        (240., 84., 69.5, 12.)
+        (240., 84., 14., 12.)
     );
     for form in 0..5u8 {
         for cut in 0..4u8 {
@@ -153,11 +160,11 @@ fn the_corner_band_covers_the_afterimage_plate_and_its_nameplate() {
             }
             for check in afterimage::tab_checks(form, cut) {
                 for &(x, y) in &check.corners {
-                    let low = afterimage::TAB_MARGIN - 1e-3;
-                    let high = afterimage::TAB_BOX - afterimage::TAB_MARGIN + 1e-3;
+                    let low = -1e-3;
+                    let high = afterimage::TAB_BOX + 1e-3;
                     assert!(
                         (low..=high).contains(&x) && (low..=high).contains(&y),
-                        "form {form} cut {cut}: ({x}, {y}) left the folded margin"
+                        "form {form} cut {cut}: ({x}, {y}) left the folded box"
                     );
                 }
             }
@@ -371,7 +378,7 @@ fn afterimage_continuity_keeps_the_owners_art_across_the_window() {
     assert!(!paused.animates, "an idle agent animates nothing");
     assert_eq!(afterimage::phase(paused.animates), 0.);
     // A theme change moves the words and never the geometry or the paper: the
-    // lightly dyed paper and the deep checks are the same in both themes while
+    // lightly dyed paper and the Atlas checks are the same in both themes while
     // the theme's own text colour answers each one.
     let dark = Theme::builtin("Default").expect("the default theme");
     let light = Theme::builtin("Catppuccin Latte").expect("a light theme");
@@ -383,8 +390,8 @@ fn afterimage_continuity_keeps_the_owners_art_across_the_window() {
     );
     assert_eq!(dark_reading.mark, light_reading.mark);
     assert_eq!(
-        afterimage::deep(dark_reading),
-        afterimage::deep(light_reading)
+        afterimage::check_ink(dark_reading, ColorMode::Full, 0),
+        afterimage::check_ink(light_reading, ColorMode::Full, 0)
     );
     assert_ne!(
         dark_reading.text, light_reading.text,
@@ -429,10 +436,10 @@ fn the_primitive_count_is_bounded() {
     // The bounded proxy this host can count without a clock: every dark check
     // the plate clip keeps plus the opaque nameplate on the expanded plate, and
     // the folded tab's clipped dark checks. The bound counts every dark cell of
-    // the extended grid that the warp's reach could ever bring onto the plate
-    // (400 at F = 4 and C = 3) plus the one nameplate. A native frame and GPU
-    // cost measurement stays owed on #1384.
-    assert_eq!(afterimage::MAX_PRIMITIVES, 401);
+    // the Atlas loop's grid for F = 4 (376 of the 47 × 16 cells, i = −2..44 and
+    // j = −2..13) plus the one pill. A native frame and GPU cost measurement
+    // stays owed on #1384.
+    assert_eq!(afterimage::MAX_PRIMITIVES, 377);
     let mut most = 0;
     for form in 0..5u8 {
         for cut in 0..4u8 {
@@ -440,13 +447,13 @@ fn the_primitive_count_is_bounded() {
             let tab = afterimage::primitive_count(form, cut, Density::Tab);
             assert!(expanded <= afterimage::MAX_PRIMITIVES, "{expanded}");
             assert!(tab <= afterimage::MAX_PRIMITIVES, "{tab}");
-            assert!(expanded >= 1, "the nameplate is one operation");
+            assert!(expanded >= 1, "the pill is one operation");
             most = most.max(expanded);
         }
     }
     assert_eq!(
-        most, 214,
-        "the rest frame's most expensive plate is F = 4, C = 2"
+        most, 280,
+        "the rest frame's most expensive plate is F = 4, C = 3"
     );
     // Even at a moving phase the painted checks stay inside the proven bound.
     for phase in [0.7, 1.4, 2.1, 2.8, 3.5, 4.2, 5.0] {
@@ -461,11 +468,11 @@ fn the_primitive_count_is_bounded() {
         }
     }
     // The pinned fixture 01 frame: F = 3 (12 px tiles, reversed vertical
-    // displacement), C = 0 (10 px sine, no shear), 133 dark checks plus the
-    // nameplate; its folded tab's five-per-side checker keeps 13 dark checks.
+    // displacement), C = 0 (10 px sine, no shear), 160 dark checks plus the
+    // pill; its folded tab's five-per-side checker keeps 13 dark checks.
     assert_eq!(
         afterimage::primitive_count(3, 0, Density::Expanded),
-        133 + 1
+        160 + 1
     );
     assert_eq!(afterimage::primitive_count(3, 0, Density::Tab), 13);
     // Every folded checker is at most the 18 dark cells of the six-per-side
