@@ -189,8 +189,8 @@ fn the_inks_follow_the_volume_ink_model() {
         )
     );
     assert_ne!(paper(dye, false), paper(dye, true));
-    assert_eq!(ink(dye), palette::blend(primary::STUDY_INK, dye, 0.11));
     let theme = Theme::builtin("Default").expect("the default theme");
+    let hue = primary::hue(Tint::Theme, &theme);
     let wash = Wash::of(
         0,
         ColorMode::Full,
@@ -201,11 +201,15 @@ fn the_inks_follow_the_volume_ink_model() {
     .expect("a wash for dye 0");
     let reading = Reading::of(Some(wash), palette::Field::Pale, &theme);
     assert_eq!(
-        dye_ink(reading),
+        ink(reading, ColorMode::Full, hue),
+        palette::blend(primary::STUDY_INK, dye, 0.11)
+    );
+    assert_eq!(
+        dye_ink(reading, ColorMode::Full, hue),
         palette::blend(reading.mark, primary::STUDY_DYE, 0.14)
     );
     assert_eq!(
-        companion_ink(reading),
+        companion_ink(reading, ColorMode::Full, hue),
         palette::blend(
             palette::blend(reading.mark, 0xffffff, 0.52),
             primary::STUDY_COMPANION,
@@ -213,9 +217,54 @@ fn the_inks_follow_the_volume_ink_model() {
         )
     );
     assert_eq!(
-        accent_ink(reading),
+        accent_ink(reading, ColorMode::Full, hue),
         palette::blend(reading.contour, primary::STUDY_ACCENT, 0.45)
     );
+}
+
+/// The study's four stops map into each colour mode: unchanged in Full, a
+/// neutral value in Mono (PRD VS-06) and the tint's ramp in Tinted.
+#[test]
+fn the_study_stops_map_into_each_colour_mode() {
+    let theme = Theme::builtin("Default").expect("the default theme");
+    let hue = primary::hue(Tint::Theme, &theme);
+    let spread = |colour: u32| {
+        let (r, g, b) = ((colour >> 16) & 255, (colour >> 8) & 255, colour & 255);
+        r.max(g).max(b) - r.min(g).min(b)
+    };
+    for colour in [
+        primary::STUDY_INK,
+        primary::STUDY_DYE,
+        primary::STUDY_COMPANION,
+        primary::STUDY_ACCENT,
+    ] {
+        let mono = primary::mode_stop(colour, ColorMode::Monochrome, hue);
+        assert!(spread(mono) <= 1, "{colour:06x} in Mono is {mono:06x}");
+        assert_eq!(mono, palette::neutral(colour));
+        assert_eq!(
+            primary::mode_stop(colour, ColorMode::Tinted, hue),
+            palette::tinted(colour, hue)
+        );
+    }
+    assert_eq!(primary::mode_stop(0x123456, ColorMode::Full, hue), 0x123456);
+    // Every ink the plate derives in Mono is a neutral value.
+    let wash = Wash::of(
+        0,
+        ColorMode::Monochrome,
+        palette::Field::Pale,
+        Tint::Theme,
+        theme.primary(),
+    )
+    .expect("a wash for dye 0");
+    let reading = Reading::of(Some(wash), palette::Field::Pale, &theme);
+    for colour in [
+        ink(reading, ColorMode::Monochrome, hue),
+        dye_ink(reading, ColorMode::Monochrome, hue),
+        companion_ink(reading, ColorMode::Monochrome, hue),
+        accent_ink(reading, ColorMode::Monochrome, hue),
+    ] {
+        assert!(spread(colour) <= 1, "a Mono ink kept a hue: {colour:06x}");
+    }
 }
 
 /// The stock field: the pale study plate in Full colour and the mapped dye's

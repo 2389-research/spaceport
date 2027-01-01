@@ -138,6 +138,11 @@
 //!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
 //!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
 //!   square.
+//! - [`confetti`] is treatment 19's drawing (PRD §44): a 366 × 105 px Memphis
+//!   plate with a 70-unit left rail of dots, a slightly tilted paper label over
+//!   the field, a bobbing motif on `C`'s backing between them and a zigzag and
+//!   cropped second-ink disc at the far end, its folded tab the motif at radius
+//!   11 on the same backing.
 //! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
 //!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
 //!   nameplate centred on the host and smaller project and ordinal, and the
@@ -193,6 +198,9 @@ pub(crate) mod cache;
 /// window of two reels and the folded tab's single reel (#1847).
 pub(crate) mod cassette;
 pub(crate) mod collision;
+/// Treatment 19's confetti: the dot rail, the tilted paper label, the bobbing
+/// motif, its four backings and the far end's zigzag and cropped disc (#1947).
+pub(crate) mod confetti;
 /// Treatment 23's contact sheet: the 35 mm film plate, its aperture, sun,
 /// terrain, trees, grain, glint and folded tab (#1951).
 pub(crate) mod contactsheet;

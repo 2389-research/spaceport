@@ -11,10 +11,10 @@
 //! The two lists are the treatment's own: Callsign, Waybill, Orrery, Sprite,
 //! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris,
 //! Gridline, Truss, Rose Window, Cassette, Primary, International, Broadside,
-//! Afterimage,
-//! Interchange, Flyback, Contact Sheet, Patchbay and Phase Portrait differ in
-//! geometry and art (PRD §26–§43, §45, §46–§50) and state the same facts in the same
-//! order, so the list a painter draws is composed here once.
+//! Confetti,
+//! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay and Phase Portrait
+//! differ in geometry and art (PRD §26–§50) and state the same facts in the
+//! same order, so the list a painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -30,6 +30,7 @@ use spaceport_settings::Treatment;
 use super::afterimage;
 use super::broadside;
 use super::cassette;
+use super::confetti;
 use super::contactsheet;
 use super::departures;
 use super::exlibris;
@@ -136,13 +137,13 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27–§43,
-/// §45–§50): 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07
-/// Punchcard, 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12
-/// Gridline, 13 Truss, 14 Rose Window, 15 Cassette, 16 Primary, 18 Broadside,
-/// 17 International, 18 Broadside, 20 Afterimage, 21 Interchange, 22 Flyback,
-/// 23 Contact Sheet, 24 Patchbay,
-/// 25 Phase Portrait, and Callsign for 01 or any treatment this build does not
+/// Which of the published treatments' drawings a badge paints (PRD §27–§50):
+/// 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07 Punchcard, 08
+/// Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12 Gridline, 13 Truss,
+/// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
+/// 19 Confetti, 20
+/// Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet, 24 Patchbay, 25
+/// Phase Portrait, and Callsign for 01 or any treatment this build does not
 /// draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
@@ -193,6 +194,10 @@ pub(crate) enum Style {
     /// Treatment 18, Broadside: the Constructivist plate with its dyed disc and
     /// ordinal, cross diagonal wedges, rotating shard group and folded square.
     Broadside,
+    /// Treatment 19, Confetti: the Memphis plate with its 70-unit dot rail, a
+    /// slightly tilted paper label, a bobbing motif on `C`'s backing and the
+    /// far end's zigzag and cropped second-ink disc.
+    Confetti,
     /// Treatment 20, Afterimage: the op-art plate with its warped checker field
     /// under an opaque rounded nameplate, and the folded tab's rotated checker.
     Afterimage,
@@ -218,10 +223,9 @@ impl Style {
     /// 04, Silk for 05, Pennant for 06, Punchcard for 07, Relief for 08,
     /// Departures for 09, Waterfall for 10, Ex Libris for 11, Gridline for 12,
     /// Truss for 13, Rose Window for 14, Cassette for 15, Primary for 16,
-    /// Broadside for 18, Afterimage for 20, Interchange for 21, Flyback for
-    /// 22, Contact Sheet for 23, Patchbay for 24, Phase Portrait for 25, and
-    /// Callsign for every other treatment
-    /// (PRD EN-03).
+    /// Broadside for 18, Confetti for 19, Afterimage for 20, Interchange for
+    /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
+    /// Portrait for 25, and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -241,6 +245,7 @@ impl Style {
             primary::TREATMENT => Self::Primary,
             international::TREATMENT => Self::International,
             broadside::TREATMENT => Self::Broadside,
+            confetti::TREATMENT => Self::Confetti,
             afterimage::TREATMENT => Self::Afterimage,
             interchange::TREATMENT => Self::Interchange,
             flyback::TREATMENT => Self::Flyback,
@@ -323,6 +328,10 @@ impl Style {
                 Density::Expanded => broadside::EXPANDED,
                 Density::Tab => broadside::TAB,
             },
+            Self::Confetti => match density {
+                Density::Expanded => confetti::EXPANDED,
+                Density::Tab => confetti::TAB,
+            },
             Self::Afterimage => match density {
                 Density::Expanded => afterimage::EXPANDED,
                 Density::Tab => afterimage::TAB,
@@ -360,11 +369,12 @@ impl Style {
     /// Gridline draws it at 2.2903× the body (PRD §37), Truss draws it at
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Primary draws it at 2.0588× (PRD §41),
-    /// Broadside draws it at 1.8× (PRD §43), Afterimage draws it at 0.75×
-    /// (PRD §45), Interchange draws it at 1.75× (PRD §46), Flyback draws it at
-    /// 1.8824× (PRD §47), Contact Sheet draws it at 1.875× (PRD §48), Patchbay
-    /// draws it at 2.125× (PRD §49), Phase Portrait draws it at 1.7647×
-    /// (PRD §50), and Callsign draws it at the body size.
+    /// Broadside draws it at 1.8× (PRD §43), Confetti draws it at 1.7×
+    /// (PRD §44), Afterimage draws it at 0.75× (PRD §45), Interchange draws it
+    /// at 1.75× (PRD §46), Flyback draws it at 1.8824× (PRD §47), Contact
+    /// Sheet draws it at 1.875× (PRD §48), Patchbay draws it at 2.125×
+    /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), and Callsign
+    /// draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -385,6 +395,7 @@ impl Style {
             Self::Primary => text_size * primary::PROJECT_SCALE,
             Self::International => text_size * international::PROJECT_SCALE,
             Self::Broadside => text_size * broadside::PROJECT_SCALE,
+            Self::Confetti => text_size * confetti::PROJECT_SCALE,
             Self::Afterimage => text_size * afterimage::PROJECT_SCALE,
             Self::Interchange => text_size * interchange::PROJECT_SCALE,
             Self::Flyback => text_size * flyback::PROJECT_SCALE,
@@ -397,8 +408,8 @@ impl Style {
     /// The width the stub takes from the plate's right edge: Waybill's
     /// perforation, and nothing for Callsign, Orrery, Sprite, Silk, Pennant,
     /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline, Truss,
-    /// Rose Window, Cassette, Primary, Broadside, Afterimage, Interchange,
-    /// Flyback, Contact Sheet,
+    /// Rose Window, Cassette, Primary, Broadside, Confetti, Afterimage,
+    /// Interchange, Flyback, Contact Sheet,
     /// Patchbay and Phase Portrait.
     pub(crate) fn stub(self) -> f32 {
         match self {
@@ -419,6 +430,7 @@ impl Style {
             | Self::Primary
             | Self::International
             | Self::Broadside
+            | Self::Confetti
             | Self::Afterimage
             | Self::Interchange
             | Self::Flyback
@@ -442,7 +454,8 @@ impl Style {
     /// 33% of its 370 px plate (PRD §39), Cassette's 19.3 px, 5% of its
     /// 386 px plate (PRD §40), Primary's 119 px past the framed study (PRD
     /// §41), Broadside's 67.74 px past the 52 px disc and its clearance (PRD
-    /// §43), Afterimage's 79.5 px nameplate margin and pad (PRD §45),
+    /// §43), Confetti's 142 px past the dot rail, the motif and the label's pad
+    /// (PRD §44), Afterimage's 79.5 px nameplate margin and pad (PRD §45),
     /// Interchange's 42 px, the station sign's 28-unit box and its 8-unit gap
     /// on the 399 px plate (PRD §46), Flyback's 128 px text lead (PRD §47),
     /// Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's 142 px
@@ -466,6 +479,7 @@ impl Style {
             Self::Primary => primary::TEXT_LEAD,
             Self::International => international::TEXT_LEAD,
             Self::Broadside => broadside::TEXT_LEAD,
+            Self::Confetti => confetti::TEXT_LEAD,
             Self::Afterimage => afterimage::TEXT_LEAD,
             Self::Interchange => interchange::TEXT_LEAD,
             Self::Flyback => flyback::TEXT_LEAD,
@@ -484,11 +498,12 @@ impl Style {
     /// Gridline's 12 px trailing margin (PRD §37), Truss's 12 px (PRD §38),
     /// Rose Window's 12 px (PRD §39), Cassette's 154.4 px window strip (PRD
     /// §40), Primary's 12 px (PRD §41), Broadside's 92.37 px kept clear of the
-    /// shard group and the tilted title's rise (PRD §43), Afterimage's 79.5 px
-    /// nameplate margin and pad (PRD §45), Interchange's 12 px, where the
-    /// ordinal stands by itself (PRD §46), Flyback's 32 px past the rule's end
-    /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49)
-    /// or Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
+    /// shard group and the tilted title's rise (PRD §43), Confetti's 76 px far
+    /// end and label pad (PRD §44), Afterimage's 79.5 px nameplate margin and
+    /// pad (PRD §45), Interchange's 12 px, where the ordinal stands by itself
+    /// (PRD §46), Flyback's 32 px past the rule's end (PRD §47), Contact
+    /// Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49) or Phase
+    /// Portrait's 34 px past the project's 208-unit column (PRD §50).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -510,6 +525,7 @@ impl Style {
             Self::Primary => primary::TEXT_TRAIL,
             Self::International => international::TEXT_TRAIL,
             Self::Broadside => broadside::TEXT_TRAIL,
+            Self::Confetti => confetti::TEXT_TRAIL,
             Self::Afterimage => afterimage::TEXT_TRAIL,
             Self::Interchange => interchange::TEXT_TRAIL,
             Self::Flyback => flyback::TEXT_TRAIL,
@@ -522,10 +538,10 @@ impl Style {
     /// The padding the expanded plate keeps above and below its two lines: the
     /// plate's inset, except Orrery's, Sprite's, Silk's, Pennant's, Punchcard's,
     /// Relief's, Departures', Waterfall's, Ex Libris's, Gridline's, Truss's,
-    /// Rose Window's, Cassette's, Primary's, Broadside's, Afterimage's,
-    /// Interchange's, Flyback's, Contact Sheet's, Patchbay's and Phase
-    /// Portrait's 12 px, whose insets are their text leads
-    /// (PRD §28–§40, §41, §43, §45–§50).
+    /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
+    /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's and
+    /// Phase Portrait's 12 px, whose insets are their text leads
+    /// (PRD §28–§50).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -545,6 +561,7 @@ impl Style {
             Self::Primary => primary::V_PAD,
             Self::International => international::V_PAD,
             Self::Broadside => broadside::V_PAD,
+            Self::Confetti => confetti::V_PAD,
             Self::Afterimage => afterimage::V_PAD,
             Self::Interchange => interchange::V_PAD,
             Self::Flyback => flyback::V_PAD,

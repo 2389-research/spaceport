@@ -27,10 +27,10 @@
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
 //! glass (PRD §39), Flyback its dark chronograph stock (PRD §47), Contact Sheet
 //! its dark film stock (PRD §48), Phase Portrait its dark oscilloscope stock
-//! (PRD §50) and Punchcard, Gridline, Cassette, Primary, Broadside and
-//! Afterimage always draw their pale stock (PRD §32, §37, §40, §41, §43, §45),
-//! so those materials are derived on the field their sheet states whichever
-//! theme the window is in.
+//! (PRD §50) and Punchcard, Gridline, Cassette, Primary, Broadside, Confetti
+//! and Afterimage always draw their pale stock (PRD §32, §37, §40, §41, §43,
+//! §44, §45), so those materials are derived on the field their sheet states
+//! whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -81,8 +81,8 @@ pub(crate) struct Ink<'a> {
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
     /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
     /// Cassette's teeth, International's knockout, Broadside's white wedge,
-    /// Afterimage's checker field,
-    /// Flyback's sweep hand, Contact Sheet's glint and Phase Portrait's moving
+    /// Confetti's motif, Afterimage's checker field, Interchange's marker, Flyback's sweep hand, Contact
+    /// Sheet's glint, Patchbay's chasing lamps and Phase Portrait's moving
     /// point read it; Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
@@ -129,6 +129,7 @@ pub(crate) fn badge(
         Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
         Style::International => super::international::body(placement, metrics, reading, ink, plate),
         Style::Broadside => super::broadside::body(placement, metrics, reading, ink, plate),
+        Style::Confetti => super::confetti::body(placement, metrics, reading, ink, plate),
         Style::Afterimage => super::afterimage::body(placement, metrics, reading, ink, plate),
         Style::Interchange => super::interchange::body(placement, metrics, reading, ink, plate),
         Style::Flyback => super::flyback::body(placement, metrics, reading, ink, plate),
@@ -282,12 +283,13 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `dark` is false for `k = 11` in both themes); Cassette always draws its
 /// pale stock (PRD §40; the Atlas `newInk` `dark` is false for `k = 14` in
 /// both themes); Primary always draws its pale study (PRD §41); Broadside
-/// always draws its pale printed stock (PRD §43); Afterimage always draws its
-/// lightly dyed paper (PRD §45); Patchbay always draws its pale plate
-/// (PRD §49); and Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep
-/// the polarity of the interface (PRD §36: Ex Libris draws on book paper in a
-/// light theme and on its deep ground in a dark one; PRD §38: the Atlas
-/// `newInk` `dark` for `k = 12` is `theme === 1`).
+/// always draws its pale printed stock (PRD §43); Confetti draws its light
+/// paper field in both themes (PRD §44); Afterimage always draws its lightly
+/// dyed paper (PRD §45); Patchbay always draws its pale plate (PRD §49); and
+/// Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of
+/// the interface (PRD §36: Ex Libris draws on book paper in a light theme and
+/// on its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
+/// `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -305,6 +307,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Primary
         | Style::International
         | Style::Broadside
+        | Style::Confetti
         | Style::Afterimage
         | Style::Patchbay => Field::Pale,
         Style::Callsign
@@ -347,6 +350,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::International => {
             super::international::stock(wash, ink.color_mode, crate::caption::dark(ink.theme))
         }
+        Style::Confetti => super::confetti::stock(wash, ink.color_mode),
         Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         Style::Flyback => super::flyback::stock(wash, ink.color_mode, field),
         Style::ContactSheet => super::contactsheet::stock(wash, ink.color_mode),

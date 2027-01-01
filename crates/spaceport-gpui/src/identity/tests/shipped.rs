@@ -28,6 +28,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::primary::TREATMENT, "primary"),
     (crate::identity::international::TREATMENT, "international"),
     (crate::identity::broadside::TREATMENT, "broadside"),
+    (crate::identity::confetti::TREATMENT, "confetti"),
     (crate::identity::afterimage::TREATMENT, "afterimage"),
     (crate::identity::interchange::TREATMENT, "interchange"),
     (crate::identity::flyback::TREATMENT, "flyback"),

@@ -427,8 +427,27 @@ pub(crate) fn paper(dye: u32, dark_theme: bool) -> u32 {
 }
 
 /// The study's ink for `dye`: `mix(#141419, dye, .11)`.
-pub(crate) fn ink(dye: u32) -> u32 {
-    palette::blend(STUDY_INK, dye, INK_DYE_SHARE)
+pub(crate) fn ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(mode_stop(STUDY_INK, mode, hue), reading.mark, INK_DYE_SHARE)
+}
+
+/// The pigment `colour` mapped into `mode`'s ramp: unchanged in Full colour,
+/// the neutral value in Monochrome and `hue`'s ramp in Tinted (VS-06).
+pub(crate) fn mode_stop(colour: u32, mode: ColorMode, hue: u32) -> u32 {
+    match mode {
+        ColorMode::Full => colour,
+        ColorMode::Monochrome => palette::neutral(colour),
+        ColorMode::Tinted => palette::tinted(colour, hue),
+    }
+}
+
+/// The hue a tint names: the custom colour, or the theme's accent for
+/// [`Tint::Theme`], as [`palette::Wash::of`] reads it.
+pub(crate) fn hue(tint: spaceport_settings::Tint, theme: &spaceport_settings::Theme) -> u32 {
+    match tint {
+        spaceport_settings::Tint::Custom(colour) => colour,
+        spaceport_settings::Tint::Theme => theme.primary(),
+    }
 }
 
 /// The soft ink: the dye mixed 52% toward white, the Atlas `p.b`.
@@ -436,17 +455,28 @@ pub(crate) fn soft(reading: Reading) -> u32 {
     palette::blend(reading.mark, 0xffffff, SOFT_SHARE)
 }
 
-/// The dyed quadrant: `mix(dye, #e33826, .14)` (Atlas `a`).
-pub(crate) fn dye_ink(reading: Reading) -> u32 {
-    palette::blend(reading.mark, STUDY_DYE, DYE_DYE_SHARE)
+/// The dyed quadrant: `mix(dye, #e33826, .14)` (Atlas `a`), with the study's
+/// stop mapped into the colour mode first.
+pub(crate) fn dye_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(reading.mark, mode_stop(STUDY_DYE, mode, hue), DYE_DYE_SHARE)
 }
 
-/// The companion quadrant: `mix(soft, #163e97, .22)` (Atlas `b`).
-pub(crate) fn companion_ink(reading: Reading) -> u32 {
-    palette::blend(soft(reading), STUDY_COMPANION, COMPANION_SHARE)
+/// The companion quadrant: `mix(soft, #163e97, .22)` (Atlas `b`), with the
+/// study's stop mapped into the colour mode first.
+pub(crate) fn companion_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(
+        soft(reading),
+        mode_stop(STUDY_COMPANION, mode, hue),
+        COMPANION_SHARE,
+    )
 }
 
-/// The accent: `mix(third ink, #ffb900, .45)` (Atlas `y`).
-pub(crate) fn accent_ink(reading: Reading) -> u32 {
-    palette::blend(reading.contour, STUDY_ACCENT, ACCENT_SHARE)
+/// The accent: `mix(third ink, #ffb900, .45)` (Atlas `y`), with the study's
+/// stop mapped into the colour mode first.
+pub(crate) fn accent_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(
+        reading.contour,
+        mode_stop(STUDY_ACCENT, mode, hue),
+        ACCENT_SHARE,
+    )
 }
