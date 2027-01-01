@@ -408,7 +408,7 @@ fn afterimage_draws_the_folded_tab_with_its_rotated_checker(cx: &mut TestAppCont
         .expect("the folded tab draws its checker box");
     assert!(close(mark.size.width, 28.));
     assert!(close(mark.size.height, 28.));
-    assert!(close(mark.left(), placed.rect.left + 8.));
+    assert!(close(mark.left(), placed.rect.left + 5.));
     let box_ = cx
         .debug_bounds("identity-afterimage-tab")
         .expect("the folded tab draws its checker canvas");

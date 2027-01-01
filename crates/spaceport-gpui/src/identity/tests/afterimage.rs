@@ -293,11 +293,11 @@ fn the_folded_tab_keeps_the_28_px_checker_box_and_scale() {
     assert_eq!(tab.width, 148.);
     assert_eq!(tab.height, 32.);
     assert_eq!((tab.narrowest, tab.widest), (112., 240.));
-    assert_eq!(tab.corners_left, 6.);
-    assert_eq!(tab.corners_right, 6.);
-    assert_eq!(tab.corners_bottom_right, 6.);
+    assert_eq!(tab.corners_left, 26.);
+    assert_eq!(tab.corners_right, 26.);
+    assert_eq!(tab.corners_bottom_right, 26.);
     assert_eq!(tab.gap, 7.);
-    assert_eq!((tab.inset, tab.mark, tab.mark_gap), (8., 28., 7.));
+    assert_eq!((tab.inset, tab.mark, tab.mark_gap), (5., 28., 7.));
     assert_eq!(Style::Afterimage.metrics(Density::Tab), afterimage::TAB);
     assert_eq!(afterimage::TAB_BOX, 28.);
     let frame = afterimage::Frame::tab(tab);
@@ -680,7 +680,7 @@ fn the_afterimage_placements_pin_the_plate_the_pill_and_the_checker_box() {
     assert!(tab.rect.height() >= 32., "{}", tab.rect.height());
     assert!(tab.rect.width() >= 148. && tab.rect.width() <= 240.);
     assert_eq!(tab.mask, afterimage::tab_box(tab.rect, afterimage::TAB));
-    assert_eq!(tab.mask.left, tab.rect.left + 8.);
+    assert_eq!(tab.mask.left, tab.rect.left + 5.);
     assert!(
         (tab.mask.width() - 28.).abs() < 1e-4,
         "{}",

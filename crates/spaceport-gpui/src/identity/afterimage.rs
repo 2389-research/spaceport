@@ -49,7 +49,9 @@
 //! treatment prints the model's wording. The expanded plate prints only the host
 //! and the `project / ordinal` line the Atlas branch draws; `Role::Code` stays in
 //! the display list for the accessible wording and the folded tab's line. The
-//! folded tab keeps the shared 148 × 32 tab geometry and its 28 px art box.
+//! folded tab keeps the shared 148 × 32 tab geometry and its 28 px art box,
+//! with the Atlas `.folio.mini:is(.t21,.t19,.30)` 26 px pill corners and 5 px
+//! leading inset (the trailing inset shares it: our tab has one inset).
 //!
 //! Motion: the field's phase advances `0.52` rad/s (`t = 0.52 · elapsed`,
 //! reduced in `f64`), frozen at phase 0 where the plate may not animate
@@ -160,15 +162,18 @@ pub(crate) const EXPANDED: Metrics = Metrics {
     widest: PLATE_WIDTH,
 };
 
-/// Afterimage's folded tab: 32 px tall, the app's 6 px control radius, with the
-/// sheet's 28 × 28 checker box leading the initials, host, ordinal and code.
+/// Afterimage's folded tab: 32 px tall, the Atlas `.folio.mini` `t19` pill
+/// (`border-radius: 26px`, clamped to a full pill by the 32 px height) with
+/// the Atlas `padding-left: 5px` as its leading inset, and the sheet's 28 × 28
+/// checker box leading the host, project, ordinal and code. Our tab has one
+/// inset for both ends, so the trailing inset is 5 too (AX-02).
 pub(crate) const TAB: Metrics = Metrics {
-    corners_bottom_right: 6.,
-    corners_left: 6.,
-    corners_right: 6.,
+    corners_bottom_right: 26.,
+    corners_left: 26.,
+    corners_right: 26.,
     gap: 7.,
     height: 32.,
-    inset: 8.,
+    inset: 5.,
     mark: 28.,
     mark_gap: 7.,
     narrowest: 112.,
