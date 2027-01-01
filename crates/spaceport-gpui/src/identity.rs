@@ -184,6 +184,15 @@
 //!   field, a paper label of solid ground behind the centred project and host
 //!   lines with a double gold border, two medallions whose blossoms swing, and
 //!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
+//! - [`goldseam`] is treatment 29's drawing (PRD §54, Atlas `volumeArt`
+//!   `ix = 13`): a 368 × 104 px kintsugi plate clipped by `.folio.t28`, 63
+//!   glaze speckles and `F + 2` main repairs with three stray boundary seams
+//!   of the dyed gold, a glint of radius 15 along the long diagonal, and the
+//!   folded tab's `F + 2` cracks.
+//! - [`fairisle`] is treatment 30's drawing (D3.30, Atlas `volumeArt`
+//!   `ix = 14`): a 374 × 108 px knitted plate with a 62 × 18 stitch field, a
+//!   bright stitch walking its top band at 8 columns a second, and the folded
+//!   tab's mini star.
 //! - [`cutpaste`] is treatment 32's drawing (PRD §57, Atlas `volumeArt`
 //!   `ix = 16`): a 390 × 108 px torn-zine plate with the `.folio.t31` clip-path,
 //!   2400 grain boxes and a tilted accent band of 1820 halftone dots, the host
@@ -251,6 +260,9 @@ pub mod error;
 /// Treatment 11's ex libris: the bookplate, its double hairline frame and the
 /// engraved seal (#1843).
 pub(crate) mod exlibris;
+/// Treatment 30's Fair Isle: the 62 × 18 stitch field, the bright travelling
+/// stitch and the folded star (#1994).
+pub(crate) mod fairisle;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
@@ -260,6 +272,10 @@ pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 29's gold seam: the clipped kintsugi plate, its 63 glaze
+/// speckles, the repair network, the diagonal glint and the folded tab's
+/// cracks (#1993).
+pub(crate) mod goldseam;
 /// Treatment 12's gridline: the slanted number panel, livery, racing stripe
 /// and folded grid (#1844).
 pub(crate) mod gridline;
