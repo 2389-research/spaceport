@@ -137,12 +137,13 @@
 //!   Constructivist plate following the Atlas `volumeArt` `ix = 2` branch, with
 //!   a 52 px dyed disc, an ink slab, a dye band, a −0.172 radian ink title box
 //!   holding the host, 1 + F shards rotated by F's angle and 0.73C, a caption
-//!   with the code, a moving paper wedge and the folded tab's shards.
-//! - [`confetti`] is treatment 19's drawing (PRD §44): a 366 × 105 px Memphis
-//!   plate with a 70-unit left rail of dots, a slightly tilted paper label over
-//!   the field, a bobbing motif on `C`'s backing between them and a zigzag and
-//!   cropped second-ink disc at the far end, its folded tab the motif at radius
-//!   11 on the same backing.
+//!   with the code, a moving paper wedge and the folded tab's shards in a
+//!   20-unit square.
+//! - [`confetti`] is treatment 19's drawing (PRD §44, Atlas `volumeArt`
+//!   `ix = 3`): a 366 × 105 px Memphis plate with a yellow 70-unit dot rail,
+//!   a tilted paper label over the field, a bobbing motif with `C`'s backing,
+//!   six slanted lines and a zigzag and cropped companion disc at the far end,
+//!   and the folded tab's 28-unit mini `confetti(14, 14, 11)`.
 //! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
 //!   op-art plate with a warped checker field under a 240 × 84 opaque pill
 //!   nameplate, the oversized host above the project and ordinal line, and the
@@ -206,8 +207,9 @@ pub(crate) mod cache;
 /// window of two reels and the folded tab's single reel (#1847).
 pub(crate) mod cassette;
 pub(crate) mod collision;
-/// Treatment 19's confetti: the dot rail, the tilted paper label, the bobbing
-/// motif, its four backings and the far end's zigzag and cropped disc (#1947).
+/// Treatment 19's confetti: the Atlas volume-art branch's field, yellow dot
+/// rail, tilted paper label, bobbing motif, four backings, six slanted lines,
+/// zigzag and cropped companion disc (#1947).
 pub(crate) mod confetti;
 /// Treatment 23's contact sheet: the 35 mm film plate, its aperture, sun,
 /// terrain, trees, grain, glint and folded tab (#1951).
