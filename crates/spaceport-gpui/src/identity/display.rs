@@ -65,6 +65,7 @@ use super::twopass;
 use super::waterfall;
 use super::waybill;
 use super::windowshade;
+use super::workbench;
 
 /// The geometry the expanded plate draws at: 283 × 78, a 14 px inset, 13 px
 /// corners and a 49 px mark (PRD §26).
@@ -157,8 +158,8 @@ impl Density {
 /// 19 Confetti, 20 Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet,
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
-/// 35 Raster Rush, 36 WindowShade, and Callsign for 01 or any treatment this
-/// build does not draw.
+/// 35 Raster Rush, 36 WindowShade, 38 Workbench, and Callsign for 01 or any
+/// treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -276,6 +277,13 @@ pub(crate) enum Style {
     /// icon, host, ordinal, folder panel and blinking activity light, and the
     /// folded tab's rolled-up title strip.
     WindowShade,
+    /// Treatment 38, Workbench: the AmigaOS 1.3 blue drawer with its thick
+    /// two-tone white frame and pale title rail, the left gadget well and two
+    /// depth gadgets, the right-hand vertical scroller, the primary desktop
+    /// object, the double-height host, the small UNIT line and the rotating
+    /// eight-segment busy wheel, and the folded tab's white strip, trailing
+    /// gadget and 26 px object box.
+    Workbench,
 }
 
 impl Style {
@@ -287,8 +295,8 @@ impl Style {
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28,
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
-    /// Raster Rush for 35, WindowShade for 36, and Callsign for every other
-    /// treatment (PRD EN-03).
+    /// Raster Rush for 35, WindowShade for 36, Workbench for 38, and Callsign
+    /// for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -326,6 +334,7 @@ impl Style {
             twopass::TREATMENT => Self::TwoPass,
             rasterrush::TREATMENT => Self::RasterRush,
             windowshade::TREATMENT => Self::WindowShade,
+            workbench::TREATMENT => Self::Workbench,
             _ => Self::Callsign,
         }
     }
@@ -378,6 +387,7 @@ impl Style {
             Self::TwoPass => Self::pick(density, twopass::EXPANDED, twopass::TAB),
             Self::RasterRush => Self::pick(density, rasterrush::EXPANDED, rasterrush::TAB),
             Self::WindowShade => Self::pick(density, windowshade::EXPANDED, windowshade::TAB),
+            Self::Workbench => Self::pick(density, workbench::EXPANDED, workbench::TAB),
         }
     }
 
@@ -409,7 +419,9 @@ impl Style {
     /// num2, 195, 87, 13, 'Data', F, 218)`), Raster Rush draws it at the body
     /// size (Atlas `mono(proj, 17, 80, 14, F)`), WindowShade draws it at
     /// 1.2308× the body (Atlas `ctr(project, W / 2, 20, 16, 'UI', …)` against
-    /// its 13 px ordinal line), and Callsign draws it at the body size.
+    /// its 13 px ordinal line), Workbench draws it at the body size (Atlas
+    /// `pix(project, 30, 6, 2, a, 2, 1)` against its 14 px small line), and
+    /// Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -448,6 +460,7 @@ impl Style {
             Self::TwoPass => text_size * twopass::PROJECT_SCALE,
             Self::RasterRush => text_size * rasterrush::PROJECT_SCALE,
             Self::WindowShade => text_size * windowshade::PROJECT_SCALE,
+            Self::Workbench => text_size * workbench::PROJECT_SCALE,
         }
     }
 
@@ -495,7 +508,8 @@ impl Style {
             | Self::Palace
             | Self::TwoPass
             | Self::RasterRush
-            | Self::WindowShade => 0.,
+            | Self::WindowShade
+            | Self::Workbench => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -528,7 +542,8 @@ impl Style {
     /// Palace's 86 px lead of its 218 px centred text column at x = 195 (Atlas
     /// `center(cap + '   /   ' + num2, 195, 87, 13, …)`) or Raster Rush's
     /// 17 px text lead (Atlas `mono(proj, 17, 80, 14, F)`) or WindowShade's
-    /// 109.5 px lead of its 123-unit centred title column at x = 171.
+    /// 109.5 px lead of its 123-unit centred title column at x = 171 or
+    /// Workbench's 30 px project lead on its pale title rail.
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -566,6 +581,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_LEAD,
             Self::RasterRush => rasterrush::TEXT_LEAD,
             Self::WindowShade => windowshade::TEXT_LEAD,
+            Self::Workbench => workbench::TEXT_LEAD,
         }
     }
 
@@ -593,7 +609,8 @@ impl Style {
     /// host band, Palace's 86 px trailing margin beside its 218 px centred
     /// text column or Raster Rush's 188 px past its 199-unit plain-strip
     /// project column or WindowShade's 109.5 px trailing margin beside its
-    /// centred 123-unit title column.
+    /// centred 123-unit title column or Workbench's 53 px trailing margin past
+    /// its 295-unit project column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -633,6 +650,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_TRAIL,
             Self::RasterRush => rasterrush::TEXT_TRAIL,
             Self::WindowShade => windowshade::TEXT_TRAIL,
+            Self::Workbench => workbench::TEXT_TRAIL,
         }
     }
 
@@ -643,8 +661,9 @@ impl Style {
     /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
     /// Phase Portrait's, Herbarium's, Breakwater's, Bower's, Gold Seam's, Fair
     /// Isle's, Cut & Paste's, Palace's and Raster Rush's 12 px and
-    /// WindowShade's 10 px sheet pad, whose insets are their text leads
-    /// (PRD §28–§55, §57–§58, §60–§61).
+    /// WindowShade's 10 px sheet pad and Workbench's 17 px lead above its host
+    /// column, whose insets are their text leads (PRD §28–§55, §57–§58,
+    /// §60–§61, §63).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -682,6 +701,7 @@ impl Style {
             Self::TwoPass => twopass::V_PAD,
             Self::RasterRush => rasterrush::V_PAD,
             Self::WindowShade => windowshade::V_PAD,
+            Self::Workbench => workbench::V_PAD,
         }
     }
 }

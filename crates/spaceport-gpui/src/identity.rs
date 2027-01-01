@@ -228,6 +228,13 @@
 //!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
 //!   with a leading icon, a centred title capped at 107 units and a trailing
 //!   shade square.
+//! - [`workbench`] is treatment 38's drawing (D3.38, Atlas `vintageArt`
+//!   `i = 2`): a 378 × 106 px AmigaOS 1.3 blue drawer with a thick two-tone
+//!   white frame, pale title rail, left gadget well, two depth gadgets and a
+//!   right-hand vertical scroller, the primary desktop object at 2.4×, the
+//!   double-height host, the small UNIT line and an eight-segment busy wheel
+//!   turning at 2 rad/s; its folded tab is the white mini strip with a leading
+//!   26 px object box, a dark title column and the paired trailing gadget.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -421,3 +428,6 @@ pub(crate) mod waybill;
 /// raised sheet, desktop icon, folder panel and blinking activity light
 /// (#2019).
 pub(crate) mod windowshade;
+/// Treatment 38's Workbench: the AmigaOS 1.3 drawer, frame, rail, gadgets,
+/// scroller, primary object, host, UNIT line and busy wheel (#2021).
+pub(crate) mod workbench;

@@ -151,6 +151,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             windowshade::host_size(inputs.text_size),
             windowshade::HOST_MAX_WIDTH,
         )),
+        Style::Workbench => Some((
+            workbench::host_size(inputs.text_size),
+            workbench::HOST_MAX_WIDTH,
+        )),
         _ => None,
     }
 }
@@ -158,8 +162,9 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// The room a folded tab leaves its line, and the extra trailing reservation
 /// past `2 · inset + mark + mark_gap`: WindowShade reserves its trailing shade
 /// square (17 px plus a 5 px gap) and caps its centred title at the Atlas 107
-/// units, so its line never touches either control; every other style keeps
-/// the full room and no extra reservation.
+/// units, Workbench reserves its trailing 22 × 24 gadget (20 px past the
+/// reserved right inset), so neither line touches the controls; every other
+/// style keeps the full room and no extra reservation.
 pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
     match style {
@@ -167,6 +172,7 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
             base.clamp(0., windowshade::TAB_TITLE_MAX),
             windowshade::TAB_TRAIL,
         ),
+        Style::Workbench => ((base - workbench::TAB_TRAIL).max(0.), workbench::TAB_TRAIL),
         _ => (base, 0.),
     }
 }
