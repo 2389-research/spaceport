@@ -31,8 +31,9 @@ use super::super::measure::{Placement, Rect};
 use super::super::paint::{Ink, part_of, role_colour, selector};
 use super::super::palette::Reading;
 use super::{
-    BORDER, Fill, Frame, HOST_LEAD, HOST_MAX_WIDTH, ORDINAL_LEAD, ORDINAL_WIDTH, POLE_INNER_HEIGHT,
-    POLE_INNER_RADIUS, POLE_INNER_WIDTH, POLE_LEAD, PROJECT_MAX_WIDTH, Shape, TITLE_TOP, clock,
+    BORDER, CAPSULE_HEIGHT, CAPSULE_LEAD, CAPSULE_RADIUS, CAPSULE_TOP, CAPSULE_WIDTH, Fill, Frame,
+    HOST_LEAD, HOST_MAX_WIDTH, ORDINAL_LEAD, ORDINAL_WIDTH, POLE_INNER_HEIGHT, POLE_INNER_RADIUS,
+    POLE_INNER_WIDTH, POLE_LEAD, PROJECT_MAX_WIDTH, Shape, TITLE_TOP, capsule_shapes, clock,
     expanded_shapes, host_size, host_top, ordinal_top, pole_phase, pole_shapes, pole_top,
     project_size, tab_beads, tab_shapes, tab_title_box, title_height,
 };
@@ -152,10 +153,40 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
                 ))
                 .into_any_element(),
         );
+        layers.push(capsule_layer(placement, plate, strokes));
         layers.push(pole_layer(placement, plate, ink, scene, strokes));
     }
     layers.push(expanded_words(placement, reading, ink, plate));
     div().children(layers).into_any_element()
+}
+
+/// The ordinal's glass capsule, clipped to its own 14-radius rounded rect: a
+/// square four-stop ramp under its outline, so the pause disc's arcs are the
+/// clip's rather than a banded quad's.
+fn capsule_layer(placement: &Placement, plate: Rect, strokes: Strokes) -> AnyElement {
+    let rect = placement.rect;
+    let ox = rect.left - plate.left - BORDER;
+    let oy = rect.top - plate.top - BORDER;
+    let shapes = capsule_shapes();
+    let frame = Frame::expanded(rect);
+    div()
+        .debug_selector(|| "identity-pinstripe-capsule".into())
+        .absolute()
+        .left(px(CAPSULE_LEAD - BORDER + ox))
+        .top(px(CAPSULE_TOP - BORDER + oy))
+        .w(px(CAPSULE_WIDTH))
+        .h(px(CAPSULE_HEIGHT))
+        .rounded(px(CAPSULE_RADIUS))
+        .overflow_hidden()
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |_, _, window, _| paint_shapes(window, &frame, &shapes, strokes),
+            )
+            .absolute()
+            .size_full(),
+        )
+        .into_any_element()
 }
 
 /// The barber pole's moving layer: the bars and their gloss, drawn in a child
@@ -450,20 +481,36 @@ fn bounds_of(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Option<B
 }
 
 /// One fill painted into `bounds`: a flat colour, or a vertical two-stop
-/// gradient from its top edge to its bottom edge. A longer ramp
-/// ([`Fill::Bands`]) is painted band by band by its caller.
-fn fill_of(fill: &Fill, strokes: Strokes) -> Background {
+/// gradient from its top edge to its bottom edge.
+fn fill_of(fill: Fill, strokes: Strokes) -> Background {
     match fill {
-        Fill::Flat(ink) => rgba(strokes.paint(*ink)).into(),
+        Fill::Flat(ink) => rgba(strokes.paint(ink)).into(),
         Fill::Vertical(top, bottom) => linear_gradient(
             180.,
-            linear_color_stop(rgba(strokes.paint(*top)), 0.),
-            linear_color_stop(rgba(strokes.paint(*bottom)), 1.),
+            linear_color_stop(rgba(strokes.paint(top)), 0.),
+            linear_color_stop(rgba(strokes.paint(bottom)), 1.),
         ),
-        Fill::Bands(stops) => {
-            let first = stops.first().copied().unwrap_or(0);
-            rgba(strokes.paint(first)).into()
-        }
+    }
+}
+
+/// One disc at `centre` of `radius` in sheet units, filled `face` and stroked
+/// `stroke`: the lamps, the beads and the housings.
+fn paint_disc(
+    window: &mut Window,
+    frame: &Frame,
+    centre: (f32, f32),
+    radius: f32,
+    face: &Option<Fill>,
+    stroke: Option<(u32, f32)>,
+    strokes: Strokes,
+) {
+    let (cx, cy) = frame.point(centre.0, centre.1);
+    let points = circle_points((cx, cy), radius * frame.ux);
+    if let Some(face) = face {
+        fill_points(window, &points, fill_of(*face, strokes));
+    }
+    if let Some((ink, line)) = stroke {
+        stroke_points(window, &points, strokes.paint(ink), line * frame.ux, true);
     }
 }
 
@@ -474,59 +521,18 @@ fn paint_round(
     window: &mut Window,
     bounds: Bounds<Pixels>,
     radius: f32,
-    face: &Fill,
+    face: Fill,
     stroke: Option<(u32, f32)>,
     strokes: Strokes,
 ) {
     let r = px(radius);
-    match face {
-        Fill::Bands(stops) if stops.len() > 1 => rounded_bands(window, bounds, r, stops, strokes),
-        _ => window.paint_quad(fill(bounds, fill_of(face, strokes)).corner_radii(r)),
-    }
+    window.paint_quad(fill(bounds, fill_of(face, strokes)).corner_radii(r));
     if let Some((ink, line)) = stroke {
         window.paint_quad(
             fill(bounds, transparent_black())
                 .corner_radii(r)
                 .border_widths(px(line))
                 .border_color(rgba(strokes.paint(ink))),
-        );
-    }
-}
-
-/// A rounded rectangle filled with an n-stop vertical ramp: one two-stop band
-/// per share between the stops, the corner radii on the leading and trailing
-/// bands only, so the shape keeps its rounded ends and every stop lands on its
-/// own colour.
-fn rounded_bands(
-    window: &mut Window,
-    bounds: Bounds<Pixels>,
-    radius: Pixels,
-    stops: &[u32],
-    strokes: Strokes,
-) {
-    let spans = stops.len() - 1;
-    let band = f32::from(bounds.size.height) / spans as f32;
-    for (index, pair) in stops.windows(2).enumerate() {
-        let top = f32::from(bounds.origin.y) + band * index as f32;
-        let corners = gpui::Corners {
-            top_left: if index == 0 { radius } else { px(0.) },
-            top_right: if index == 0 { radius } else { px(0.) },
-            bottom_right: if index + 1 == spans { radius } else { px(0.) },
-            bottom_left: if index + 1 == spans { radius } else { px(0.) },
-        };
-        window.paint_quad(
-            fill(
-                Bounds::new(
-                    point(bounds.origin.x, px(top)),
-                    size(bounds.size.width, px(band)),
-                ),
-                linear_gradient(
-                    180.,
-                    linear_color_stop(rgba(strokes.paint(pair[0])), 0.),
-                    linear_color_stop(rgba(strokes.paint(pair[1])), 1.),
-                ),
-            )
-            .corner_radii(corners),
         );
     }
 }
@@ -587,7 +593,25 @@ fn paint_shapes(window: &mut Window, frame: &Frame, shapes: &[Shape], strokes: S
                 stroke,
             } => {
                 if let Some(bounds) = bounds_of(frame, *x, *y, *width, *height) {
-                    paint_round(window, bounds, *radius * frame.ux, face, *stroke, strokes);
+                    paint_round(window, bounds, *radius * frame.ux, *face, *stroke, strokes);
+                }
+            }
+            Shape::Outline {
+                x,
+                y,
+                width,
+                height,
+                radius,
+                ink,
+                line,
+            } => {
+                if let Some(bounds) = bounds_of(frame, *x, *y, *width, *height) {
+                    window.paint_quad(
+                        fill(bounds, transparent_black())
+                            .corner_radii(px(radius * frame.ux))
+                            .border_widths(px(line * frame.ux))
+                            .border_color(rgba(strokes.paint(*ink))),
+                    );
                 }
             }
             Shape::Disc {
@@ -595,16 +619,7 @@ fn paint_shapes(window: &mut Window, frame: &Frame, shapes: &[Shape], strokes: S
                 radius,
                 fill: face,
                 stroke,
-            } => {
-                let (cx, cy) = frame.point(centre.0, centre.1);
-                let points = circle_points((cx, cy), radius * frame.ux);
-                if let Some(face) = face {
-                    fill_points(window, &points, fill_of(face, strokes));
-                }
-                if let Some((ink, line)) = stroke {
-                    stroke_points(window, &points, strokes.paint(*ink), line * frame.ux, true);
-                }
-            }
+            } => paint_disc(window, frame, *centre, *radius, face, *stroke, strokes),
             Shape::Ellipse {
                 centre,
                 rx,
