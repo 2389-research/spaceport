@@ -346,6 +346,78 @@ fn expanded_project_room(
 /// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
 /// plate whose 144 px text lead and 34 px trailing margin leave 208 px
 /// (PRD §26–§50, LY-01).
+/// Fit the expanded project row into `project_room`: Sprite measures titles in
+/// whole bitmap cells where it can (falling back to the shaped advance),
+/// Departures sets the project in fixed cells (PRD §34), and every other style
+/// elides with the shared advance. An empty fit clears the row.
+fn fit_project(
+    display: &mut Display,
+    style: Style,
+    project_room: f32,
+    inputs: &Inputs<'_>,
+) {
+    let Some(project) = &display.project else {
+        return;
+    };
+    let project_size = style.project_size(inputs.text_size);
+    let fitted = if style == Style::Sprite {
+        // A Sprite title the bitmap font carries is measured in whole
+        // glyph cells; one it cannot carry falls back to the shaped width
+        // the rest of the app measures.
+        let sprite_advance = |role: Role, text: &str, at: f32| -> f32 {
+            if role == Role::Project
+                && let Some(width) = sprite::bitmap_width(text, at)
+            {
+                return width;
+            }
+            (inputs.advance)(role, text, at)
+        };
+        let sprite_inputs = Inputs {
+            advance: &sprite_advance,
+            obstacles: inputs.obstacles,
+            rtl: inputs.rtl,
+            start: inputs.start,
+            text_size: inputs.text_size,
+            usable: inputs.usable,
+        };
+        elide(
+            project,
+            project_room,
+            &sprite_inputs,
+            Role::Project,
+            project_size,
+        )
+    } else if style == Style::Departures {
+        // Departures sets the project in fixed cells, one per uppercased
+        // character, so the room it takes is the cells it fills rather than
+        // the shaped width the project face gives (PRD §34).
+        let flap_advance = |role: Role, text: &str, at: f32| -> f32 {
+            if role == Role::Project {
+                return departures::project_width(text);
+            }
+            (inputs.advance)(role, text, at)
+        };
+        let flap_inputs = Inputs {
+            advance: &flap_advance,
+            obstacles: inputs.obstacles,
+            rtl: inputs.rtl,
+            start: inputs.start,
+            text_size: inputs.text_size,
+            usable: inputs.usable,
+        };
+        elide(
+            project,
+            project_room,
+            &flap_inputs,
+            Role::Project,
+            project_size,
+        )
+    } else {
+        elide(project, project_room, inputs, Role::Project, project_size)
+    };
+    display.project = Some(fitted).filter(|line| !line.is_empty());
+}
+
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -372,65 +444,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
             return None;
         }
     }
-    if let Some(project) = &display.project {
-        let project_size = style.project_size(inputs.text_size);
-        let fitted = if style == Style::Sprite {
-            // A Sprite title the bitmap font carries is measured in whole
-            // glyph cells; one it cannot carry falls back to the shaped width
-            // the rest of the app measures.
-            let sprite_advance = |role: Role, text: &str, at: f32| -> f32 {
-                if role == Role::Project
-                    && let Some(width) = sprite::bitmap_width(text, at)
-                {
-                    return width;
-                }
-                (inputs.advance)(role, text, at)
-            };
-            let sprite_inputs = Inputs {
-                advance: &sprite_advance,
-                obstacles: inputs.obstacles,
-                rtl: inputs.rtl,
-                start: inputs.start,
-                text_size: inputs.text_size,
-                usable: inputs.usable,
-            };
-            elide(
-                project,
-                project_room,
-                &sprite_inputs,
-                Role::Project,
-                project_size,
-            )
-        } else if style == Style::Departures {
-            // Departures sets the project in fixed cells, one per uppercased
-            // character, so the room it takes is the cells it fills rather than
-            // the shaped width the project face gives (PRD §34).
-            let flap_advance = |role: Role, text: &str, at: f32| -> f32 {
-                if role == Role::Project {
-                    return departures::project_width(text);
-                }
-                (inputs.advance)(role, text, at)
-            };
-            let flap_inputs = Inputs {
-                advance: &flap_advance,
-                obstacles: inputs.obstacles,
-                rtl: inputs.rtl,
-                start: inputs.start,
-                text_size: inputs.text_size,
-                usable: inputs.usable,
-            };
-            elide(
-                project,
-                project_room,
-                &flap_inputs,
-                Role::Project,
-                project_size,
-            )
-        } else {
-            elide(project, project_room, inputs, Role::Project, project_size)
-        };
-        display.project = Some(fitted).filter(|line| !line.is_empty());
-    }
+    fit_project(&mut display, style, project_room, inputs);
     if style == Style::Interchange {
         if !fit_interchange(&mut display, room, inputs) {
             return None;
