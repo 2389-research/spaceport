@@ -168,6 +168,11 @@
 //!   crossed axes, a 401-point phase curve of `F`'s frequency pair shaped by
 //!   `C`'s amplitudes and phase, a bright point with a fading tail moving at
 //!   0.91 rad/s, and the folded tab's 121-point curve.
+//! - [`breakwater`] is treatment 27's drawing (PRD §52, Atlas `volumeArt`
+//!   `ix = 11`): a 392 × 116 px Japanese woodblock plate with a dyed sun at
+//!   `(263 + 22F, 34 + 4F)`, six crests in the deep ink with four paper arcs
+//!   each, a two-row foreground sea sliding at 0.9 rad/s, and the folded tab's
+//!   sun and `1 + C` sine lines.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -189,6 +194,9 @@ pub(crate) mod afterimage;
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
+/// Treatment 27's breakwater: the dyed sun, six paper-arc crests, sliding
+/// foreground sea and folded sun with sine lines (#1991).
+pub(crate) mod breakwater;
 /// Treatment 18's broadside: the dyed disc, the cross diagonal wedges, the
 /// shard group and the folded shards (#1946).
 pub(crate) mod broadside;
