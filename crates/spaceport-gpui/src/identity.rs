@@ -235,6 +235,13 @@
 //!   in `C`'s housing and `F`'s arrangement, the oversized host and ordinal and
 //!   a barber pole scrolling at 19 units a second; its folded tab is a silent
 //!   strip with the same beads at 1.24 and a title capped at 119 units.
+//! - [`inspector`] is treatment 44's drawing (Atlas `vintageArt` `i = 8`): a
+//!   345 × 98 px NeXTSTEP inspector with a black panel, an 80 × 80 application
+//!   tile carrying the desktop icon, a close box, a grey right recess, a white
+//!   host plate, a 6 × 3 yellow status light stepping along the tile's base,
+//!   the centred project, oversized host and fitted ordinal; its folded tab is
+//!   a 25 × 26 tile bevel with a close box and a title column capped at 123
+//!   units.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -329,6 +336,10 @@ pub(crate) mod hash;
 /// Treatment 26's herbarium: the 1150 speckles, the fan of fronds, the swaying
 /// sprig and the folded tab's stems (#1990).
 pub(crate) mod herbarium;
+/// Treatment 44's Inspector: the 345 × 98 black panel, application tile,
+/// desktop icon, close box, recess, white host plate, status light and folded
+/// tile strip (#2027).
+pub(crate) mod inspector;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;
