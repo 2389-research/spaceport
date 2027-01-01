@@ -384,8 +384,8 @@ fn the_housings_pin_the_four_cuts_about_the_sign() {
         interchange::square(centre, radius),
         [(15., 12.), (71., 12.), (71., 68.), (15., 68.)]
     );
-    // C = 2 is burst(43, 40, 4, 28·.56, 28): eight vertices at i·π/4 alternating
-    // the inner radius 15.68 and the outer 28.
+    // C = 2 is burst(43, 40, 4, 28·.56, 28): eight vertices at i·π/4, the
+    // outer radius 28 on even i and the inner 15.68 on odd i.
     check_burst(centre, radius);
     assert!((radius * interchange::BURST_INNER - 15.68).abs() < 1e-3);
     // C = 3 adds the paper ring at r·.83, r·.095 wide: 23.24 at 2.66.
@@ -407,16 +407,17 @@ fn the_housings_pin_the_four_cuts_about_the_sign() {
 }
 
 /// Checks the `C` = 2 burst's eight vertices against the Atlas
-/// `burst(x, y, 4, r·.56, r)`: alternating radii at `i · π / 4` from angle zero.
+/// `burst(x, y, 4, r·.56, r)`: `i · π / 4` from angle zero, the outer radius
+/// `r` on even `i` and the inner `r·.56` on odd `i` (`i % 2 ? a : b`).
 fn check_burst(centre: (f32, f32), radius: f32) {
     let burst = interchange::burst(centre, radius);
     assert_eq!(burst.len(), 2 * interchange::BURST_POINTS);
     for (index, &(x, y)) in burst.iter().enumerate() {
         let (dx, dy) = (x - centre.0, y - centre.1);
         let want = if index % 2 == 0 {
-            radius * interchange::BURST_INNER
-        } else {
             radius
+        } else {
+            radius * interchange::BURST_INNER
         };
         let out = (dx * dx + dy * dy).sqrt();
         assert!((out - want).abs() < 1e-3, "{index}: {out} against {want}");
