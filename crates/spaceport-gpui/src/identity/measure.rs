@@ -41,6 +41,7 @@ use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
 use super::flyback;
 use super::gridline;
+use super::herbarium;
 use super::interchange;
 use super::international;
 use super::orrery;
@@ -362,8 +363,9 @@ fn expanded_project_room(
 /// wayfinding plate whose 85 px lead and 86 px ordinal box leave 228 px,
 /// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
 /// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
-/// plate whose 144 px text lead and 34 px trailing margin leave 208 px
-/// (PRD §26–§50, LY-01).
+/// plate whose 144 px text lead and 34 px trailing margin leave 208 px or
+/// Herbarium's 374 × 114 botanical plate whose 18 px text lead and 163 px
+/// trailing margin leave 193 px (PRD §26–§51, LY-01).
 /// Fit the expanded project row into `project_room`: Sprite measures titles in
 /// whole bitmap cells where it can (falling back to the shaped advance),
 /// Departures sets the project in fixed cells (PRD §34), and every other style
@@ -649,9 +651,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// Interchange's wayfinding plate and its tab's 26 px sign box on the 28-unit
 /// mini canvas, Flyback's chronograph plate and its tab's 26 px watch box,
 /// Contact Sheet's film plate and its tab's 26 px landscape box, Patchbay's
-/// modular plate and its tab's 26 px socket box or Phase Portrait's
-/// oscilloscope plate and its tab's 26 px scope box, which stay on the physical
-/// left in every locale (PRD §27–§50).
+/// modular plate and its tab's 26 px socket box, Phase Portrait's
+/// oscilloscope plate and its tab's 26 px scope box or Herbarium's botanical
+/// plate and its tab's 26 px botanical box, which stay on the physical left
+/// in every locale (PRD §27–§51).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -705,6 +708,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
         (Style::PhasePortrait, Density::Expanded) => phaseportrait::art_box(rect),
         (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
+        (Style::Herbarium, Density::Expanded) => herbarium::art_box(rect),
+        (Style::Herbarium, Density::Tab) => herbarium::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         _ => {
