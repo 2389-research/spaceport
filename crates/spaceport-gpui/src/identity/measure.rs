@@ -42,6 +42,7 @@ use super::exlibris;
 use super::flyback;
 use super::gridline;
 use super::interchange;
+use super::international;
 use super::orrery;
 use super::patchbay;
 use super::pennant;
@@ -296,7 +297,9 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// The room the expanded plate's project line may use: Waybill's whole main
 /// zone (the host row keeps the room the symbol and its gap leaves),
 /// Interchange's mono row clear of the ordinal's own box at x = 313 with the
-/// pane's code beside the project, or every other treatment's host column.
+/// pane's code beside the project, International's lower row clear of the
+/// registration bar and the code beside it (PRD §42), or every other
+/// treatment's host column.
 fn expanded_project_room(
     style: Style,
     metrics: Metrics,
@@ -316,6 +319,17 @@ fn expanded_project_room(
                     (inputs.advance)(Role::Code, &part.shaped(), inputs.text_size) + metrics.gap
                 });
             (code <= mono).then_some(mono - code)
+        }
+        Style::International => {
+            let lower = international::lower_room();
+            let code = display
+                .line
+                .iter()
+                .find(|part| part.role == Role::Code)
+                .map_or(0., |part| {
+                    (inputs.advance)(Role::Code, &part.shaped(), inputs.text_size) + metrics.gap
+                });
+            (code <= lower).then(|| (lower - code).max(0.))
         }
         _ => Some(room),
     }
@@ -435,6 +449,10 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         if !fit_interchange(&mut display, room, inputs) {
             return None;
         }
+    } else if style == Style::International {
+        if !fit_international(&mut display, room, inputs) {
+            return None;
+        }
     } else if !fit_line(&mut display.line, room, metrics, inputs) {
         return None;
     }
@@ -516,6 +534,11 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
         } else {
             content + 2. * style.pad() + band
         };
+    }
+    if style == Style::International {
+        let content =
+            international::host_size(text_size) + style.project_size(text_size) + metrics.gap;
+        return metrics.height.max(content + 2. * style.pad());
     }
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
     let standard = content + 2. * style.pad();
@@ -645,6 +668,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
         (Style::PhasePortrait, Density::Expanded) => phaseportrait::art_box(rect),
         (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
+        (Style::International, Density::Expanded) => international::art_box(rect),
+        (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
@@ -763,6 +788,35 @@ fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
     };
     (inputs.advance)(role, &sample.shaped(), inputs.text_size)
         - (inputs.advance)(role, "a", inputs.text_size)
+}
+
+/// International's oversized host fitted to `room` at [`international::host_size`]
+/// with the window's own shaping: its ordinal lives on the dye block and its
+/// code in the lower row, so only the headline is elided here (PRD §42,
+/// AX-02). A host that cannot fit even elided folds the badge to its tab
+/// rather than dropping the headline.
+fn fit_international(display: &mut Display, room: f32, inputs: &Inputs<'_>) -> bool {
+    let size = international::host_size(inputs.text_size);
+    let Some(index) = display.line.iter().position(|part| part.role == Role::Host) else {
+        return true;
+    };
+    let shaped = |part: &Part| (inputs.advance)(Role::Host, &part.shaped(), size);
+    if shaped(&display.line[index]) <= room {
+        return true;
+    }
+    let sample = Part {
+        role: Role::Host,
+        text: "a".to_owned(),
+    };
+    let overhead = (inputs.advance)(Role::Host, &sample.shaped(), size)
+        - (inputs.advance)(Role::Host, "a", size);
+    let budget = (room - overhead).max(0.);
+    let fitted = elide(&display.line[index].text, budget, inputs, Role::Host, size);
+    if fitted.is_empty() {
+        return false;
+    }
+    display.line[index].text = fitted;
+    shaped(&display.line[index]) <= room
 }
 
 /// `text` cut to fit `room`, between grapheme clusters and marked with an

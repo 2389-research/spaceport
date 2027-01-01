@@ -236,7 +236,7 @@ fn waterfall_is_style_ten_and_keeps_its_own_lead_trail_and_pad() {
     // are their own: 11 is Ex Libris, 12 is Gridline, 13 is Truss, 14 is Rose
     // Window, 15 is Cassette, 16 is Primary, 20 is Afterimage, 21 is
     // Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
-    // 17–19 are not drawn yet.
+    // 17 is International, 18 is Broadside and 19 is not drawn yet.
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
@@ -245,6 +245,7 @@ fn waterfall_is_style_ten_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
     assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
     assert_eq!(Style::of(Treatment::new(21).unwrap()), Style::Interchange);
     assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
