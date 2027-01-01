@@ -533,9 +533,9 @@ fn the_folded_tab_pins_the_mini_case() {
 fn bower_is_style_twenty_eight_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 28 is Bower; 25 stays Phase Portrait, 26 is Herbarium and 27
     // is Breakwater, the sibling before it. 36 is WindowShade (D4's first) and
-    // 37 still falls back to Callsign. The issue's sibling list
-    // reads "26 → Bower", an off-by-one slip for the treatment beside Bower:
-    // `Style::of(26)` is Herbarium.
+    // 37 and 38 fall back to Callsign and 39 is Tracker. The issue's sibling
+    // list reads "26 → Bower", an off-by-one slip for the treatment beside
+    // Bower: `Style::of(26)` is Herbarium.
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
@@ -547,6 +547,7 @@ fn bower_is_style_twenty_eight_and_keeps_its_own_lead_trail_and_pad() {
         Style::of(Treatment::new(37).unwrap()),
         Style::NetworkNeighbor
     );
+    assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::Bower.metrics(Density::Expanded), bower::EXPANDED);
     assert_eq!(Style::Bower.stub(), 0.);
     assert_eq!(Style::Bower.project_size(16.), 16. * 2.125);

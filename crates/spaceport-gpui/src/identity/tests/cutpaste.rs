@@ -526,8 +526,8 @@ fn the_underline_flexes_at_two_radians_a_second() {
 #[test]
 fn cutpaste_is_style_thirty_two_and_pins_the_sibling_fallbacks() {
     // Treatment 32 is Cut & Paste; 29 and 30 are Gold Seam and Fair Isle, 26
-    // stays Herbarium, 25 stays Phase Portrait, 36 is WindowShade and 37 keeps
-    // Callsign.
+    // stays Herbarium, 25 stays Phase Portrait, 36 is WindowShade, 37 and 38
+    // keep Callsign and 39 is Tracker.
     // The issue's sibling list reads "26 → Cut & Paste", an off-by-one slip:
     // `Style::of(26)` is Herbarium, the sibling of 32 is 31 (not drawn by this
     // build yet).
@@ -544,6 +544,7 @@ fn cutpaste_is_style_thirty_two_and_pins_the_sibling_fallbacks() {
         Style::of(Treatment::new(37).unwrap()),
         Style::NetworkNeighbor
     );
+    assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
     assert_eq!(
         Style::CutPaste.metrics(Density::Expanded),

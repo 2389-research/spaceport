@@ -237,6 +237,13 @@
 //!   and a travelling data block; its folded tab is a rolled-up strip with the
 //!   primary icon over its 22-unit light well, the key from x = 28 and a
 //!   reserved right bevel.
+//! - [`tracker`] is treatment 39's drawing (D4.39, Atlas `vintageArt` `i = 3`):
+//!   a 326 × 100 px BeOS plate whose asymmetric dyed tab carries the host, a
+//!   beveled depth square and a stepped depth gadget above a wider recessed
+//!   document holding the desktop icon, the project and the ordinal, with three
+//!   corner rules and a 4 × 13 three-bar activity meter that steps at 4 rad/s;
+//!   its folded tab is the dyed strip with a 23 × 26 object well, the mini icon
+//!   and the trailing depth gadget.
 //! - [`pinstripe`] is treatment 40's drawing (D3.40, Atlas `vintageArt`
 //!   `i = 4`): a 370 × 113 px Mac OS X 10.0 pinstriped sheet with a three-stop
 //!   title ramp and its white rules, three glass lamps, a polished glass tab
@@ -446,6 +453,9 @@ mod tests;
 /// MT-02's governor diagnostic: the rung changes and frame costs a native trace
 /// reads, bounded and off unless that build asks for them (#1850).
 pub(crate) mod trace;
+/// Treatment 39's Tracker: the asymmetric dyed tab, its depth squares, the
+/// recessed document, desktop icon and three-bar activity meter (#2022).
+pub(crate) mod tracker;
 /// Treatment 13's truss: the four isometric plates, their hatching and the
 /// folded stacked diamonds (#1845).
 pub(crate) mod truss;

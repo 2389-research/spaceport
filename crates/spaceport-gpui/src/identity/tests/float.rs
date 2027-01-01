@@ -774,7 +774,8 @@ fn the_primitive_bound_covers_every_plate() {
 fn float_is_style_thirty_one_and_pins_the_sibling_fallbacks() {
     // Treatment 31 is Float; 26 Herbarium, 27 Breakwater, 28 Bower, 29 Gold
     // Seam, 30 Fair Isle, 32 Cut & Paste, 33 Palace, 34 Two Pass and 35 Raster
-    // Rush and 36 WindowShade are their own, and 37 falls back to Callsign.
+    // Rush and 36 WindowShade are their own, 37 and 38 fall back to Callsign
+    // and 39 is Tracker.
     assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Float);
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
@@ -790,6 +791,7 @@ fn float_is_style_thirty_one_and_pins_the_sibling_fallbacks() {
         Style::of(Treatment::new(37).unwrap()),
         Style::NetworkNeighbor
     );
+    assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }
