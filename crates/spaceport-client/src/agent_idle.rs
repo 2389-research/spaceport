@@ -72,12 +72,12 @@ struct Agent {
     kind: Option<String>,
     status: AgentStatus,
     sequence: u64,
-    revision: u64,
+    seen: bool,
     idle: Option<IdleObservation>,
 }
 
 impl Agent {
-    fn observe(&mut self, next: &ClientShellAgent, revision: u64, now_ms: u64, continuous: bool) {
+    fn observe(&mut self, next: &ClientShellAgent, now_ms: u64, continuous: bool) {
         let name = crate::text::agent_name(next);
         let same_agent = self.name == name && self.kind == next.agent;
         if !same_agent || self.status != next.agent_status || self.sequence != next.state_change_seq
@@ -111,7 +111,7 @@ impl Agent {
         }
         self.sequence = next.state_change_seq;
         self.status = next.agent_status;
-        self.revision = revision;
+        self.seen = true;
     }
 }
 
@@ -159,19 +159,22 @@ impl IdleTracker {
                     kind: None,
                     status: AgentStatus::Unknown,
                     sequence: 0,
-                    revision: snapshot.revision,
+                    seen: false,
                     idle: None,
                 })
             };
-            previous.observe(next, snapshot.revision, now_ms, self.continuous);
+            previous.observe(next, now_ms, self.continuous);
         }
-        agents.retain(|_, agent| agent.revision == snapshot.revision);
+        // A new connection can reuse a revision even when panes disappeared.
+        agents.retain(|_, agent| std::mem::take(&mut agent.seen));
         self.revision = Some(snapshot.revision);
         self.continuous = true;
     }
 
     /// Preserve unchanged sequence evidence while ruling out a witnessed transition across the gap.
     pub fn interrupt(&mut self) {
+        // Herdr numbers snapshots per connection. Only agent sequences span connections.
+        self.revision = None;
         self.continuous = false;
     }
 
@@ -198,6 +201,12 @@ impl IdleTracker {
 
     pub fn get(&self, pane_id: &str) -> Option<IdleObservation> {
         self.agents.get(pane_id)?.idle
+    }
+
+    /// Only nonzero daemon sequences can order reports from different clients.
+    pub fn sequence(&self, pane_id: &str) -> Option<u64> {
+        let sequence = self.agents.get(pane_id)?.sequence;
+        (sequence != 0).then_some(sequence)
     }
 
     pub fn change(&self, pane_id: &str) -> Option<AgentChange> {

@@ -99,9 +99,10 @@ Only explicit disposable test fixtures may launch a test server.
   This covers `cli/control/observe.rs`, both `control/*/observe.rs` modules and the sidebar's section order.
   The native idle history check below also verifies `observe agents` across launches.
 - `cargo test --locked -p spaceport-client --lib agent_idle` covers idle timing in `crates/spaceport-client/src/agent_idle.rs`.
-  With an explicit Herdr test binary, `just test-live "$HERDR_TEST_BINARY"` includes `daemon_completion_status_live` for reported state changes.
+  With an explicit Herdr test binary, `just test-live "$HERDR_TEST_BINARY"` includes `daemon_completion_status_live` in `crates/spaceport-client/tests/live.rs`.
+  It checks reported state changes across a reconnect to the same daemon.
 - Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- connection::tests::idle_history sidebar::layout_tests::idle_age`.
-  This checks desktop restarts, identity, clock changes and saved observations in `src/connection/idle.rs`.
+  This checks desktop restarts, identity, clock changes and saved observations across clients in `src/connection/idle.rs`.
   Include `agent_sections quiet_agents agent_idle window::tab_strip::tests::idle_age` as extra test filters.
   These cover `sidebar/agents/sections.rs`, tab labels and `control/server/app/agent_idle.rs`.
   Set `HERDR_TEST_BASELINE_CAPTURE` to a private absolute directory for `HERDR_TEST_TMPDIR=/tmp just test-sidebar-routing` on macOS.
