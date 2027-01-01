@@ -81,7 +81,7 @@ pub(crate) fn stock(wash: Wash, mode: ColorMode, hue: u32) -> Wash {
     let ground = match mode {
         ColorMode::Full => field_ink(wash.mark, mode, hue),
         ColorMode::Monochrome | ColorMode::Tinted => {
-            palette::blend(wash.mark, 0xffffff, MODE_STOCK_SHARE)
+            palette::blend(wash.mark, WHITE, MODE_STOCK_SHARE)
         }
     };
     Wash {

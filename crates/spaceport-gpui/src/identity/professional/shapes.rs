@@ -90,8 +90,9 @@ pub(crate) fn icon_object(form: u8) -> u8 {
     clamped_form(form)
 }
 
-/// The secondary machine's object: the Atlas `(id + 1) % 5`, which is never the
-/// primary's own, so collapse never swaps the two.
+/// The secondary machine's `who`: the Atlas `(id + 1) % 5`, which is never the
+/// primary's own, so collapse never swaps the two. Only the computer class
+/// reads it; the other classes draw [`icon_object`] (`F`) on both machines.
 pub(crate) fn secondary_form(form: u8) -> u8 {
     (clamped_form(form) + SECONDARY_AHEAD) % 5
 }
@@ -234,9 +235,10 @@ fn xmark(out: &mut Vec<Shape>, x: f32, y: f32) {
 
 /// The Atlas `winControls`' first control: the minimize bevel `bevel(x, y, 18,
 /// 17)` and its `rect(x + 4, y + 12, 8, 2, K)` bar. The folded tab keeps this
-/// one alone (PRD §66: "Retain one bevel on the right").
+/// one alone (PRD §66: "Retain one bevel on the right"). The Atlas `bevel`
+/// defaults its fill to `G` (`#c0c0c0`, [`SILVER`]), not the chassis `v`.
 fn minimize(out: &mut Vec<Shape>, x: f32, y: f32) {
-    bevel(out, x, y, CONTROL_BOX, CONTROL_HEIGHT, CHASSIS, false);
+    bevel(out, x, y, CONTROL_BOX, CONTROL_HEIGHT, SILVER, false);
     rect(
         out,
         x + CONTROL_BAR_LEFT,
@@ -257,7 +259,7 @@ fn win_controls(out: &mut Vec<Shape>, x: f32, y: f32) {
         y,
         CONTROL_BOX,
         CONTROL_HEIGHT,
-        CHASSIS,
+        SILVER,
         false,
     );
     edge(
@@ -283,7 +285,7 @@ fn win_controls(out: &mut Vec<Shape>, x: f32, y: f32) {
         y,
         CLOSE_BOX,
         CONTROL_HEIGHT,
-        CHASSIS,
+        SILVER,
         false,
     );
     xmark(out, x + XMARK_LEFT, y + XMARK_TOP);
@@ -584,24 +586,27 @@ fn rawpalm(out: &mut Vec<Shape>, x: f32, y: f32, r: f32, col: u32, who: u8) {
 }
 
 /// The Atlas `desktopIcon(f, x, y, z, who)` for the fixed bank `B = 0`:
-/// `kind = (0 + C) % 4` selects the class and `who` the object.
-fn desktop_icon(out: &mut Vec<Shape>, cut: u8, form: u8, x: f32, y: f32, z: f32) {
-    let who = icon_object(form);
+/// `kind = (0 + C) % 4` selects the class. The Atlas forwards `who` to
+/// `rawcomputer` alone; `rawdiskette`, `rawprogram` and `rawpalm` take no `who`
+/// and branch on the session's own `id` (= `F`), so a secondary machine only
+/// changes its body when the class is the computer.
+fn desktop_icon(out: &mut Vec<Shape>, cut: u8, form: u8, who: u8, x: f32, y: f32, z: f32) {
+    let object = icon_object(form);
     match icon_class(cut) {
         0 => rawcomputer(out, x - 10.8 * z, y - 10.8 * z, z * 0.9, who),
-        1 => rawdiskette(out, x, y, z, who),
-        2 => rawprogram(out, x, y, z, who),
+        1 => rawdiskette(out, x, y, z, object),
+        2 => rawprogram(out, x, y, z, object),
         _ => {
             rect(out, x - 11. * z, y - 11. * z, 22. * z, 22. * z, WHITE);
-            rawpalm(out, x, y, z * 10., INK, who);
+            rawpalm(out, x, y, z * 10., INK, object);
         }
     }
 }
 
 /// The Atlas `computer(x, y, s, who)`: the bank-0 desktop icon centred at
 /// `(x + 12s, y + 12s)` and scaled by `s · 1.07`.
-fn computer(out: &mut Vec<Shape>, cut: u8, form: u8, x: f32, y: f32, s: f32) {
-    desktop_icon(out, cut, form, x + 12. * s, y + 12. * s, s * 1.07);
+fn computer(out: &mut Vec<Shape>, cut: u8, form: u8, who: u8, x: f32, y: f32, s: f32) {
+    desktop_icon(out, cut, form, who, x + 12. * s, y + 12. * s, s * 1.07);
 }
 
 /// The graduated title rail `rect(3, 3, width − 6, height)`: its two stops run
@@ -639,6 +644,7 @@ fn machines(out: &mut Vec<Shape>, form: u8, cut: u8, width: f32, top: f32) {
         out,
         cut,
         form,
+        form,
         width - PRIMARY_RIGHT,
         top + PRIMARY_TOP,
         PRIMARY_SCALE,
@@ -646,6 +652,7 @@ fn machines(out: &mut Vec<Shape>, form: u8, cut: u8, width: f32, top: f32) {
     computer(
         out,
         cut,
+        form,
         secondary_form(form),
         width - SECONDARY_RIGHT,
         top + SECONDARY_TOP,
@@ -751,7 +758,15 @@ pub(crate) fn expanded_shapes(
         WELL_HEIGHT,
         WELL,
     );
-    computer(&mut out, cut, form, ICON_LEFT, ICON_TOP + shift, ICON_SCALE);
+    computer(
+        &mut out,
+        cut,
+        form,
+        form,
+        ICON_LEFT,
+        ICON_TOP + shift,
+        ICON_SCALE,
+    );
     win_controls(&mut out, width - CONTROLS_RIGHT, CONTROLS_TOP + shift);
     document(&mut out, form, cut, text_size, width, elapsed);
     status_rail(&mut out, text_size);
@@ -793,6 +808,7 @@ pub(crate) fn tab_icon_shapes(form: u8, cut: u8) -> Vec<Shape> {
     computer(
         &mut out,
         cut,
+        form,
         form,
         MINI_ICON.0 - MINI_WELL_ORIGIN.0,
         MINI_ICON.1 - MINI_WELL_ORIGIN.1,

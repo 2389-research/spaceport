@@ -38,8 +38,11 @@
 //! **F** (`styleOf`) selects the primary machine or object and **C**
 //! (`cutOf`) the icon class, as in the Atlas `desktopIcon` bank `B = 0`
 //! (`kind = C % 4`: computer, diskette, program, palm). The secondary machine
-//! takes `(F + 1) mod 5` and never replaces the primary on collapse: the
-//! folded tab draws the primary alone. The detail seed **D** places nothing in
+//! takes `(F + 1) mod 5` as its `who` and never replaces the primary on
+//! collapse: the folded tab draws the primary alone. The Atlas forwards `who`
+//! to `rawcomputer` only — `rawdiskette`, `rawprogram` and `rawpalm` branch on
+//! the session's own `id` (= `F`) — so on a non-computer class the secondary
+//! machine draws the primary's object. The detail seed **D** places nothing in
 //! this branch. The Atlas calls `computer` without its `mono` flag in every
 //! call this branch makes, so the icon families always draw their colour
 //! bodies, and the mode ramps below are what neutralise them.
@@ -231,9 +234,10 @@ pub(crate) const ICON_TOP: f32 = 4.;
 pub(crate) const ICON_SCALE: f32 = 0.86;
 
 /// The three window controls `winControls(W − 63, 5)`: three 18 × 17 bevels
-/// 18 units apart, the minimize bar `rect(x + 4, y + 12, 8, 2)`, the maximize
-/// square `edge(x + 22, y + 4, 10, 9)` over `rect(x + 22, y + 5, 10, 1)` and
-/// the close cross `xmark(x + 43, y + 4)`.
+/// 18 units apart in the Atlas `bevel` default fill `G` ([`SILVER`]), the
+/// minimize bar `rect(x + 4, y + 12, 8, 2)`, the maximize square
+/// `edge(x + 22, y + 4, 10, 9)` over `rect(x + 22, y + 5, 10, 1)` and the
+/// close cross `xmark(x + 43, y + 4)`.
 pub(crate) const CONTROLS_RIGHT: f32 = 63.;
 pub(crate) const CONTROLS_TOP: f32 = 5.;
 pub(crate) const CONTROL_BOX: f32 = 18.;

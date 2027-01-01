@@ -504,20 +504,11 @@ fn the_professional_chassis_pins_the_bevel_title_controls_and_document() {
     // The icon well and the primary machine inside the title rail.
     assert!(has_rect(&rects, (5., 4., 23., 20., professional::WELL)));
     // The three window controls at (W − 63, 5) = (310, 5).
-    assert!(has_rect(
-        &rects,
-        (310., 5., 18., 17., professional::CHASSIS)
-    ));
+    assert!(has_rect(&rects, (310., 5., 18., 17., professional::SILVER)));
     assert!(has_rect(&rects, (314., 17., 8., 2., professional::INK)));
-    assert!(has_rect(
-        &rects,
-        (328., 5., 18., 17., professional::CHASSIS)
-    ));
+    assert!(has_rect(&rects, (328., 5., 18., 17., professional::SILVER)));
     assert!(has_rect(&rects, (332., 10., 10., 1., professional::INK)));
-    assert!(has_rect(
-        &rects,
-        (349., 5., 18., 17., professional::CHASSIS)
-    ));
+    assert!(has_rect(&rects, (349., 5., 18., 17., professional::SILVER)));
     // The white document, its nav strip and the three separator rules.
     assert!(has_rect(&rects, (4., 27., 365., 55., professional::WHITE)));
     assert!(has_rect(&rects, (4., 27., 7., 55., professional::NAV)));
@@ -718,10 +709,7 @@ fn the_folded_strip_pins_the_title_well_and_the_one_control() {
     assert!(has_rect(&rects, (0., 0., 148., 32., professional::CHASSIS)));
     assert!(has_rect(&rects, (8., 3., 26., 26., professional::WELL)));
     // One control bevel on the right: bevel(W − 8 − 18, 7, 18, 17) and its bar.
-    assert!(has_rect(
-        &rects,
-        (122., 7., 18., 17., professional::CHASSIS)
-    ));
+    assert!(has_rect(&rects, (122., 7., 18., 17., professional::SILVER)));
     assert!(has_rect(&rects, (126., 19., 8., 2., professional::INK)));
     // The graduated title fills the frame behind them.
     let rails: Vec<(f32, f32, f32, f32)> = shapes

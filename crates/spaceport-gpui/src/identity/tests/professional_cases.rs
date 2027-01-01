@@ -446,3 +446,48 @@ fn professional_continuity_keeps_the_owners_art_across_the_window() {
     );
     assert_eq!(shape_at(inputs.form, inputs.cut, Density::Tab, 0.), folded);
 }
+
+#[test]
+fn a_secondary_machine_of_a_non_computer_class_keeps_the_primary_object() {
+    // The Atlas `desktopIcon` forwards `who` to `rawcomputer` alone: its
+    // `rawdiskette`, `rawprogram` and `rawpalm` take no `who` and branch on the
+    // session's own `id` (= F). So on a non-computer class the secondary
+    // machine draws the primary's object: with F = 0 the diskette and the
+    // program are rectangle-only, never object 1's discs.
+    let secondary = (
+        professional::PLATE_WIDTH - professional::SECONDARY_RIGHT
+            + 12. * professional::SECONDARY_SCALE,
+        professional::document_top(professional::LINE_SIZE)
+            + professional::SECONDARY_TOP
+            + 12. * professional::SECONDARY_SCALE,
+    );
+    let discs_at_secondary = |form: u8, cut: u8| -> usize {
+        professional::expanded_shapes(
+            form,
+            cut,
+            professional::LINE_SIZE,
+            professional::PLATE_WIDTH,
+            professional::PLATE_HEIGHT,
+            0.,
+        )
+        .iter()
+        .filter(|shape| match shape {
+            professional::Shape::Disc { centre, .. } => {
+                (centre.0 - secondary.0).hypot(centre.1 - secondary.1) < 12.
+            }
+            _ => false,
+        })
+        .count()
+    };
+    for cut in [1u8, 2u8] {
+        assert_eq!(
+            discs_at_secondary(0, cut),
+            0,
+            "F = 0 draws no disc on the secondary of class {cut}"
+        );
+        assert!(
+            discs_at_secondary(1, cut) > 0,
+            "F = 1 draws the disc on the secondary of class {cut}"
+        );
+    }
+}
