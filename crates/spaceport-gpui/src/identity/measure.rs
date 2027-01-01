@@ -33,12 +33,14 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::broadside;
 use super::cassette;
+use super::contactsheet;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
 use super::flyback;
 use super::gridline;
 use super::orrery;
+use super::patchbay;
 use super::pennant;
 use super::primary;
 use super::punchcard;
@@ -530,10 +532,12 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// Libris's bookplate and its tab's 26 px seal box, Gridline's racing plate
 /// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
 /// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
-/// rosette box, Cassette's tape plate and its tab's 26 px reel box,
-/// Broadside's Constructivist plate and its tab's 26 px shard box or Flyback's
-/// chronograph plate and its tab's 26 px watch box, which stay on the physical
-/// left in every locale (PRD §27–§43, §47).
+/// rosette box, Cassette's tape plate and its tab's 26 px reel box, Primary's
+/// plate and its tab's 26 px study box, Broadside's Constructivist plate and
+/// its tab's 26 px shard box, Flyback's chronograph plate and its tab's 26 px
+/// watch box, Contact Sheet's film plate and its tab's 26 px landscape box or
+/// Patchbay's modular plate and its tab's 26 px socket box, which stay on the
+/// physical left in every locale (PRD §27–§41, §43, §47–§49).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -575,6 +579,10 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Broadside, Density::Tab) => broadside::tab_box(rect, metrics),
         (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
         (Style::Flyback, Density::Tab) => flyback::tab_box(rect, metrics),
+        (Style::ContactSheet, Density::Expanded) => contactsheet::art_box(rect),
+        (Style::ContactSheet, Density::Tab) => contactsheet::tab_box(rect, metrics),
+        (Style::Patchbay, Density::Expanded) => patchbay::art_box(rect),
+        (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
