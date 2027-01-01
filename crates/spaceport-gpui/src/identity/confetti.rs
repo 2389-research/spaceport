@@ -1,78 +1,108 @@
-// ABOUTME: Confetti's art (PRD §44): the 366 × 105 Memphis plate, its dot rail, paper label, zigzag and cropped disc.
-// ABOUTME: Data and plain geometry: constants, the five motifs, the four backings, the rim, the bounce and the folded tab.
+// ABOUTME: Confetti's art (Atlas volumeArt ix = 3, PRD §44): the 366 × 105 plate, its dot rail, tilted label, motif, backing and far end.
+// ABOUTME: Data and plain geometry: the Atlas field, inks, dots, label slabs, motifs, backings, bounce and folded tab.
 
-//! Treatment 19, Confetti (PRD §44): a 366 × 105 px Memphis Milano plate with
-//! square corners, a 70-unit left rail filled with dots, a slightly tilted
-//! paper label over the decorative field, a bob of `F`'s motif on `C`'s backing
-//! at (102, 39), and the far end reserved for a zigzag and a cropped second-ink
-//! disc.
+//! Treatment 19, Confetti (PRD §44): the Atlas `volumeArt()` branch
+//! `ix = 3` (`k = 18`, so the Atlas CSS class is `t18`), drawn in its own
+//! 366 × 105 canvas at one unit per logical pixel with square corners: Atlas
+//! `.folio.t18 { border-radius: 0 }` gives the expanded plate 0 px corners.
 //!
-//! The PRD's illustrated figure and the Spaceport-Session-Atlas prototype are
-//! not available in this checkout, so the geometry here is read from §44's
-//! text: the plate and rail sizes, the five `F` forms (a ringed circle, a
-//! six-point burst, nested tilted squares, an outlined triangle or paired
-//! dots), the four `C` cuts (plain ground, a contrasting square, three lines or
-//! a dark disc), the folded tab's 11-unit motif, and the 7-unit bounce about
-//! y = 39. Every other constant — the label's tilt, the dot pitch, the motif
-//! centre, the zigzag's pitch, the cropped disc's radius and the bounce rate —
-//! is this module's own design choice, recorded here so the drawing stays
-//! discoverable without the figure.
+//! The expanded plate follows the Atlas `if (ix === 3)` branch in order:
 //!
-//! The plate sits on a light paper field in both themes: Full colour lays 18%
-//! of the session dye into the `#f5f0e2` paper (`VS-05`'s family 16–35 rule:
-//! "Mix 18% A into light stock"), and Mono and Tinted derive the field and the
-//! paper label from the mapped dye so the tonal order — field, then the paler
-//! label — survives whichever colourway is on. The label is `#fefcf6` with 4%
-//! of the dye in Full colour and a hairline of the session dye around it, so it
-//! reads as a paper label on the field in every mode. `F`'s motif is drawn in
-//! the session dye on the field (or on `C`'s backing), its counters are the
-//! paper stock, and `C`'s square, lines and cropped disc take the second ink
-//! held to [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the field; the
-//! dark disc takes the deep ink `mix(dye, black, .68)`. The expanded words stand
-//! on the paper label rather than the field, so the project line and the host
-//! line take [`label_text`] and [`label_muted`], each held to
-//! [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the label's stock: MT-02's
-//! opaque step keeps the label while dropping the session's wash, and the
-//! reading's own text and muted inks are checked against the plate's ground
-//! alone. The label's height follows the word column ([`label_half_height`]) so
-//! both lines stay inside it at 200% text, capped so the tilted corners stay
-//! inside the plate.
+//! - the field fill: `mode ? P : id % 2 ? '#a4e8ea' : '#ffb1c8'`, so a lit
+//!   Mono or Tinted plate takes the paper `P` and Full colour takes the
+//!   literal studio pastel — odd `F` teal `#a4e8ea`, even `F` pink `#ffb1c8`;
+//! - the 70-unit left rail `box(0, 0, 70, H, Y)` in the yellow `Y`;
+//! - the dot field `dots(9, 6, 56, 96, 9, 1.7, F)`: eleven rows and seven
+//!   columns, odd rows inset 4.5, 77 ink dots of radius 1.7;
+//! - the cropped second-ink disc `disk(339, 79, 54, B)`, its right and foot
+//!   past the plate's edges;
+//! - six slanted ink lines `ln(215 + 18i, 0, 228 + 18i, 22, F, 3)`;
+//! - the tilted label `at(180, 50, −.035)`: two ink slabs
+//!   `box(−114, −32, 237, 78)` and `box(−119, −37, 234, 76)`, the paper face
+//!   `box(−116, −34, 228, 70)` in `L` (the paper `P`), and the two centred
+//!   words `center(name, −2, 0, 31, 'Jost', D, 219)` and
+//!   `center(detail, −3, 22, 16, 'Data', D, 216)` with baselines 22 apart;
+//! - the open zigzag `poly([[266, 81], [280, 59], [294, 76], [307, 55],
+//!   [321, 72], [336, 52], [351, 67]], null, Y, 5)`;
+//! - the motif `confetti(33, 39 + 7·sin(2t), 22)`: the backing first, then
+//!   the form, bouncing by 7 units about y = 39 at 2 radians a second.
 //!
-//! The fold and the rim: `F`'s motif is inverted against `C`'s backing — the
-//! dark dye of fixture 20's burst merges with the deep dark disc — so when the
-//! motif ink and the backing ink sit under the graphic floor, a rim in the
-//! reading's stock is drawn around the motif's own silhouette before the motif
-//! is painted. That is what keeps the burst and dark-disc pair's outer contour
-//! (PRD §44: "Review the burst and dark-disc pair for loss of its outer
-//! contour"). The rim is clipped to the backing's own shape ([`clip_to_rect`]):
-//! a solid square or dark disc covers the whole silhouette, while `C` 2's three
-//! thin bars take it only across the bars, so the stock rim never paints over
-//! the field. The folded tab draws the same `C` backing and the motif at radius
-//! 11 on the same field, leaving out the dot field, the zigzag and the cropped
-//! disc (PRD §44: "Draw the motif at radius 11 on the same backing. Leave out
-//! the field of dots"); the rim follows the same rule at the tab's own size.
+//! The folded tab draws the Atlas mini canvas `W = H = 28` in its 26 px art
+//! box, one canvas unit per `26 / 28` logical pixels (as Flyback's 28-unit
+//! mini does): `case 3: confetti(14, 14, 11)`, with the Atlas mini's square
+//! corners (`.folio.mini:is(.t15,.t16,.t17,.t18,.t22,.t31,.t33) {
+//! border-radius: 0 }`) and the app's 8 px leading inset and 32 px tall,
+//! 112..240 wide (148 by default) tab. No rail, dots, disc, lines, label or
+//! zigzag are drawn there.
 //!
-//! Motion: the motif bounces by [`BOUNCE`] units about y = [`MOTIF_Y`] (39) at
-//! [`BOUNCE_RATE`] radians a second, and stands at the midpoint y = 39 when a
-//! plate may not animate (ID-05, MT-02), at phase zero and in the folded tab
-//! (PRD §44: "Bounce the motif by 7 units about y=39. Freeze at the midpoint").
-//! `C`'s backing does not bounce, so the disc and the square stay put under the
-//! moving motif, and the painter reads [`scene_bounce`] for the plate's density
-//! and cadence.
+//! `confetti(x, y, r)` is the same for both densities: `C = 1` draws the
+//! `2r × 2r` square in `B`; `C = 2` three 3-unit ink lines `2r` long at
+//! `y ± .66r`; `C = 3` an ink disc of radius `1.2r`; and `F` draws `0` the
+//! accent disc with an ink ring of width `.16r`, `1` the six-point ink burst
+//! with its first point east and valleys at `.52r`, `2` two `.5`-radian
+//! squares (outer `.8r` ink, inner `.53r` yellow), `3` the accent triangle
+//! with its base on `y + r`, apex on `y − r` and a 2-unit ink stroke, or `4`
+//! the diagonal pair of `.57r` accent discs at `(x ± .4r, y ± .4r)` with
+//! 1.6-unit ink rings. `D` is not read: the branch draws from `F`, `C` and
+//! the clock alone.
 //!
-//! `D` is not read: the sheet draws this treatment from `F`, `C` and the clock
-//! alone, as its neighbours do. Nothing here reads a clock, a title or a
-//! palette to decide a form: the pure functions are pinned by `tests/confetti.rs`
-//! without a window. The painter is `confetti/paint.rs`.
+//! Inks follow the Atlas `volumeInk` for `k = 18`: the row is `#ffb5cf
+//! #161426 #16c9ba #7346db #ffe63b` (paper, ink, a, b, y) and `dark =
+//! lum(#ffb5cf) < .32` is false, so the study is light: `light = L = P`
+//! and `deep = D = F`. In Full colour `P = mix(#ffb5cf, dye, .18)`, `F =
+//! mix(#161426, dye, .11)`, `A = mix(dye, #16c9ba, .14)` (the Atlas
+//! `dark ? soft : dye` takes the dye on a light study), `B = mix(soft,
+//! #7346db, .22)` and `Y = mix(contour, #ffe63b, .45)`, where `soft = mix(dye,
+//! white, .52)` and `contour` is the reading's second ink (as Flyback's
+//! `accent_ink`). Each study stop is mapped through `mode_stop` into Mono's
+//! neutral ramp or Tinted's hue ramp before the blend, so a monochrome plate
+//! carries no hue; `k = 18` is not in the Atlas theme-nudge list `[15, 16,
+//! 20, 24, 30]`, so no nudge applies.
+//!
+//! AX-02 keeps four things the Atlas canvas does not have:
+//!
+//! - the expanded words stand on the label's paper face and take
+//!   [`label_text`] and [`label_muted`] held to
+//!   [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over that face, where the Atlas
+//!   draws both lines in `D` (= `F`) with no floor;
+//! - the paper `P` is `Reading`'s own stock, so the shared contrast pass may
+//!   lift it (and the dye) until the plate's inks read: the raw Atlas mix is
+//!   [`paper`] and the painted paper is `reading.stock`;
+//! - the burst and the nested squares over an ink backing (`C = 2`'s bars and
+//!   `C = 3`'s disc, both `F`) are the same ink at 1:1, so the motif would
+//!   lose its outer contour; those two forms keep a paper rim
+//!   ([`rim_width`] units, clipped to `C = 2`'s bars) where the Atlas pair
+//!   genuinely fails [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST). The
+//!   other forms keep their accent fill inside the ink contour; the pastel
+//!   stops `A` and `B` are painted as the branch draws them, and `Y` takes
+//!   the graphic floor against the ink `F` whose dots and inner square stand
+//!   on it (the floor only moves a `Y` that fails, as a tint ramp can leave
+//!   it). The reading's edge answers at least one side at the graphic floor,
+//!   as a pastel paper on a dark page leaves no grey clearing both;
+//! - the Atlas's `name` is the model's `display.project`; its `detail` is
+//!   the model's own host line parts (host, ordinal and code) rather than
+//!   `host + '  #' + num`. One 219 px column — the Atlas project maximum —
+//!   centred at x = 178 holds both lines: [`TEXT_LEAD`] is 68.5 px, the
+//!   trailing room 78.5 px, and [`EXPANDED`]'s gap is `22 − 16 = 6`. The
+//!   column is centred horizontally and anchored to the label face's centre
+//!   in plate pixels. GPUI 0.3 cannot rotate shaped glyphs, so the words stay
+//!   horizontal inside the tilted face. At 200% text the plate grows until
+//!   the face's scaled 70-unit height, less the tilt's rise, holds the column
+//!   with [`LABEL_V_PAD`] to spare (AX-02).
+//!
+//! Motion: the motif bounces by [`BOUNCE`] units about y = [`MOTIF_Y`] (39)
+//! at [`BOUNCE_RATE`] radians a second, and stands at y = 39 where a plate may
+//! not animate (ID-05, MT-02), at phase zero and in the folded tab. The
+//! painter is `confetti/paint.rs`.
 
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use spaceport_settings::ColorMode;
 use spaceport_settings::contrast::{ink_on_chrome, ratio};
+use spaceport_settings::{ColorMode, Tint};
 
 use super::display::{Density, Metrics};
-use super::measure::{Rect, body_height};
+use super::measure::Rect;
 use super::palette::{self, Reading, Wash};
 
 mod paint;
@@ -82,36 +112,51 @@ pub(crate) use paint::body;
 /// The treatment ID Confetti draws (PRD §44).
 pub(crate) const TREATMENT: u8 = 19;
 
-/// The size the project line is shaped at, against the body's `text_size`:
-/// 1.7 times the body, so the fitted room and the painted words agree. The
-/// PRD's figure is unavailable, so this is the study's own proportion.
-pub(crate) const PROJECT_SCALE: f32 = 1.7;
+/// The Atlas lower line's 16 px against the project's 31 px: the project
+/// draws at `31 / 16 = 1.9375` times the body (Atlas `center(name, −2, 0, 31,
+/// 'Jost', D, 219)`, `center(detail, −3, 22, 16, 'Data', D, 216)`).
+pub(crate) const PROJECT_SIZE: f32 = 31.;
+pub(crate) const DETAIL_SIZE: f32 = 16.;
+pub(crate) const PROJECT_SCALE: f32 = PROJECT_SIZE / DETAIL_SIZE;
 
-/// The room the text column takes from the plate's leading edge: the 70-unit
-/// rail, the 52-unit motif backing and the 6-unit gaps leave 134, and the
-/// paper label pads the text 8 units further in.
-pub(crate) const TEXT_LEAD: f32 = RAIL_WIDTH + 72.;
+/// The two lines' Atlas baselines are 22 px apart and the lower line is
+/// [`DETAIL_SIZE`] tall, so the gap between their line boxes is `22 − 16 = 6`
+/// (Atlas y = 0 and y = 22 in the label's frame).
+pub(crate) const BASELINE_SPAN: f32 = 22.;
+pub(crate) const LINE_GAP: f32 = BASELINE_SPAN - DETAIL_SIZE;
 
-/// The room the expanded plate keeps clear at its trailing edge: the far end's
-/// 68 units (the zigzag and the cropped disc) and the paper label's 8-unit pad.
-pub(crate) const TEXT_TRAIL: f32 = 76.;
+/// The one centred text column: the Atlas project maximum 219 px, centred at
+/// x = 178 (`180 − 2`), spanning 68.5..287.5 inside the 228-unit label face
+/// (x = 64..292 in the plate's canvas), leaving 68.5 px lead and 78.5 px trail.
+pub(crate) const TEXT_COLUMN_WIDTH: f32 = 219.;
+pub(crate) const TEXT_CENTRE_X: f32 = 178.;
+pub(crate) const TEXT_LEAD: f32 = TEXT_CENTRE_X - TEXT_COLUMN_WIDTH / 2.;
+pub(crate) const TEXT_TRAIL: f32 = PLATE_WIDTH - TEXT_CENTRE_X - TEXT_COLUMN_WIDTH / 2.;
 
 /// The padding the expanded plate keeps above and below its two lines when it
-/// grows, so a plate grown for larger text never clips them (AX-02).
+/// grows (AX-02).
 pub(crate) const V_PAD: f32 = 12.;
+
+/// The vertical breathing room inside the label face at 200% text (AX-02).
+pub(crate) const LABEL_V_PAD: f32 = 2.;
 
 /// The plate's 1 px border, which insets the art canvas.
 pub(crate) const BORDER: f32 = 1.;
 
-/// Confetti's expanded plate: 366 × 105, square corners like the wave's study
-/// plate, a 6 px line gap and no mark beside the text, because the dots, the
-/// motif, the label and the far end are the plate's own canvas (PRD §44). The
-/// width is fixed, so the narrowest and widest plates are one.
+/// The plate's expanded corners: square (Atlas `k = 18` is `t18`, and
+/// `.folio.t18 { border-radius: 0 }`).
+pub(crate) const CORNER_LEFT: f32 = 0.;
+pub(crate) const CORNER_RIGHT: f32 = 0.;
+
+/// Confetti's expanded plate: 366 × 105, the Atlas square corners, the 6 px
+/// line gap and no mark beside the text, because the rail, label, zigzag and
+/// motif are the plate's own canvas. The width is fixed, so the narrowest and
+/// widest plates are one.
 pub(crate) const EXPANDED: Metrics = Metrics {
-    corners_bottom_right: 0.,
-    corners_left: 0.,
-    corners_right: 0.,
-    gap: 6.,
+    corners_bottom_right: CORNER_RIGHT,
+    corners_left: CORNER_LEFT,
+    corners_right: CORNER_RIGHT,
+    gap: LINE_GAP,
     height: PLATE_HEIGHT,
     inset: TEXT_LEAD,
     mark: 0.,
@@ -121,13 +166,14 @@ pub(crate) const EXPANDED: Metrics = Metrics {
     widest: PLATE_WIDTH,
 };
 
-/// Confetti's folded tab: 32 px tall, square corners like the plate, with the
-/// 26 px motif box leading the initials, host, ordinal and code (PRD §44:
-/// "Draw the motif at radius 11 on the same backing").
+/// Confetti's folded tab: 32 px tall, the Atlas mini's square corners
+/// (`.folio.mini:is(.t15,.t16,.t17,.t18,.t22,.t31,.t33) { border-radius: 0 }`),
+/// the app's 8 px leading inset and the 26 px art box in which the 28-unit
+/// mini canvas is scaled.
 pub(crate) const TAB: Metrics = Metrics {
-    corners_bottom_right: 0.,
-    corners_left: 0.,
-    corners_right: 0.,
+    corners_bottom_right: TAB_CORNER,
+    corners_left: TAB_CORNER,
+    corners_right: TAB_CORNER,
     gap: 7.,
     height: 32.,
     inset: 8.,
@@ -138,145 +184,141 @@ pub(crate) const TAB: Metrics = Metrics {
     widest: 240.,
 };
 
+/// The Atlas `t18` mini's square corners (`.folio.t18 { border-radius: 0 }`).
+pub(crate) const TAB_CORNER: f32 = 0.;
+
 /// The plate the art canvas draws in: the plate's own size, so one canvas unit
-/// is one logical pixel on the fixed-width plate and the stretched height of a
-/// grown plate scales the art with it.
+/// is one logical pixel across the fixed 366 px width, and the stretched
+/// height of a grown plate scales the art's y with it.
 pub(crate) const PLATE_WIDTH: f32 = 366.;
 pub(crate) const PLATE_HEIGHT: f32 = 105.;
 pub(crate) const CANVAS_WIDTH: f32 = PLATE_WIDTH;
 pub(crate) const CANVAS_HEIGHT: f32 = PLATE_HEIGHT;
 
-/// The folded tab's 26 × 26 art box: the motif's mini canvas drawn at one unit
-/// per logical pixel, matching the neighbours' 26 px boxes.
-pub(crate) const TAB_BOX: f32 = 26.;
+/// The Atlas mini canvas (`W = mini ? 28 : …`) drawn in the tab's 26 px box.
+pub(crate) const TAB_BOX: f32 = 28.;
 
-/// The 70-unit left rail (PRD §44: "Fill the 70-unit left rail with dots").
+/// The 70-unit left rail (`box(0, 0, 70, H, Y)`).
 pub(crate) const RAIL_WIDTH: f32 = 70.;
 
-/// The dot field: five columns and seven rows on a 14-unit pitch, starting at
-/// (7, 8), with 3.5-unit dots, so the 70-unit rail is filled and every dot sits
-/// inside the plate's border.
-pub(crate) const DOT_COLUMNS: usize = 5;
-pub(crate) const DOT_ROWS: usize = 7;
+/// The dot field `dots(9, 6, 56, 96, 9, 1.7, F)`: 7 columns (i = 0..54 step 9)
+/// and 11 rows (j = 0..90 step 9), odd rows offset 4.5, radius 1.7.
+pub(crate) const DOT_COLUMNS: usize = 7;
+pub(crate) const DOT_ROWS: usize = 11;
 pub(crate) const DOTS: usize = DOT_COLUMNS * DOT_ROWS;
-pub(crate) const DOT_RADIUS: f32 = 3.5;
-pub(crate) const DOT_X: f32 = 7.;
-pub(crate) const DOT_Y: f32 = 8.;
-pub(crate) const DOT_PITCH_X: f32 = 14.;
-pub(crate) const DOT_PITCH_Y: f32 = 14.;
+pub(crate) const DOT_RADIUS: f32 = 1.7;
+pub(crate) const DOT_X: f32 = 9.;
+pub(crate) const DOT_Y: f32 = 6.;
+pub(crate) const DOT_PITCH: f32 = 9.;
 
-/// The motif's centre across the plate and its rest line: (102, 39). The 39 is
-/// PRD §44's bounce axis ("about y=39"); 102 puts the motif and its 26-unit
-/// backing in the 6-unit gap between the 70-unit rail and the paper label.
-pub(crate) const MOTIF_X: f32 = RAIL_WIDTH + 32.;
+/// The six slanted ink lines `ln(215 + 18i, 0, 228 + 18i, 22, F, 3)`.
+pub(crate) const STROKE_LINES: usize = 6;
+pub(crate) const LINE_X: f32 = 215.;
+pub(crate) const LINE_STEP: f32 = 18.;
+pub(crate) const LINE_SKEW: f32 = 13.;
+pub(crate) const LINE_HEIGHT: f32 = 22.;
+pub(crate) const LINE_STROKE: f32 = 3.;
+
+/// The motif's centre and rest line: (33, 39), the Atlas `confetti(33, 39 +
+/// 7·sin(2t), 22)`, and the folded tab's `confetti(14, 14, 11)`.
+pub(crate) const MOTIF_X: f32 = 33.;
 pub(crate) const MOTIF_Y: f32 = 39.;
+pub(crate) const TAB_CENTRE: (f32, f32) = (14., 14.);
 
-/// The bounce: 7 units about y = 39 at 1.4 radians a second (PRD §44 gives the
-/// distance, not the rate), standing at the midpoint y = 39 when a plate may
-/// not animate or is folded.
+/// The bounce: 7 units about y = 39 at 2 radians a second, standing at the
+/// midpoint y = 39 when a plate may not animate or is folded.
 pub(crate) const BOUNCE: f32 = 7.;
-pub(crate) const BOUNCE_RATE: f64 = 1.4;
+pub(crate) const BOUNCE_RATE: f64 = 2.;
 
-/// The motif's radius: 15 on the expanded plate and 11 in the folded tab (PRD
-/// §44: "Draw the motif at radius 11").
-pub(crate) const MOTIF_RADIUS: f32 = 15.;
+/// The motif's radius: 22 expanded, 11 in the folded tab.
+pub(crate) const MOTIF_RADIUS: f32 = 22.;
 pub(crate) const TAB_MOTIF_RADIUS: f32 = 11.;
 
-/// The `C` backing's half-extent about (102, 39): a 26-unit disc radius or a
-/// 52 × 52 square, which holds the 15-unit motif and its bounce and rim inside
-/// it on the expanded plate, and a 13-unit disc radius or 26 × 26 square in the
-/// tab.
-pub(crate) const BACKING: f32 = 26.;
-pub(crate) const TAB_BACKING: f32 = 13.;
+/// `C = 3`'s ink disc radius: `1.2r` (26.4 expanded, 13.2 in the tab).
+pub(crate) const DISC_RADIUS: f32 = 1.2;
 
-/// `C` 2's three lines: 52 units across the expanded backing at y = 39 − 14,
-/// 39 and 39 + 14, 3 units thick, or 26 units across the tab on an 8-unit pitch
-/// and 2 units thick.
-pub(crate) const LINE_PITCH: f32 = 14.;
+/// `C = 2`'s three lines: pitch `.66r` and 3-unit strokes.
+pub(crate) const LINE_PITCH: f32 = 0.66;
 pub(crate) const LINE_THICKNESS: f32 = 3.;
-pub(crate) const TAB_LINE_PITCH: f32 = 8.;
-pub(crate) const TAB_LINE_THICKNESS: f32 = 2.;
 
-/// The slightly tilted paper label over the decorative field: the text column's
-/// bounds plus an 8-unit pad on each side, x = 134..298, tilted −0.035 radians
-/// (about two degrees) about its centre across the plate, with a 1.5-unit
-/// hairline of the session dye around it. Its height follows the word column
-/// ([`label_half_height`]): [`LABEL_V_PAD`] pixels of padding above and below
-/// the two lines, capped so the tilted label stays [`LABEL_EDGE`] pixels inside
-/// the plate's 105-unit canvas.
-pub(crate) const LABEL_LEFT: f32 = 134.;
-pub(crate) const LABEL_RIGHT: f32 = 298.;
-pub(crate) const LABEL_V_PAD: f32 = 10.86;
-pub(crate) const LABEL_EDGE: f32 = 1.;
+/// The tilted label at `at(180, 50, −.035)`: two ink slabs and the paper face,
+/// each a local box in that frame.
+pub(crate) const LABEL_CENTRE: (f32, f32) = (180., 50.);
 pub(crate) const LABEL_TILT: f32 = -0.035;
-pub(crate) const LABEL_STROKE: f32 = 1.5;
+pub(crate) const LABEL_SLABS: [(f32, f32, f32, f32); 3] = [
+    (-114., -32., 237., 78.),
+    (-119., -37., 234., 76.),
+    (-116., -34., 228., 70.),
+];
+pub(crate) const LABEL_FACE_WIDTH: f32 = 228.;
+pub(crate) const LABEL_FACE_HEIGHT: f32 = 70.;
 
-/// The far end's zigzag: seven points from x = 304 on a 9-unit pitch, alternating
-/// y = 18 and y = 27, stroked 3 units wide in the session dye.
-pub(crate) const ZIGZAG_X: f32 = 304.;
-pub(crate) const ZIGZAG_STEP: f32 = 9.;
-pub(crate) const ZIGZAG: usize = 7;
-pub(crate) const ZIGZAG_TOP: f32 = 18.;
-pub(crate) const ZIGZAG_BOTTOM: f32 = 27.;
-pub(crate) const ZIGZAG_WIDTH: f32 = 3.;
+/// The far end's zigzag: seven explicit Atlas points, stroked 5 units wide in
+/// `Y`.
+pub(crate) const ZIGZAG: [(f32, f32); 7] = [
+    (266., 81.),
+    (280., 59.),
+    (294., 76.),
+    (307., 55.),
+    (321., 72.),
+    (336., 52.),
+    (351., 67.),
+];
+pub(crate) const ZIGZAG_WIDTH: f32 = 5.;
 
-/// The far end's cropped second-ink disc: a 24-unit radius disc centred on the
-/// plate's right edge at (366, 68), cropped by the art box at the right edge and
-/// clear of the label and the zigzag.
-pub(crate) const CROPPED_CENTRE: (f32, f32) = (366., 68.);
-pub(crate) const CROPPED_RADIUS: f32 = 24.;
+/// The cropped second-ink disc `disk(339, 79, 54, B)`.
+pub(crate) const CROPPED_CENTRE: (f32, f32) = (339., 79.);
+pub(crate) const CROPPED_RADIUS: f32 = 54.;
 
-/// How many points a disc is sampled into, as Ex Libris, Cassette and Rose
-/// Window sample theirs.
+/// How many points a disc is sampled into.
 pub(crate) const CIRCLE_SAMPLES: usize = 64;
 
-/// The five `F` forms' proportions of the motif's radius: the ringed circle's
-/// counter and inner dot, the burst's inner vertices and centre counter, the
-/// nested squares' outer half-diagonal, counter and inner half-sides, the
-/// outlined triangle's counter, and the paired dots' radius and offset.
-pub(crate) const RING_COUNTER: f32 = 0.625;
-pub(crate) const RING_INNER: f32 = 0.28;
-pub(crate) const BURST_INNER: f32 = 0.44;
-pub(crate) const BURST_COUNTER: f32 = 0.22;
-pub(crate) const SQUARE_HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
-pub(crate) const SQUARE_COUNTER: f32 = 0.47;
-pub(crate) const SQUARE_INNER: f32 = 0.28;
-pub(crate) const SQUARE_TILT: f32 = 0.3;
-pub(crate) const TRIANGLE_COUNTER: f32 = 0.66;
-pub(crate) const PAIR_RADIUS: f32 = 0.5;
-pub(crate) const PAIR_OFFSET: f32 = 0.5;
+/// The `F` forms' proportions of the motif's radius.
+pub(crate) const RING_STROKE: f32 = 0.16;
+pub(crate) const BURST_INNER: f32 = 0.52;
+pub(crate) const SQUARE_OUTER: f32 = 0.8;
+pub(crate) const SQUARE_INNER: f32 = 0.53;
+pub(crate) const SQUARE_TILT: f32 = 0.5;
+pub(crate) const TRIANGLE_STROKE: f32 = 2.;
+pub(crate) const PAIR_OFFSET: f32 = 0.4;
+pub(crate) const PAIR_RADIUS: f32 = 0.57;
+pub(crate) const PAIR_STROKE: f32 = 1.6;
 
-/// The rim drawn about the motif when its ink and `C`'s backing ink merge: 2
-/// units on the expanded plate (the 15-unit motif plus the 7-unit bounce plus
-/// the rim stays inside the 26-unit backing) and 1 unit in the 26 px tab.
-pub(crate) const RIM: f32 = 2.;
-pub(crate) const TAB_RIM: f32 = 1.;
+/// The rim kept only where the burst or the nested squares' outer ink stands
+/// on the same ink backing (`C = 2` or `C = 3`): 1 unit expanded, .5 in the
+/// tab, so the rim stays inside the `1.2r` disc even at the outer square's
+/// corners.
+pub(crate) const RIM: f32 = 1.;
+pub(crate) const TAB_RIM: f32 = 0.5;
 
-/// The light paper stocks: `#f5f0e2` for the decorative field and `#fefcf6` for
-/// the paper label.
-pub(crate) const PAPER: u32 = 0xF5F0E2;
-pub(crate) const LABEL_PAPER: u32 = 0xFEFCF6;
-/// How far the session dye mixes into the field and the label in Full colour:
-/// VS-05's 18% into light stock for the field, and 4% into the label so the
-/// two papers stay distinct.
+/// The Atlas `volumeInk` row for `k = 18`: paper, ink, a, b and y.
+pub(crate) const STUDY_PAPER: u32 = 0xFFB5CF;
+pub(crate) const STUDY_INK: u32 = 0x161426;
+pub(crate) const STUDY_A: u32 = 0x16C9BA;
+pub(crate) const STUDY_B: u32 = 0x7346DB;
+pub(crate) const STUDY_Y: u32 = 0xFFE63B;
+
+/// The Full-colour field's literal pastels: odd `F` teal, even `F` pink.
+pub(crate) const FIELD_ODD: u32 = 0xA4E8EA;
+pub(crate) const FIELD_EVEN: u32 = 0xFFB1C8;
+
+/// The `volumeInk` blends for `k = 18`: paper 18%, ink 11%, soft 52%, a 14%,
+/// b 22% and y 45%.
 pub(crate) const PAPER_DYE_SHARE: f32 = 0.18;
-pub(crate) const LABEL_DYE_SHARE: f32 = 0.04;
-/// How far the mapped dye mixes toward white for the field and the label in
-/// Mono and Tinted, keeping the label paler than the field in both.
-pub(crate) const MODE_FIELD_SHARE: f32 = 0.78;
-pub(crate) const MODE_LABEL_SHARE: f32 = 0.97;
-/// How far the deep ink mixes the dye toward black, the Atlas `deep`.
-pub(crate) const DEEP_SHARE: f32 = 0.68;
+pub(crate) const INK_DYE_SHARE: f32 = 0.11;
+pub(crate) const SOFT_SHARE: f32 = 0.52;
+pub(crate) const A_SHARE: f32 = 0.14;
+pub(crate) const B_SHARE: f32 = 0.22;
+pub(crate) const Y_SHARE: f32 = 0.45;
 
-/// The drawing operations one expanded plate paints at most: the 35 dots, `C`'s
-/// backing (at most three lines), a possible rim (clipped to at most three bars
-/// for the paired dots' two outlines, six fills), the motif (at most three
-/// fills with the rim), the zigzag, the cropped disc and the paper label's fill
-/// and hairline. An explicit bounded proxy, not a frame time: glyph
-/// rasterisation is the text system's cache and the native frame and GPU cost
-/// stays owed on #1384.
+/// The drawing operations one expanded plate paints at most: the field, the
+/// rail, 77 dots, the cropped disc, six lines, three label slabs, the zigzag,
+/// the worst backing (`C = 2`'s three bars), the clipped rim (three bars) and
+/// the nested squares' two fills. An explicit bounded proxy, not a frame time:
+/// glyph rasterisation is the text system's cache and the native frame and GPU
+/// cost stays owed on #1384.
 #[cfg(test)]
-pub(crate) const MAX_PRIMITIVES: usize = DOTS + 3 + 3 * 2 + 2 + 1 + 1 + 2;
+pub(crate) const MAX_PRIMITIVES: usize = DOTS + 1 + 1 + 1 + STROKE_LINES + 3 + 1 + 3 + 3 + 2;
 
 /// The form index `F` draws: zero outside the sheet's five forms.
 pub(crate) fn clamped_form(form: u8) -> u8 {
@@ -288,22 +330,18 @@ pub(crate) fn clamped_cut(cut: u8) -> u8 {
     if cut < 4 { cut } else { 0 }
 }
 
-/// Which of `F`'s five motifs the session hash draws (PRD §44: "F chooses a
-/// ringed circle, six-point burst, nested tilted squares, outlined triangle or
-/// paired dots").
+/// Which of `F`'s five motifs the session hash draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Form {
-    /// `F` = 0: a dyed disc with a stock counter ring and a dyed centre dot.
+    /// `F` = 0: an accent disc with an ink ring.
     RingedCircle,
-    /// `F` = 1: a six-point star with a stock centre counter.
+    /// `F` = 1: a six-point ink burst, its first point east.
     SixPointBurst,
-    /// `F` = 2: two squares tilted in opposite directions inside a stock
-    /// counter square.
+    /// `F` = 2: two `.5`-radian squares, ink outer and yellow inner.
     NestedTiltedSquares,
-    /// `F` = 3: an upward triangle drawn as a dyed outline around a stock
-    /// interior.
+    /// `F` = 3: an accent triangle with a 2-unit ink stroke.
     OutlinedTriangle,
-    /// `F` = 4: two dyed dots side by side.
+    /// `F` = 4: a diagonal pair of accent discs with ink rings.
     PairedDots,
 }
 
@@ -318,17 +356,16 @@ pub(crate) fn form_of(form: u8) -> Form {
     }
 }
 
-/// Which of `C`'s four backings stands behind the motif (PRD §44: "C selects
-/// plain ground, contrasting square, three lines or a dark disc").
+/// Which of `C`'s four backings stands behind the motif.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cut {
-    /// `C` = 0: the plate's own field, no backing shape.
+    /// `C` = 0: the plate's own ground, no backing shape.
     PlainGround,
-    /// `C` = 1: a contrasting square in the second ink.
+    /// `C` = 1: a `2r × 2r` square in `B`.
     ContrastingSquare,
-    /// `C` = 2: three lines in the second ink.
+    /// `C` = 2: three lines in `F`.
     ThreeLines,
-    /// `C` = 3: a dark disc in the deep ink.
+    /// `C` = 3: an ink disc of radius `1.2r`.
     DarkDisc,
 }
 
@@ -342,8 +379,7 @@ pub(crate) fn cut_of(cut: u8) -> Cut {
     }
 }
 
-/// The motif's radius at `density`: 15 on the expanded plate and 11 in the
-/// folded tab.
+/// The motif's radius at `density`: 22 expanded, 11 in the folded tab.
 pub(crate) fn motif_radius(density: Density) -> f32 {
     match density {
         Density::Expanded => MOTIF_RADIUS,
@@ -351,24 +387,28 @@ pub(crate) fn motif_radius(density: Density) -> f32 {
     }
 }
 
-/// The motif's centre at `density`: the expanded plate's (102, 39) or the tab's
-/// 26-unit box centre (13, 13).
+/// The motif's centre at `density`: the expanded plate's (33, 39) or the mini
+/// canvas's (14, 14).
 pub(crate) fn motif_centre(density: Density) -> (f32, f32) {
     match density {
         Density::Expanded => (MOTIF_X, MOTIF_Y),
-        Density::Tab => (TAB_BOX / 2., TAB_BOX / 2.),
+        Density::Tab => TAB_CENTRE,
     }
 }
 
-/// The `C` backing's half-extent at `density`: 26 expanded, 13 in the tab.
+/// The `C = 1` square's half-extent at `density`: the motif's radius.
+#[cfg(test)]
 pub(crate) fn backing_half(density: Density) -> f32 {
-    match density {
-        Density::Expanded => BACKING,
-        Density::Tab => TAB_BACKING,
-    }
+    motif_radius(density)
 }
 
-/// The rim's width at `density`: 2 expanded, 1 in the tab.
+/// The `C = 3` disc's radius at `density`: `1.2r`.
+#[cfg(test)]
+pub(crate) fn backing_disc_radius(density: Density) -> f32 {
+    motif_radius(density) * DISC_RADIUS
+}
+
+/// The rim's width at `density`: 1 expanded, .5 in the tab.
 pub(crate) fn rim_width(density: Density) -> f32 {
     match density {
         Density::Expanded => RIM,
@@ -376,15 +416,30 @@ pub(crate) fn rim_width(density: Density) -> f32 {
     }
 }
 
-/// The `index`-th dot of the left rail, row by row: five columns on a 14-unit
-/// pitch from (7, 8).
+/// The `index`-th dot of the left rail, row by row: seven columns on a
+/// 9-unit pitch from (9, 6), odd rows inset 4.5.
 pub(crate) fn dot(index: usize) -> (f32, f32) {
     let column = index % DOT_COLUMNS;
     let row = index / DOT_COLUMNS;
+    let inset = if row.is_multiple_of(2) {
+        0.
+    } else {
+        DOT_PITCH / 2.
+    };
     (
-        DOT_X + column as f32 * DOT_PITCH_X,
-        DOT_Y + row as f32 * DOT_PITCH_Y,
+        DOT_X + column as f32 * DOT_PITCH + inset,
+        DOT_Y + row as f32 * DOT_PITCH,
     )
+}
+
+/// The six slanted lines: `(215 + 18i, 0)` to `(228 + 18i, 22)` for `i = 0..6`.
+pub(crate) fn slanted_lines() -> [((f32, f32), (f32, f32)); STROKE_LINES] {
+    let mut lines = [((0., 0.), (0., 0.)); STROKE_LINES];
+    for (index, line) in lines.iter_mut().enumerate() {
+        let x = LINE_X + index as f32 * LINE_STEP;
+        *line = ((x, 0.), (x + LINE_SKEW, LINE_HEIGHT));
+    }
+    lines
 }
 
 /// A point at `radius` from `centre` in direction `angle`.
@@ -396,7 +451,7 @@ pub(crate) fn polar(centre: (f32, f32), radius: f32, angle: f32) -> (f32, f32) {
 }
 
 /// A circle about `centre` in the sheet's canvas, sampled [`CIRCLE_SAMPLES`]
-/// times from angle zero (as Ex Libris, Cassette and Rose Window sample).
+/// times from angle zero.
 pub(crate) fn circle(centre: (f32, f32), radius: f32) -> Vec<(f32, f32)> {
     (0..CIRCLE_SAMPLES)
         .map(|sample| {
@@ -436,122 +491,84 @@ pub(crate) fn rotated_rect(
     ]
 }
 
-/// The word column's height at `text_size`: the project line, the line gap and
-/// the host line, as the measure step grows the plate.
-pub(crate) fn column_height(text_size: f32) -> f32 {
-    body_height(PROJECT_SCALE * text_size) + body_height(text_size) + EXPANDED.gap
-}
-
-/// The paper label's half-height in the plate's canvas units for a
-/// `plate_height`-pixel plate whose word column is `column_height` pixels tall:
-/// the column's half-height plus [`LABEL_V_PAD`] pixels of padding, capped so
-/// the tilted label's corners stay [`LABEL_EDGE`] pixels inside the plate.
-pub(crate) fn label_half_height(plate_height: f32, column_height: f32) -> f32 {
-    let uy = plate_height / CANVAS_HEIGHT;
-    let wanted = (column_height / 2. + LABEL_V_PAD) / uy;
-    let tilt_rise = (LABEL_RIGHT - LABEL_LEFT) / 2. * LABEL_TILT.abs().sin();
-    let cap = CANVAS_HEIGHT / 2. - tilt_rise - LABEL_EDGE / uy;
-    wanted.min(cap)
-}
-
-/// The slightly tilted paper label's four corners in the plate's canvas: the
-/// word column's bounds padded [`LABEL_V_PAD`] above and below, turned
-/// [`LABEL_TILT`] about the plate's vertical centre.
-pub(crate) fn label_quad(plate_height: f32, column_height: f32) -> [(f32, f32); 4] {
-    let half = label_half_height(plate_height, column_height);
-    rotated_rect(
-        ((LABEL_LEFT + LABEL_RIGHT) / 2., CANVAS_HEIGHT / 2.),
-        LABEL_RIGHT - LABEL_LEFT,
-        2. * half,
-        LABEL_TILT,
+/// The point `(x, y)` of the label's frame `at(180, 50, −.035)` in the plate's
+/// canvas.
+pub(crate) fn label_point(x: f32, y: f32) -> (f32, f32) {
+    let (sin, cos) = LABEL_TILT.sin_cos();
+    (
+        LABEL_CENTRE.0 + x * cos - y * sin,
+        LABEL_CENTRE.1 + x * sin + y * cos,
     )
 }
 
-/// Whether `point` — in the plate's canvas units — lies inside the paper label
-/// drawn for `plate_height` and `column_height`.
+/// The three slabs of the tilted label — two ink slabs then the paper face —
+/// each as four corners clockwise in the plate's canvas.
+pub(crate) fn label_slabs() -> [[(f32, f32); 4]; 3] {
+    LABEL_SLABS.map(|(x, y, width, height)| {
+        let centre = label_point(x + width / 2., y + height / 2.);
+        rotated_rect(centre, width, height, LABEL_TILT)
+    })
+}
+
+/// The paper face's centre in the plate's canvas: the label frame's local
+/// `(−2, 1)`.
+pub(crate) fn label_face_centre() -> (f32, f32) {
+    label_point(
+        LABEL_SLABS[2].0 + LABEL_FACE_WIDTH / 2.,
+        LABEL_SLABS[2].1 + LABEL_FACE_HEIGHT / 2.,
+    )
+}
+
+/// Whether `point` — in the plate's canvas units — lies inside the label's
+/// paper face.
 #[cfg(test)]
-pub(crate) fn inside_label(point: (f32, f32), plate_height: f32, column_height: f32) -> bool {
+pub(crate) fn inside_label_face(point: (f32, f32)) -> bool {
     let (sin, cos) = LABEL_TILT.sin_cos();
-    let dx = point.0 - (LABEL_LEFT + LABEL_RIGHT) / 2.;
-    let dy = point.1 - CANVAS_HEIGHT / 2.;
+    let centre = label_face_centre();
+    let (dx, dy) = (point.0 - centre.0, point.1 - centre.1);
     let along = dx * cos + dy * sin;
     let across = -dx * sin + dy * cos;
-    let half_width = (LABEL_RIGHT - LABEL_LEFT) / 2.;
-    let half_height = label_half_height(plate_height, column_height);
-    along.abs() <= half_width + 1e-4 && across.abs() <= half_height + 1e-4
+    along.abs() <= LABEL_FACE_WIDTH / 2. + 1e-3 && across.abs() <= LABEL_FACE_HEIGHT / 2. + 1e-3
 }
 
-/// The far end's zigzag: seven points from x = 304 on a 9-unit pitch,
-/// alternating y = 18 and y = 27.
-pub(crate) fn zigzag() -> Vec<(f32, f32)> {
-    (0..ZIGZAG)
-        .map(|index| {
-            let y = if index % 2 == 0 {
-                ZIGZAG_TOP
-            } else {
-                ZIGZAG_BOTTOM
-            };
-            (ZIGZAG_X + index as f32 * ZIGZAG_STEP, y)
-        })
-        .collect()
+/// The far end's zigzag: the Atlas's seven points.
+pub(crate) fn zigzag() -> [(f32, f32); 7] {
+    ZIGZAG
 }
 
-/// The cropped second-ink disc about (366, 68) at 24-unit radius: half of it
-/// reaches past the plate's right edge and the art box crops it.
+/// The cropped second-ink disc about (339, 79) at 54-unit radius.
 pub(crate) fn cropped_disc() -> Vec<(f32, f32)> {
     circle(CROPPED_CENTRE, CROPPED_RADIUS)
 }
 
-/// The ringed circle's three radii: the outer disc, its stock counter ring and
-/// its dyed centre dot.
-pub(crate) fn ringed(radius: f32) -> (f32, f32, f32) {
-    (radius, radius * RING_COUNTER, radius * RING_INNER)
+/// The accent disc's ink ring width at `radius`: `.16r`.
+pub(crate) fn ring_width(radius: f32) -> f32 {
+    radius * RING_STROKE
 }
 
-/// A star of twelve alternating vertices about `centre` from angle −π/2: six
-/// points on `outer` and six valleys on `inner`, the first point up.
+/// The six-point burst about `centre`, its first point east, points at
+/// `outer` (even vertices) and valleys at `inner` (odd vertices).
 pub(crate) fn burst(centre: (f32, f32), outer: f32, inner: f32) -> Vec<(f32, f32)> {
-    let step = std::f32::consts::TAU / 12.;
     (0..12)
         .map(|vertex| {
             let radius = if vertex % 2 == 0 { outer } else { inner };
-            polar(
-                centre,
-                radius,
-                -std::f32::consts::FRAC_PI_2 + vertex as f32 * step,
-            )
+            let angle = vertex as f32 * std::f32::consts::PI / 6.;
+            polar(centre, radius, angle)
         })
         .collect()
 }
 
-/// The six-point burst at `radius`: its points on `radius` and its valleys on
-/// `radius` × [`BURST_INNER`].
+/// The six-point burst at `radius`: points at `radius`, valleys at `.52r`.
 pub(crate) fn burst_points(centre: (f32, f32), radius: f32) -> Vec<(f32, f32)> {
     burst(centre, radius, radius * BURST_INNER)
 }
 
-/// The burst's stock centre counter radius.
-pub(crate) fn burst_counter(radius: f32) -> f32 {
-    radius * BURST_COUNTER
-}
-
-/// A square's half-side whose corners stand on `radius`: `radius / √2`, so the
-/// nested squares' extent matches the other forms' radius.
-pub(crate) fn square_half(radius: f32) -> f32 {
-    radius * SQUARE_HALF
-}
-
-/// The outer tilted square's half-side at `radius`.
+/// The outer tilted square's half-side at `radius`: `.8r`.
 pub(crate) fn square_outer(radius: f32) -> f32 {
-    square_half(radius)
+    radius * SQUARE_OUTER
 }
 
-/// The stock counter square's half-side at `radius`.
-pub(crate) fn square_counter(radius: f32) -> f32 {
-    radius * SQUARE_COUNTER
-}
-
-/// The inner tilted square's half-side at `radius`.
+/// The inner tilted square's half-side at `radius`: `.53r`.
 pub(crate) fn square_inner(radius: f32) -> f32 {
     radius * SQUARE_INNER
 }
@@ -561,46 +578,33 @@ pub(crate) fn square_points(centre: (f32, f32), half: f32, angle: f32) -> [(f32,
     rotated_rect(centre, 2. * half, 2. * half, angle)
 }
 
-/// An upward triangle inscribed in a circle of `radius` about `centre`:
-/// vertices at −π/2, −π/2 + 2π/3 and −π/2 + 4π/3.
-pub(crate) fn triangle(centre: (f32, f32), radius: f32) -> Vec<(f32, f32)> {
-    let step = std::f32::consts::TAU / 3.;
-    (0..3)
-        .map(|vertex| {
-            polar(
-                centre,
-                radius,
-                -std::f32::consts::FRAC_PI_2 + vertex as f32 * step,
-            )
-        })
-        .collect()
+/// The triangle `poly([[x − r, y + r], [x + r, y + r], [x, y − r]], A, F, 2)`.
+pub(crate) fn triangle(centre: (f32, f32), radius: f32) -> [(f32, f32); 3] {
+    [
+        (centre.0 - radius, centre.1 + radius),
+        (centre.0 + radius, centre.1 + radius),
+        (centre.0, centre.1 - radius),
+    ]
 }
 
-/// The outlined triangle's stock interior circumradius.
-pub(crate) fn triangle_counter(radius: f32) -> f32 {
-    radius * TRIANGLE_COUNTER
-}
-
-/// The paired dots' two centres and radius: at `centre` ± `radius` ×
-/// [`PAIR_OFFSET`] across, each dot of `radius` × [`PAIR_RADIUS`].
+/// The paired dots: at `(centre ± .4r, centre ± .4r)` diagonally, each of
+/// radius `.57r`.
 pub(crate) fn paired(centre: (f32, f32), radius: f32) -> [((f32, f32), f32); 2] {
     let offset = radius * PAIR_OFFSET;
     let dot = radius * PAIR_RADIUS;
     [
-        ((centre.0 - offset, centre.1), dot),
-        ((centre.0 + offset, centre.1), dot),
+        ((centre.0 - offset, centre.1 - offset), dot),
+        ((centre.0 + offset, centre.1 + offset), dot),
     ]
 }
 
-/// `C`'s contrasting square at `centre`: an axis-aligned square of `half` about
-/// the centre.
+/// `C`'s contrasting square at `centre`: an axis-aligned square of `half`.
 pub(crate) fn backing_square(centre: (f32, f32), half: f32) -> [(f32, f32); 4] {
     rotated_rect(centre, 2. * half, 2. * half, 0.)
 }
 
-/// `C`'s three lines at `centre`: three horizontal bars `2 × half` long and
-/// `thickness` tall, at `centre.1` − `pitch`, `centre.1` and `centre.1` +
-/// `pitch`.
+/// `C`'s three lines at `centre`: `2 × half` long, `thickness` tall, at
+/// `centre.1 ± pitch` and `centre.1`.
 pub(crate) fn backing_lines(
     centre: (f32, f32),
     half: f32,
@@ -615,68 +619,14 @@ pub(crate) fn backing_lines(
     lines
 }
 
-/// `C`'s dark disc at `centre`: a circle of `half` about the centre.
-pub(crate) fn backing_disc(centre: (f32, f32), half: f32) -> Vec<(f32, f32)> {
-    circle(centre, half)
+/// `C`'s ink disc at `centre`: a circle of `radius` (`1.2r`).
+pub(crate) fn backing_disc(centre: (f32, f32), radius: f32) -> Vec<(f32, f32)> {
+    circle(centre, radius)
 }
 
-/// `points` cut to the axis-aligned rectangle `rect` (four corners clockwise
-/// from the upper left): Sutherland–Hodgman against the rectangle's four edges,
-/// so `C` 2's rim is painted only across its three line bars and never over the
-/// field. A polygon that misses the rectangle answers empty.
-pub(crate) fn clip_to_rect(points: &[(f32, f32)], rect: &[(f32, f32); 4]) -> Vec<(f32, f32)> {
-    let (left, top) = (rect[0].0, rect[0].1);
-    let (right, bottom) = (rect[2].0, rect[2].1);
-    let clipped = clip_half_plane(points, true, left, true);
-    let clipped = clip_half_plane(&clipped, true, right, false);
-    let clipped = clip_half_plane(&clipped, false, top, true);
-    clip_half_plane(&clipped, false, bottom, false)
-}
-
-/// `points` kept on the `keep_greater` side of the vertical (`x_axis`) or
-/// horizontal line at `bound`, with the edge crossings interpolated.
-fn clip_half_plane(
-    points: &[(f32, f32)],
-    x_axis: bool,
-    bound: f32,
-    keep_greater: bool,
-) -> Vec<(f32, f32)> {
-    if points.is_empty() {
-        return Vec::new();
-    }
-    let coord = |p: (f32, f32)| if x_axis { p.0 } else { p.1 };
-    let inside = |p: (f32, f32)| {
-        let value = coord(p);
-        if keep_greater {
-            value >= bound
-        } else {
-            value <= bound
-        }
-    };
-    let mut out = Vec::with_capacity(points.len() + 2);
-    for index in 0..points.len() {
-        let p = points[index];
-        let q = points[(index + 1) % points.len()];
-        let (p_in, q_in) = (inside(p), inside(q));
-        if p_in {
-            out.push(p);
-        }
-        if p_in != q_in {
-            let (p_value, q_value) = (coord(p), coord(q));
-            let t = if (q_value - p_value).abs() < f32::EPSILON {
-                0.
-            } else {
-                (bound - p_value) / (q_value - p_value)
-            };
-            out.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t));
-        }
-    }
-    out
-}
-
-/// The silhouette of `form`'s motif grown by `width` about the motif's centre,
-/// painted in the rim ink before the motif when the motif and backing merge:
-/// one outline per shape the form consists of (two for the paired dots).
+/// The silhouette of `form`'s motif grown by `width` about the motif's centre:
+/// one outline per shape the form consists of, painted in the paper rim
+/// before the motif where the Atlas pair would merge.
 pub(crate) fn rim_outline(
     form: u8,
     centre: (f32, f32),
@@ -689,7 +639,7 @@ pub(crate) fn rim_outline(
         Form::NestedTiltedSquares => {
             vec![square_points(centre, square_outer(radius) + width, SQUARE_TILT).to_vec()]
         }
-        Form::OutlinedTriangle => vec![triangle(centre, radius + 2. * width)],
+        Form::OutlinedTriangle => vec![triangle(centre, radius + width).to_vec()],
         Form::PairedDots => paired(centre, radius)
             .iter()
             .map(|&(dot_centre, dot)| circle(dot_centre, dot + width))
@@ -697,8 +647,8 @@ pub(crate) fn rim_outline(
     }
 }
 
-/// When this process first drew a Confetti plate: one clock across every window
-/// and every repaint.
+/// When this process first drew a Confetti plate: one clock across every
+/// window and every repaint.
 fn epoch() -> Instant {
     static EPOCH: OnceLock<Instant> = OnceLock::new();
     *EPOCH.get_or_init(crate::motion::now)
@@ -706,8 +656,7 @@ fn epoch() -> Instant {
 
 /// The motif's bounce offset `elapsed` seconds after the plate was first drawn:
 /// [`BOUNCE`] times the sine of [`BOUNCE_RATE`] radians a second, reduced to
-/// one turn in `f64` before the cast so a window open for weeks keeps the
-/// bounce bounded (PRD §44).
+/// one turn in `f64` before the cast.
 pub(crate) fn bounce_at(elapsed: f64) -> f32 {
     let angle = ((elapsed * BOUNCE_RATE) % std::f64::consts::TAU) as f32;
     angle.sin() * BOUNCE
@@ -720,8 +669,8 @@ pub(crate) fn bounce_elapsed(animates: bool, elapsed: f64) -> f32 {
     if animates { bounce_at(elapsed) } else { 0. }
 }
 
-/// The motif's bounce offset now: frozen at zero, the midpoint y = 39, where the
-/// plate may not animate (ID-05, MT-02), and oscillating within ±[`BOUNCE`]
+/// The motif's bounce offset now: frozen at zero, the midpoint y = 39, where
+/// the plate may not animate (ID-05, MT-02), and oscillating within ±[`BOUNCE`]
 /// around it otherwise.
 pub(crate) fn bounce(animates: bool) -> f32 {
     if !animates {
@@ -733,9 +682,9 @@ pub(crate) fn bounce(animates: bool) -> f32 {
     bounce_elapsed(animates, elapsed)
 }
 
-/// The scene's bounce offset for `density` and `animates`, read by the painter:
-/// zero in the folded tab and where the plate may not animate, and the running
-/// [`bounce`] on the expanded plate.
+/// The scene's bounce offset for `density` and `animates`: zero in the folded
+/// tab and where the plate may not animate, and the running [`bounce`] on the
+/// expanded plate.
 pub(crate) fn scene_bounce(density: Density, animates: bool) -> f32 {
     match density {
         Density::Expanded => bounce(animates),
@@ -743,123 +692,209 @@ pub(crate) fn scene_bounce(density: Density, animates: bool) -> f32 {
     }
 }
 
-/// The ink the expanded project line and the prominent parts take on the paper
-/// label: the reading's text held to
-/// [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the label's stock, since the
-/// expanded words stand on the label rather than the field the reading's own
-/// contrast pass checks.
+/// The tint hue a wash means: the custom colour, or the theme's accent for
+/// [`Tint::Theme`], as the palette reads it.
+pub(crate) fn hue(tint: Tint, accent: u32) -> u32 {
+    match tint {
+        Tint::Custom(colour) => colour,
+        Tint::Theme => accent,
+    }
+}
+
+/// The pigment `colour` mapped into `mode`'s ramp: unchanged in Full colour,
+/// the neutral value in Monochrome and `hue`'s ramp in Tinted (VS-06), so the
+/// study's own stops leave no hue in a monochrome plate.
+pub(crate) fn mode_stop(colour: u32, mode: ColorMode, hue: u32) -> u32 {
+    match mode {
+        ColorMode::Full => colour,
+        ColorMode::Monochrome => palette::neutral(colour),
+        ColorMode::Tinted => palette::tinted(colour, hue),
+    }
+}
+
+/// The raw Atlas paper `P` for `dye` in `mode`: `mix(mode_stop(#ffb5cf),
+/// dye, .18)`. [`stock`] hands this to `Reading`, whose contrast pass may
+/// lift it; the painted face is `reading.stock`.
+pub(crate) fn paper(dye: u32, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(mode_stop(STUDY_PAPER, mode, hue), dye, PAPER_DYE_SHARE)
+}
+
+/// The soft ink: the reading's dye mixed 52% toward white.
+pub(crate) fn soft(reading: Reading) -> u32 {
+    palette::blend(reading.mark, 0xffffff, SOFT_SHARE)
+}
+
+/// The Atlas ink `F`: `mix(mode_stop(#161426), dye, .11)`. It paints the
+/// dots, the slanted lines, the label slabs, `C = 2`/`C = 3`'s backings and
+/// the ink contours of every form.
+pub(crate) fn ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(mode_stop(STUDY_INK, mode, hue), reading.mark, INK_DYE_SHARE)
+}
+
+/// The Atlas accent `A`: `mix(dark ? soft : dye, mode_stop(#16c9ba), .14)`,
+/// which is `mix(dye, …)` on this light study (`dark = false`).
+pub(crate) fn accent(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(reading.mark, mode_stop(STUDY_A, mode, hue), A_SHARE)
+}
+
+/// The Atlas companion `B`: `mix(soft, mode_stop(#7346db), .22)`, the `C = 1`
+/// square and the cropped disc.
+pub(crate) fn companion(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(soft(reading), mode_stop(STUDY_B, mode, hue), B_SHARE)
+}
+
+/// The Atlas yellow `Y`: `mix(contour, mode_stop(#ffe63b), .45)`, the rail,
+/// the zigzag and the nested squares' inner face, held to the graphic floor
+/// against the ink `F` whose dots and inner square stand on it (AX-02). The
+/// floor is applied to the Atlas mix and only moves a colour that fails it,
+/// which a tint ramp can leave near `F`.
+pub(crate) fn third(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    let atlas = palette::blend(reading.contour, mode_stop(STUDY_Y, mode, hue), Y_SHARE);
+    ink_on_chrome(
+        atlas,
+        [ink(reading, mode, hue); 3],
+        palette::GRAPHIC_CONTRAST,
+    )
+}
+
+/// The plate's field for `form`: the Full-colour literal (odd `F` teal, even
+/// `F` pink) or the paper `P` in Mono and Tinted.
+pub(crate) fn field(form: u8, paper: u32, mode: ColorMode) -> u32 {
+    match mode {
+        ColorMode::Full => {
+            if clamped_form(form) % 2 == 1 {
+                FIELD_ODD
+            } else {
+                FIELD_EVEN
+            }
+        }
+        ColorMode::Monochrome | ColorMode::Tinted => paper,
+    }
+}
+
+/// The ink the expanded project line takes on the label's paper face: the
+/// reading's text held to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the
+/// face's stock.
 pub(crate) fn label_text(reading: Reading) -> u32 {
     ink_on_chrome(reading.text, [reading.stock; 3], palette::TEXT_CONTRAST)
 }
 
-/// The ink the expanded host and code take on the paper label: the reading's
-/// muted text held to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the
-/// label's stock.
+/// The ink the expanded host line takes on the label's paper face: the
+/// reading's muted text held to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over
+/// the face's stock.
 pub(crate) fn label_muted(reading: Reading) -> u32 {
     ink_on_chrome(reading.muted, [reading.stock; 3], palette::TEXT_CONTRAST)
 }
 
-/// The dark ink `C` 3's disc takes: the reading's dye mixed 68% toward black,
-/// the Atlas `deep`.
-pub(crate) fn deep(reading: Reading) -> u32 {
-    palette::blend(reading.mark, 0x000000, DEEP_SHARE)
-}
-
-/// The second ink `C`'s square and lines and the far end's cropped disc take,
-/// held to [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the decorative
-/// field: the shared reading holds `contour` over the paper label's stock, not
-/// over the ground these shapes stand on.
-pub(crate) fn second(reading: Reading) -> u32 {
-    ink_on_chrome(
-        reading.contour,
-        [reading.ground; 3],
-        palette::GRAPHIC_CONTRAST,
-    )
-}
-
-/// `C`'s backing ink on `reading`, or `None` for the plain ground.
-pub(crate) fn backing_ink(cut: u8, reading: Reading) -> Option<u32> {
+/// `C`'s backing ink: `B` for the square, `F` for the three lines and the ink
+/// disc, and `None` for the plain ground.
+pub(crate) fn backing_ink(cut: u8, reading: Reading, mode: ColorMode, hue: u32) -> Option<u32> {
     match cut_of(cut) {
         Cut::PlainGround => None,
-        Cut::ContrastingSquare | Cut::ThreeLines => Some(second(reading)),
-        Cut::DarkDisc => Some(deep(reading)),
+        Cut::ContrastingSquare => Some(companion(reading, mode, hue)),
+        Cut::ThreeLines | Cut::DarkDisc => Some(ink(reading, mode, hue)),
     }
 }
 
-/// Whether the motif's dye and `C`'s backing ink merge under the graphic floor,
-/// so the motif needs a rim to keep its outer contour (PRD §44: "Keep a
-/// contrasting rim when the motif and backing would merge").
-pub(crate) fn merges(cut: u8, reading: Reading) -> bool {
-    match backing_ink(cut, reading) {
-        Some(backing) => ratio(reading.mark, backing) < palette::GRAPHIC_CONTRAST,
-        None => false,
-    }
+/// Whether `form`'s outer ink would merge with `C`'s backing: only the burst
+/// and the nested squares' outer square are wholly the ink `F`, so they keep a
+/// rim when the backing is also `F` (`C = 2` and `C = 3`); the other forms
+/// keep a contrasting accent fill inside their ink contour.
+pub(crate) fn needs_rim(form: u8, cut: u8, reading: Reading, mode: ColorMode, hue: u32) -> bool {
+    let Some(backing) = backing_ink(cut, reading, mode, hue) else {
+        return false;
+    };
+    matches!(
+        form_of(form),
+        Form::SixPointBurst | Form::NestedTiltedSquares
+    ) && ratio(ink(reading, mode, hue), backing) < palette::GRAPHIC_CONTRAST
 }
 
-/// The rim ink over `backing`: the reading's stock, moved only as far as it has
-/// to clear [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) against both the
-/// motif's dye and `backing`. The painter clips the rim to the backing's own
-/// shape, so for `C` 2 it is painted only across the three bars and never over
-/// the field.
-pub(crate) fn rim_ink(reading: Reading, backing: u32) -> u32 {
+/// The paper rim ink over `backing`: the reading's stock, moved only as far as
+/// it has to clear [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) against the
+/// motif's ink and the backing it is clipped to.
+pub(crate) fn rim_ink(reading: Reading, motif: u32, backing: u32) -> u32 {
     ink_on_chrome(
         reading.stock,
-        [reading.mark, backing, reading.mark],
+        [motif, backing, motif],
         palette::GRAPHIC_CONTRAST,
     )
 }
 
-/// The plate's stock for a session's wash: the light `#f5f0e2` field with 18%
-/// of the dye and the `#fefcf6` label with 4% in Full colour, or the mapped dye
-/// mixed 78% and 97% to white in Mono and Tinted, so the label stays paler
-/// than the field in every colourway. The stock field is the paper label; the
-/// counters take it too.
-pub(crate) fn stock(wash: Wash, mode: ColorMode) -> Wash {
-    let (ground, stock) = match mode {
-        ColorMode::Full => (
-            palette::blend(PAPER, wash.mark, PAPER_DYE_SHARE),
-            palette::blend(LABEL_PAPER, wash.mark, LABEL_DYE_SHARE),
-        ),
-        ColorMode::Monochrome | ColorMode::Tinted => (
-            palette::blend(wash.mark, 0xffffff, MODE_FIELD_SHARE),
-            palette::blend(wash.mark, 0xffffff, MODE_LABEL_SHARE),
-        ),
-    };
+/// The plate's paper stock for `wash` in `mode`: the Atlas `P`, both field and
+/// label face, before `Reading`'s AX-02 contrast pass.
+pub(crate) fn stock(wash: Wash, mode: ColorMode, hue: u32) -> Wash {
+    let ground = paper(wash.mark, mode, hue);
     Wash {
         ground,
-        stock,
+        stock: ground,
         ..wash
     }
 }
 
-/// How many drawing operations one plate paints for `form` and `cut` at
-/// `density`, never more than [`MAX_PRIMITIVES`]: the dots, `C`'s backing, a
-/// possible rim, the motif, the far end and the label on the expanded plate, or
-/// `C`'s backing, the rim and the motif in the folded tab. A bounded proxy,
-/// never a timing.
+/// The word column's height at `text_size`: the project line, the gap and the
+/// host line, as the measure step grows the plate.
+pub(crate) fn column_height(text_size: f32) -> f32 {
+    PROJECT_SCALE * text_size + text_size + EXPANDED.gap
+}
+
+/// The vertical band the tilted label face leaves an axis-aligned column
+/// [`TEXT_COLUMN_WIDTH`] wide, in the canvas's own units: the face's 70-unit
+/// height less the tilt's rise across the column (`219 · sin|tilt|`), divided
+/// by `cos|tilt|`, so the whole column stays inside the rotated face at any
+/// y-scale.
+pub(crate) fn label_band_canvas() -> f32 {
+    let (sin, cos) = LABEL_TILT.abs().sin_cos();
+    (LABEL_FACE_HEIGHT - TEXT_COLUMN_WIDTH * sin) / cos
+}
+
+/// The printed room of the label's paper face at `plate_height`: the tilted
+/// band after the expanded frame's y-scale, less [`LABEL_V_PAD`] above and
+/// below in plate pixels (AX-02).
+pub(crate) fn label_band(plate_height: f32) -> f32 {
+    label_band_canvas() * plate_height / CANVAS_HEIGHT - 2. * LABEL_V_PAD
+}
+
+/// The expanded plate's height for a word column `column_height` tall: the
+/// standard 105 unless the scaled paper face cannot hold the column with
+/// [`LABEL_V_PAD`] to spare (AX-02).
+pub(crate) fn expanded_height(column_height: f32) -> f32 {
+    let needed = (column_height + 2. * LABEL_V_PAD) * CANVAS_HEIGHT / label_band_canvas();
+    PLATE_HEIGHT.max(needed)
+}
+
+/// The drawing operations one plate paints for `form` and `cut` at `density`,
+/// never more than [`MAX_PRIMITIVES`]: the expanded base (field, rail, dots,
+/// cropped disc, lines, slabs, zigzag), `C`'s backing, the rim where it applies
+/// and the form's fills and strokes. A bounded proxy, never a timing.
 #[cfg(test)]
 pub(crate) fn primitive_count(form: u8, cut: u8, density: Density) -> usize {
-    let form_ops = match form_of(form) {
-        Form::RingedCircle | Form::NestedTiltedSquares => 3,
-        Form::SixPointBurst | Form::OutlinedTriangle | Form::PairedDots => 2,
-    };
-    let cut_ops = match cut_of(cut) {
+    let backing = match cut_of(cut) {
         Cut::PlainGround => 0,
         Cut::ContrastingSquare | Cut::DarkDisc => 1,
         Cut::ThreeLines => 3,
     };
-    let outlines = match form_of(form) {
-        Form::PairedDots => 2,
-        _ => 1,
+    let rim = if matches!(
+        form_of(form),
+        Form::SixPointBurst | Form::NestedTiltedSquares
+    ) && matches!(cut_of(cut), Cut::ThreeLines | Cut::DarkDisc)
+    {
+        match cut_of(cut) {
+            Cut::ThreeLines => 3,
+            _ => 1,
+        }
+    } else {
+        0
     };
-    let rim = match cut_of(cut) {
-        Cut::PlainGround => 0,
-        Cut::ContrastingSquare | Cut::DarkDisc => outlines,
-        Cut::ThreeLines => 3 * outlines,
+    let form_ops = match form_of(form) {
+        Form::RingedCircle | Form::NestedTiltedSquares | Form::OutlinedTriangle => 2,
+        Form::SixPointBurst => 1,
+        Form::PairedDots => 4,
     };
+    let base = DOTS + 1 + 1 + 1 + STROKE_LINES + 3 + 1;
     match density {
-        Density::Expanded => DOTS + cut_ops + rim + form_ops + 1 + 1 + 2,
-        Density::Tab => cut_ops + rim + form_ops,
+        Density::Expanded => base + backing + rim + form_ops,
+        Density::Tab => backing + rim + form_ops,
     }
 }
 
@@ -890,8 +925,8 @@ impl Frame {
         }
     }
 
-    /// The folded tab's frame: the 26 × 26 mini canvas in the tab's 26 px art
-    /// box, one unit per logical pixel.
+    /// The folded tab's frame: the 28 × 28 mini canvas in the tab's 26 px art
+    /// box, one canvas unit per `mark / 28` logical pixels.
     pub(crate) fn tab(metrics: Metrics) -> Self {
         let unit = metrics.mark / TAB_BOX;
         Self {
@@ -918,7 +953,7 @@ impl Frame {
 }
 
 /// The art canvas in the expanded plate: the whole plate inside its 1 px
-/// border (PRD §44).
+/// border.
 pub(crate) fn art_box(rect: Rect) -> Rect {
     Rect::new(
         rect.left + BORDER,
@@ -928,8 +963,8 @@ pub(crate) fn art_box(rect: Rect) -> Rect {
     )
 }
 
-/// The art box in the folded tab: the 26 px motif box at the tab's leading
-/// inset, on the physical left in every locale (PRD §44).
+/// The art box in the folded tab: the 26 px art box at the tab's 8 px leading
+/// inset, on the physical left in every locale.
 pub(crate) fn tab_box(rect: Rect, metrics: Metrics) -> Rect {
     Rect::new(
         rect.left + metrics.inset,
@@ -937,4 +972,11 @@ pub(crate) fn tab_box(rect: Rect, metrics: Metrics) -> Rect {
         metrics.mark,
         metrics.mark,
     )
+}
+
+/// The expanded plate's height at `text_size`: the standard 105 unless the
+/// scaled paper face cannot hold the word column and the tilt's rise with
+/// [`LABEL_V_PAD`] to spare (AX-02).
+pub(crate) fn plate_height(text_size: f32) -> f32 {
+    expanded_height(column_height(text_size))
 }

@@ -1,11 +1,11 @@
-// ABOUTME: Pins Confetti's painter through the real GPUI window: the dot rail, the tilted label, the motif, the backing and the folded tab.
+// ABOUTME: Pins Confetti's painter through the real GPUI window: the rail, dots, tilted label, motifs, backings and folded tab.
 // ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
 use super::*;
 
 use super::painting::{TEXT_SIZE, selector};
 use crate::identity::confetti;
 use crate::window::identity::shaped;
-use display::{Density, Role};
+use display::{Density, Role, Style};
 use fixtures::{FIRST, commit};
 use gpui::{
     Bounds, Context, Pixels, TestAppContext, VisualTestContext, Window, div, prelude::*, px, size,
@@ -108,7 +108,7 @@ fn identity() -> state::Commit {
 }
 
 /// Row 20's Confetti identity: R = 15, F = 1 (the six-point burst) on C = 3
-/// (the dark disc), so the folded tab draws the rimmed burst on the disc.
+/// (the ink disc), so the folded tab draws the rimmed burst on the ink disc.
 fn rimmed_identity() -> state::Commit {
     commit(19, "agent-tubes", "tinyboi", Some(1), Some("KJ"))
         .at_treatment(Treatment::new(confetti::TREATMENT).unwrap())
@@ -155,22 +155,76 @@ fn check_expanded_art(cx: &mut VisualTestContext, placed: &measure::Placement) {
     );
 }
 
-/// The words stay inside the column the 142 px lead and the 76 px far end leave,
-/// which is the paper label's own text room.
+/// Checks `selector`'s four box corners lie inside the tilted label face,
+/// converting the drawn window pixels into the canvas units the face is drawn
+/// in.
+fn check_selector_inside_label(
+    cx: &mut VisualTestContext,
+    placed: &measure::Placement,
+    selector: &'static str,
+) {
+    let drawn = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is not drawn"));
+    let ux = placed.rect.width() / confetti::CANVAS_WIDTH;
+    let uy = placed.rect.height() / confetti::CANVAS_HEIGHT;
+    let left = (f32::from(drawn.left()) - placed.rect.left) / ux;
+    let right = (f32::from(drawn.right()) - placed.rect.left) / ux;
+    let top = (f32::from(drawn.top()) - placed.rect.top) / uy;
+    let bottom = (f32::from(drawn.bottom()) - placed.rect.top) / uy;
+    for (x, y) in [(left, top), (right, top), (right, bottom), (left, bottom)] {
+        assert!(
+            confetti::inside_label_face((x, y)),
+            "{selector} at ({x:.2}, {y:.2}) leaves the tilted label face"
+        );
+    }
+}
+
+/// Checks both word lines — the project line and every part of the host line —
+/// lie inside the tilted label face and inside the centred 219 px column.
+fn check_words_inside_label(cx: &mut VisualTestContext, placed: &measure::Placement) {
+    check_selector_inside_label(cx, placed, "identity-project");
+    for part in &placed.display.line {
+        check_selector_inside_label(cx, placed, selector(part.role));
+    }
+    let centre = placed.rect.left + confetti::TEXT_CENTRE_X;
+    let project = cx
+        .debug_bounds("identity-project")
+        .expect("the expanded plate draws its project line");
+    let project_centre = (f32::from(project.left()) + f32::from(project.right())) / 2.;
+    assert!(
+        (project_centre - centre).abs() <= 1.,
+        "the project is not centred at x = 178: {project_centre} against {centre}"
+    );
+    let mut row_left = f32::INFINITY;
+    let mut row_right = f32::NEG_INFINITY;
+    for part in &placed.display.line {
+        let drawn = cx
+            .debug_bounds(selector(part.role))
+            .unwrap_or_else(|| panic!("{} is not drawn", selector(part.role)));
+        row_left = row_left.min(f32::from(drawn.left()));
+        row_right = row_right.max(f32::from(drawn.right()));
+    }
+    let row_centre = (row_left + row_right) / 2.;
+    assert!(
+        (row_centre - centre).abs() <= 1.,
+        "the host line is not centred at x = 178: {row_centre} against {centre}"
+    );
+}
+
+/// The words stay inside the centred 219 px column and the tilted label face.
 fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement) {
     let rect = placed.rect;
     let project = cx
         .debug_bounds("identity-project")
         .expect("the expanded plate draws its project line");
-    assert!(
-        close(project.left(), rect.left + confetti::TEXT_LEAD),
-        "the project starts past the rail and the motif"
-    );
-    assert!(
-        f32::from(project.right()) <= rect.right - confetti::TEXT_TRAIL + 0.5,
-        "the project crossed the far end: {project:?}"
-    );
     assert!(project.top() >= px(rect.top) && project.bottom() <= px(rect.bottom));
+    assert!(
+        close(project.size.height, confetti::PROJECT_SCALE * TEXT_SIZE),
+        "the project line box {} against {}",
+        f32::from(project.size.height),
+        confetti::PROJECT_SCALE * TEXT_SIZE
+    );
     for part in &placed.display.line {
         let selector = selector(part.role);
         let drawn = cx
@@ -179,18 +233,17 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
         assert!(drawn.left() >= px(rect.left) && drawn.right() <= px(rect.right));
         assert!(drawn.top() >= px(rect.top) && drawn.bottom() <= px(rect.bottom));
         assert!(
-            f32::from(drawn.right()) <= rect.right - confetti::TEXT_TRAIL + 0.5,
-            "{selector} at {drawn:?} crossed the far end"
-        );
-        assert!(
-            drawn.top() >= project.bottom(),
+            drawn.top() >= project.bottom() - px(1.),
             "{selector} sits over the project line"
         );
+        assert!(
+            close(drawn.size.height, TEXT_SIZE),
+            "{selector} line box {} against {}",
+            f32::from(drawn.size.height),
+            TEXT_SIZE
+        );
     }
-    // The words stand on the tilted paper label: the label's unrotated bounds
-    // are the text room padded 8 px each side, and the words stay inside them.
-    assert!(project.left() >= px(rect.left + confetti::LABEL_LEFT - 1.));
-    assert!(project.right() <= px(rect.left + confetti::LABEL_RIGHT + 1.));
+    check_words_inside_label(cx, placed);
 }
 
 /// Whether the badge painted its ground quad across the plate in `ground`.
@@ -216,45 +269,6 @@ fn ground_painted(cx: &mut VisualTestContext, placed: &measure::Placement, groun
     })
 }
 
-/// Checks `selector`'s four box corners lie inside the rotated paper label at
-/// `text_size`, converting the drawn window pixels into the canvas units the
-/// label is drawn in.
-fn check_selector_inside_label(
-    cx: &mut VisualTestContext,
-    placed: &measure::Placement,
-    selector: &'static str,
-    text_size: f32,
-) {
-    let drawn = cx
-        .debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} is not drawn"));
-    let uy = placed.rect.height() / confetti::CANVAS_HEIGHT;
-    let column = confetti::column_height(text_size);
-    let left = f32::from(drawn.left()) - placed.rect.left;
-    let right = f32::from(drawn.right()) - placed.rect.left;
-    let top = (f32::from(drawn.top()) - placed.rect.top) / uy;
-    let bottom = (f32::from(drawn.bottom()) - placed.rect.top) / uy;
-    for (x, y) in [(left, top), (right, top), (right, bottom), (left, bottom)] {
-        assert!(
-            confetti::inside_label((x, y), placed.rect.height(), column),
-            "{selector} at ({x:.2}, {y:.2}) leaves the rotated paper label at text size {text_size}"
-        );
-    }
-}
-
-/// Checks both word lines — the project line and every part of the host line —
-/// lie inside the rotated paper label at `text_size`.
-fn check_words_inside_label(
-    cx: &mut VisualTestContext,
-    placed: &measure::Placement,
-    text_size: f32,
-) {
-    check_selector_inside_label(cx, placed, "identity-project", text_size);
-    for part in &placed.display.line {
-        check_selector_inside_label(cx, placed, selector(part.role), text_size);
-    }
-}
-
 #[gpui::test]
 fn confetti_draws_the_dots_the_label_and_the_far_end(cx: &mut TestAppContext) {
     let (cx, placed, plate) = draw_confetti(
@@ -270,8 +284,8 @@ fn confetti_draws_the_dots_the_label_and_the_far_end(cx: &mut TestAppContext) {
     assert_eq!(placed.rect.height(), 105.);
     check_expanded_art(cx, &placed);
     check_expanded_words(cx, &placed);
-    check_words_inside_label(cx, &placed, TEXT_SIZE);
-    // A painted-op check: the badge paints its ground quad across the plate.
+    // A painted-op check: the badge paints its ground quad across the plate,
+    // and the canvas draws the Atlas field over it.
     let config = crate::config::Config::default();
     let theme = crate::config::Theme::default();
     let ink = Ink {
@@ -284,7 +298,8 @@ fn confetti_draws_the_dots_the_label_and_the_far_end(cx: &mut TestAppContext) {
         tint: Tint::Theme,
         animates: false,
     };
-    let ground = paint::reading(&placed, &ink).ground;
+    let reading = paint::reading(&placed, &ink);
+    let ground = reading.ground;
     assert!(
         ground_painted(cx, &placed, ground),
         "the badge paints its ground quad across the plate"
@@ -312,31 +327,30 @@ fn confetti_draws_the_dots_the_label_and_the_far_end(cx: &mut TestAppContext) {
         confetti::Form::SixPointBurst
     );
     assert_eq!(confetti::cut_of(inputs.cut), confetti::Cut::PlainGround);
-    // The plate paints the model's bounded operations: 35 dots, the burst's two
-    // fills, the zigzag, the cropped disc and the label's fill and hairline. No
-    // wall-clock timing: the native frame and GPU cost stays owed on #1384.
+    // The plate paints the model's bounded operations: the field, the rail, 77
+    // dots, the cropped disc, six lines, three slabs, the zigzag and the
+    // burst's one fill. No wall-clock timing: the native frame and GPU cost
+    // stays owed on #1384.
     let count = confetti::primitive_count(inputs.form, inputs.cut, Density::Expanded);
     assert!(count <= confetti::MAX_PRIMITIVES, "{count}");
     assert_eq!(
         count,
-        confetti::DOTS + 2 + 1 + 1 + 2,
+        confetti::DOTS + 1 + 1 + 1 + confetti::STROKE_LINES + 3 + 1 + 1,
         "the pinned frame's bounded operation count"
     );
     assert!(
         cx.debug_bounds("identity-stub").is_none(),
         "Confetti draws no Waybill stub"
     );
-    // The frozen frame asks for no frame of its own in this harness; the
-    // window's spinning path is pinned in `window::tests::identity`.
     let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
     assert_eq!(asked, 0, "a frozen canvas asks for no frame");
     assert_confetti_empty_slot(cx);
 }
 
 #[gpui::test]
-fn confetti_draws_the_folded_tab_with_the_rimmed_burst_on_the_dark_disc(cx: &mut TestAppContext) {
-    // Row 20 holds R = 15, so F = 1 (the six-point burst) and C = 3 (the dark
-    // disc): the folded tab fills its 26 px box with the rimmed burst.
+fn confetti_draws_the_folded_tab_with_the_rimmed_burst_on_the_ink_disc(cx: &mut TestAppContext) {
+    // Row 20 holds R = 15, so F = 1 (the six-point burst) and C = 3 (the ink
+    // disc): the folded tab fills its 26 px art box with the rimmed burst.
     let (cx, placed, plate) = draw_confetti(
         cx,
         rimmed_identity(),
@@ -360,7 +374,7 @@ fn confetti_draws_the_folded_tab_with_the_rimmed_burst_on_the_dark_disc(cx: &mut
     assert_eq!(confetti::cut_of(inputs.cut), confetti::Cut::DarkDisc);
     let mark = cx
         .debug_bounds("identity-mark")
-        .expect("the folded tab draws its motif box");
+        .expect("the folded tab draws its art box");
     assert!(close(mark.size.width, 26.));
     assert!(close(mark.size.height, 26.));
     assert!(close(mark.left(), placed.rect.left + 8.));
@@ -388,13 +402,12 @@ fn confetti_draws_the_folded_tab_with_the_rimmed_burst_on_the_dark_disc(cx: &mut
         .expect("the tab prints the visible number in the label");
     assert!(ordinal.right() <= px(placed.rect.right));
     assert!(cx.debug_bounds("identity-stub").is_none());
-    // The tab draws only `C`'s backing, the rim and the motif: no dot field,
-    // zigzag or cropped disc.
+    // The tab draws only `C`'s ink disc, the rim and the burst.
     let count = confetti::primitive_count(inputs.form, inputs.cut, Density::Tab);
     assert_eq!(
         count,
-        1 + 1 + 2,
-        "the dark disc, the burst's rim and the burst's fill and counter"
+        1 + 1 + 1,
+        "the ink disc, the burst's rim and the burst's fill"
     );
     assert!(count < confetti::DOTS);
 }
@@ -428,8 +441,8 @@ fn confetti_draws_the_folded_tab_with_the_contrasting_square(cx: &mut TestAppCon
     let count = confetti::primitive_count(inputs.form, inputs.cut, Density::Tab);
     assert_eq!(
         count,
-        1 + 2 + 2,
-        "the square, its two rim outlines and the two dots"
+        1 + 4,
+        "the companion square and the two ringed accent dots"
     );
 }
 
@@ -468,8 +481,8 @@ fn confetti_draws_the_same_geometry_in_every_colour_mode(cx: &mut TestAppContext
 fn the_reduced_motion_frame_reads_the_same_words_as_a_running_one(cx: &mut TestAppContext) {
     // A working agent's corner and a paused one draw the same plate outline,
     // art box, project line and host line, and the reduced-motion frame has
-    // every word inside the plate: only the motif inside the canvas bounces, and
-    // it stands at the midpoint y = 39 when paused.
+    // every word inside the tilted label face: only the motif inside the canvas
+    // bounces, and it stands at the midpoint y = 39 when paused.
     let mut seen = Vec::new();
     for animates in [false, true] {
         let (cx, placed, plate) = draw_confetti(
@@ -500,6 +513,7 @@ fn the_reduced_motion_frame_reads_the_same_words_as_a_running_one(cx: &mut TestA
             assert!(drawn.left() >= px(placed.rect.left) && drawn.right() <= px(placed.rect.right));
             assert!(drawn.top() >= px(placed.rect.top) && drawn.bottom() <= px(placed.rect.bottom));
         }
+        check_words_inside_label(cx, &placed);
         let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(asked, 0, "animates={animates}: a canvas asks for no frame");
         seen.push((plate, canvas, project, row));
@@ -537,7 +551,8 @@ fn assert_confetti_empty_slot(cx: &mut TestAppContext) {
 }
 
 /// At 200% text the grown plate keeps a wide CJK heading and the host line
-/// inside it, with the project line's own 1.0 line height (AX-02).
+/// inside the tilted label face and the centred column, with both lines at
+/// their explicit 1.0 line heights (AX-02).
 #[gpui::test]
 fn confetti_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundred_percent_text(
     cx: &mut TestAppContext,
@@ -555,36 +570,28 @@ fn confetti_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundre
         draw_confetti(cx, identity, Density::Expanded, big, ColorMode::Full, false);
     check_plate(plate, &placed);
     assert_eq!(placed.rect.width(), 366.);
-    let content = measure::body_height(confetti::PROJECT_SCALE * big)
-        + measure::body_height(big)
-        + confetti::EXPANDED.gap;
-    assert!(placed.rect.height() > confetti::EXPANDED.height);
+    let expected = confetti::plate_height(big);
+    assert!(expected > confetti::EXPANDED.height, "{expected}");
     assert!(
-        content + 2. * confetti::V_PAD <= placed.rect.height() + 0.01,
-        "the grown plate {} keeps the model's words {content} and padding",
+        (placed.rect.height() - expected).abs() <= 0.5,
+        "the 200% plate height {} against {expected}",
         placed.rect.height()
     );
+    assert_eq!(measure::expanded_height(Style::Confetti, big), expected);
     assert_eq!(placed.mask, confetti::art_box(placed.rect));
     let project = cx
         .debug_bounds("identity-project")
         .expect("the grown plate draws its project line");
     assert!(
-        f32::from(project.right()) <= placed.rect.right - confetti::TEXT_TRAIL + 0.5,
-        "the CJK heading crossed the far end: {project:?}"
-    );
-    assert!(
         project.top() >= px(placed.rect.top),
         "the grown project left the plate: {project:?}"
     );
-    // The painter gives the project line an explicit 1.0 line height so the
-    // real box is the shaped size, not GPUI's 1.618 default.
     let project_size = confetti::PROJECT_SCALE * big;
     assert!(
         (f32::from(project.size.height) - project_size).abs() <= 0.5,
         "the project line box {} against {project_size}",
         f32::from(project.size.height)
     );
-    // Every part of the host line stays inside the grown plate.
     for part in &placed.display.line {
         let selector = selector(part.role);
         let drawn = cx
@@ -592,28 +599,18 @@ fn confetti_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundre
             .unwrap_or_else(|| panic!("{selector} is not drawn"));
         assert!(drawn.left() >= px(placed.rect.left) && drawn.right() <= px(placed.rect.right));
         assert!(drawn.top() >= px(placed.rect.top) && drawn.bottom() <= px(placed.rect.bottom));
-        let host_height = f32::from(drawn.size.height);
+        let height = f32::from(drawn.size.height);
         assert!(
-            host_height > measure::body_height(big) - 0.5,
-            "{selector} is shorter than the model line: {host_height}"
+            (height - big).abs() <= 0.5,
+            "{selector} line box {height} against {big}"
         );
         assert!(
-            host_height < placed.rect.height() - 2. * confetti::V_PAD,
-            "{selector} outgrew the grown plate: {host_height}"
+            height < placed.rect.height() - 2. * confetti::V_PAD,
+            "{selector} outgrew the grown plate: {height}"
         );
     }
-    // The whole word column stays inside the plate vertically.
-    let top = f32::from(project.top());
-    let bottom = placed
-        .display
-        .line
-        .iter()
-        .filter_map(|part| cx.debug_bounds(selector(part.role)))
-        .map(|drawn| f32::from(drawn.bottom()))
-        .fold(top, f32::max);
-    assert!(top >= placed.rect.top && bottom <= placed.rect.bottom);
-    // Both word lines lie inside the rotated paper label at 200% text.
-    check_words_inside_label(cx, &placed, big);
+    // Both word lines lie inside the tilted label face at 200% text.
+    check_words_inside_label(cx, &placed);
     // The canvas covers the grown plate and the art stretches with it.
     let canvas = cx
         .debug_bounds("identity-confetti")
