@@ -133,6 +133,11 @@
 //!   reversed ordinal and `F`'s × `1 + C` rule matrix, a short registration bar
 //!   with a narrow knockout moving through it at 12 px/s, and the folded tab's
 //!   25 × 22 matrix at rest.
+//! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
+//!   Constructivist plate with a dyed 52 px disc and the ordinal inside it,
+//!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
+//!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
+//!   square.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -167,6 +172,9 @@
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
+/// Treatment 18's broadside: the dyed disc, the cross diagonal wedges, the
+/// shard group and the folded shards (#1946).
+pub(crate) mod broadside;
 /// MT-02's ceilings on the artwork cache: one window, then the process.
 pub(crate) mod cache;
 /// Treatment 15's cassette: the tape plate, its label stripes, the recessed

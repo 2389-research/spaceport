@@ -587,7 +587,7 @@ fn cassette_is_style_fifteen_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
-    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Broadside);
     assert_eq!(
         Style::Cassette.metrics(Density::Expanded),
         cassette::EXPANDED

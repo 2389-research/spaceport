@@ -193,7 +193,7 @@ fn the_sheet_style_table_maps_treatments_to_drawing() {
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
-    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Broadside);
 }
 
 #[test]

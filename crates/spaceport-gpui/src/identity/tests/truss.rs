@@ -534,7 +534,7 @@ fn truss_is_style_thirteen_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
-    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Broadside);
     assert_eq!(Style::Truss.metrics(Density::Expanded), truss::EXPANDED);
     assert_eq!(Style::Truss.stub(), 0.);
     assert_eq!(Style::Truss.project_size(16.), 16. * 1.8537);

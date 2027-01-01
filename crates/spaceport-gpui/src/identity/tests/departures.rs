@@ -174,7 +174,7 @@ fn departures_is_style_nine_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
-    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Broadside);
     assert_eq!(
         Style::Departures.metrics(Density::Expanded),
         departures::EXPANDED
