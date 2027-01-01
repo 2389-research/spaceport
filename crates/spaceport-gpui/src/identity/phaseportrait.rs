@@ -24,7 +24,8 @@
 //! study draws from `F` and `C` alone.
 //!
 //! Motion: the scope, graticule, axes and trace never change frequency. Only
-//! the sixteen discs move along the precomputed curve, the head at
+//! the sixteen discs move along the 401-point curve (sampled from the formula
+//! below at each paint), the head at
 //! `u = 0.91·t` (radius 3.1 in the ink) and its fifteen-disc fading tail
 //! stepping back `0.006` radians each (radius 1.6 in the dyed accent). The
 //! curve, the plate and the words stand still, so a plate that may not animate
@@ -76,6 +77,8 @@ use super::palette::{self, Field, Reading, Wash};
 mod paint;
 
 pub(crate) use paint::body;
+#[cfg(test)]
+pub(crate) use paint::with_alpha as paint_with_alpha;
 
 /// The treatment ID Phase Portrait draws (PRD §50).
 pub(crate) const TREATMENT: u8 = 25;
@@ -259,8 +262,11 @@ pub(crate) const B_SHARE: f32 = 0.22;
 #[cfg(test)]
 pub(crate) const Y_SHARE: f32 = 0.45;
 /// How far a dark theme nudges the stock: `k = 24` is in the Atlas's
-/// `[15, 16, 20, 24, 30]` list, so `paper = mix(paper, dark ? white : black,
-/// .062)` on the dark stock.
+/// `[15, 16, 20, 24, 30]` list, so on a dark interface theme
+/// `paper = mix(paper, white, .062)`. The Atlas's own `dark` (the stock's
+/// luminance, `lum(#071b18) < .32`, always true here) is a different switch
+/// from the interface theme its `theme &&` guard reads, so the nudge always
+/// goes toward white and never toward black.
 pub(crate) const THEME_NUDGE: f32 = 0.062;
 
 /// The drawing operations one expanded plate paints, at most: the scope, the
@@ -482,8 +488,10 @@ pub(crate) fn light(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
     ink(reading, mode, hue)
 }
 
-/// The deep ink `D`: on the dark stock it is the study's paper, the reading's
-/// ground. Read only by the model proof, as the drawing paints no `D` stop.
+/// The deep ink `D`: on the dark stock it is the study's paper — the reading's
+/// contrast-adjusted ground, equal to [`paper`] when the contrast pass leaves
+/// the stock alone. Read only by the model proof, as the drawing paints no `D`
+/// stop.
 #[cfg(test)]
 pub(crate) fn deep(reading: Reading) -> u32 {
     reading.ground

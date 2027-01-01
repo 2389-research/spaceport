@@ -198,8 +198,7 @@ impl Style {
     /// Departures for 09, Waterfall for 10, Ex Libris for 11, Gridline for 12,
     /// Truss for 13, Rose Window for 14, Cassette for 15, Primary for 16,
     /// Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase Portrait
-    /// for 25, and Callsign for every other
-    /// treatment (PRD EN-03).
+    /// for 25, and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,

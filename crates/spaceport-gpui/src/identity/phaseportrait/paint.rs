@@ -232,7 +232,7 @@ fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
 /// `colour` as the `rrggbbaa` value [`rgba`] paints at `alpha` out of 255, so
 /// an Atlas alpha suffix (`F+'0b'`, `A+'39'`) is built deliberately rather
 /// than mistaken for an opaque palette colour.
-fn with_alpha(colour: u32, alpha: u32) -> u32 {
+pub(crate) fn with_alpha(colour: u32, alpha: u32) -> u32 {
     (colour << 8) | (alpha & 0xff)
 }
 

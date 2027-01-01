@@ -622,3 +622,18 @@ fn phaseportrait_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_h
     assert!(close(canvas.left(), placed.mask.left));
     assert!(close(canvas.size.height, placed.mask.height()));
 }
+
+/// The Atlas's `F+'0b'` / `F+'38'` / `F+'44'` / `A+'39'` suffixes are
+/// `rrggbbaa`: GPUI's `rgba()` reads `0xRRGGBBAA`, so a 24-bit palette colour
+/// shifted left eight bits with its alpha is what paints the right pigment at
+/// the right opacity. A mix-up here would shift every channel and is not
+/// visible to `painted_quads()` (paths carry colours), so it is pinned here.
+#[test]
+fn the_alpha_suffixes_encode_as_rrggbbaa() {
+    assert_eq!(phaseportrait::paint_with_alpha(0xED4816, 0x39), 0xED48_1639);
+    assert_eq!(
+        phaseportrait::paint_with_alpha(0x00D1_FFE5, 0x0b),
+        0xD1FF_E50B
+    );
+    assert_eq!(phaseportrait::paint_with_alpha(0xFFFFFF, 0xff), 0xFFFF_FFFF);
+}
