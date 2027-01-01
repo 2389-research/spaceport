@@ -307,7 +307,8 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
-/// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px,
+/// 108 plate whose 243 px caption lead and 12 px trailing margin leave 135 px
+/// for the caption and whose 219 px title-box maximum is the line's room,
 /// Afterimage's 379 × 108 op-art plate whose centred 240 px nameplate's margin
 /// and 10 px pad leave 220 px, Flyback's 370 × 116 chronograph plate whose
 /// 128 px text lead and 32 px trailing margin leave 210 px or Phase Portrait's
@@ -404,7 +405,16 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         };
         display.project = Some(fitted).filter(|line| !line.is_empty());
     }
-    if !fit_line(&mut display.line, room, metrics, inputs) {
+    // Broadside draws its oversized host in the tilted 244-unit title box,
+    // whose Atlas maximum width is 219 units, rather than in the caption column
+    // the project and the code share: the line (host, ordinal and code) is
+    // fitted to the title box's room, so the host is elided to the box instead
+    // of vanishing inside the 135 px caption room (PRD §43, AX-02).
+    let line_room = match style {
+        Style::Broadside => broadside::TITLE_MAX_WIDTH,
+        _ => room,
+    };
+    if !fit_line(&mut display.line, line_room, metrics, inputs) {
         return None;
     }
     Some(placed(

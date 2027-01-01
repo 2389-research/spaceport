@@ -128,10 +128,10 @@
 //!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
 //!   heavy baseline with its square bites.
 //! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
-//!   Constructivist plate with a dyed 52 px disc and the ordinal inside it,
-//!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
-//!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
-//!   square.
+//!   Constructivist plate following the Atlas `volumeArt` `ix = 2` branch, with
+//!   a 52 px dyed disc, an ink slab, a dye band, a −0.172 radian ink title box
+//!   holding the host, 1 + F shards rotated by F's angle and 0.73C, a caption
+//!   with the code, a moving paper wedge and the folded tab's shards.
 //! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
 //!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
 //!   nameplate centred on the host and smaller project and ordinal, and the
