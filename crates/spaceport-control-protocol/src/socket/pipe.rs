@@ -35,7 +35,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) type Identity = ();
+#[derive(Clone, Copy)]
+pub(super) struct Identity;
 
 /// How long an idle read first sleeps before peeking again. The sleep
 /// doubles up to [`MAX_RETRY`]: an answer usually comes within
@@ -104,7 +105,9 @@ impl Listener {
         }
     }
 
-    pub(super) fn identity(&self) -> Identity {}
+    pub(super) fn identity(&self) -> Identity {
+        Identity
+    }
 
     pub(super) fn accept(&self) -> io::Result<Connection> {
         Ok(Connection {
