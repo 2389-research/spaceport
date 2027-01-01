@@ -66,6 +66,11 @@
 //!
 //! Deviations from the Atlas canvas, all recorded for review:
 //!
+//! - **PRD prose vs Atlas stacking.** PRD §59 says one ink field is exposed
+//!   through angled knockout stripes; the Atlas (`ix === 18`) draws the solid
+//!   accent disc, the companion graduated halftone, then the paper-coloured
+//!   stripes over both inside the swinging 46-unit circle. This module follows
+//!   the Atlas branch.
 //! - **AX-02 contrast floors.** The Atlas's accent `A` and companion `B` can
 //!   fall below the shared 3:1 graphic floor over the lightly dyed paper, so
 //!   [`disc_ink`] and [`screen_ink`] hold the painted disc and halftone to

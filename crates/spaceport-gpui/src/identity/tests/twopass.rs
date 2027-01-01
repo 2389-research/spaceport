@@ -537,9 +537,9 @@ fn the_project_is_fitted_to_the_atlas_190_column() {
 
 #[test]
 fn twopass_is_style_thirty_four_and_pins_the_sibling_fallbacks() {
-    // Treatment 34 is Two Pass; 33 is Palace, 35 stays Callsign (Raster Rush
-    // is not on main yet), 32/31/36 keep Callsign until their studies land,
-    // 30 is Fair Isle and 29 is Gold Seam.
+    // Treatment 34 is Two Pass; 33 is Palace, 35 is Raster Rush, 32 is Cut &
+    // Paste, 30 is Fair Isle and 29 is Gold Seam; 31/36 keep Callsign until
+    // their studies land.
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
     assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
