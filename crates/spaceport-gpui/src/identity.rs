@@ -169,6 +169,10 @@
 //!   crossed axes, a 401-point phase curve of `F`'s frequency pair shaped by
 //!   `C`'s amplitudes and phase, a bright point with a fading tail moving at
 //!   0.91 rad/s, and the folded tab's 121-point curve.
+//! - [`herbarium`] is treatment 26's drawing (PRD §51): a 374 × 114 px
+//!   botanical cyanotype with 1150 dust flecks, an open fan of `F`'s stems and
+//!   `C`-tilted leaves growing from below the lower edge, a foreground sprig
+//!   swaying at 1.25 rad/s, and the folded tab's mini stems.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -237,6 +241,9 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 26's herbarium: the botanical cyanotype plate, its dust, frond
+/// fan, swaying sprig and folded tab (#1990).
+pub(crate) mod herbarium;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;

@@ -12,9 +12,9 @@
 //! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris,
 //! Gridline, Truss, Rose Window, Cassette, Primary, International, Broadside,
 //! Confetti,
-//! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay and Phase Portrait
-//! differ in geometry and art (PRD §26–§50) and state the same facts in the
-//! same order, so the list a painter draws is composed here once.
+//! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait
+//! and Herbarium differ in geometry and art (PRD §26–§51) and state the same
+//! facts in the same order, so the list a painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -36,6 +36,7 @@ use super::departures;
 use super::exlibris;
 use super::flyback;
 use super::gridline;
+use super::herbarium;
 use super::interchange;
 use super::international;
 use super::orrery;
@@ -218,6 +219,10 @@ pub(crate) enum Style {
     /// Treatment 25, Phase Portrait: the analog oscilloscope with its scope,
     /// graticule, phase curve and moving point.
     PhasePortrait,
+    /// Treatment 26, Herbarium: the botanical cyanotype plate with its dust,
+    /// open fan of `F`'s stems and leaves, swaying sprig and the folded tab's
+    /// stems.
+    Herbarium,
 }
 
 impl Style {
@@ -227,7 +232,8 @@ impl Style {
     /// Truss for 13, Rose Window for 14, Cassette for 15, Primary for 16,
     /// Broadside for 18, Confetti for 19, Afterimage for 20, Interchange for
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
-    /// Portrait for 25, and Callsign for every other treatment (PRD EN-03).
+    /// Portrait for 25, Herbarium for 26, and Callsign for every other
+    /// treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -254,6 +260,7 @@ impl Style {
             contactsheet::TREATMENT => Self::ContactSheet,
             patchbay::TREATMENT => Self::Patchbay,
             phaseportrait::TREATMENT => Self::PhasePortrait,
+            herbarium::TREATMENT => Self::Herbarium,
             _ => Self::Callsign,
         }
     }
@@ -295,6 +302,7 @@ impl Style {
             Self::ContactSheet => Self::pick(density, contactsheet::EXPANDED, contactsheet::TAB),
             Self::Patchbay => Self::pick(density, patchbay::EXPANDED, patchbay::TAB),
             Self::PhasePortrait => Self::pick(density, phaseportrait::EXPANDED, phaseportrait::TAB),
+            Self::Herbarium => Self::pick(density, herbarium::EXPANDED, herbarium::TAB),
         }
     }
 
@@ -314,8 +322,9 @@ impl Style {
     /// draws it at 1.0× (PRD §45), Interchange draws it at the body size (Atlas
     /// `mono(proj, 87, 67, 14)`), Flyback draws it at 1.8824× (PRD §47),
     /// Contact Sheet draws it at 1.875× (PRD §48), Patchbay draws it at 2.125×
-    /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), and Callsign
-    /// draws it at the body size.
+    /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), Herbarium
+    /// draws it at 2.125× (PRD §51, Atlas `34 / 16`), and Callsign draws it at
+    /// the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -343,6 +352,7 @@ impl Style {
             Self::ContactSheet => text_size * contactsheet::PROJECT_SCALE,
             Self::Patchbay => text_size * patchbay::PROJECT_SCALE,
             Self::PhasePortrait => text_size * phaseportrait::PROJECT_SCALE,
+            Self::Herbarium => text_size * herbarium::PROJECT_SCALE,
         }
     }
 
@@ -351,7 +361,7 @@ impl Style {
     /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline, Truss,
     /// Rose Window, Cassette, Primary, Broadside, Confetti, Afterimage,
     /// Interchange, Flyback, Contact Sheet,
-    /// Patchbay and Phase Portrait.
+    /// Patchbay, Phase Portrait and Herbarium.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -377,7 +387,8 @@ impl Style {
             | Self::Flyback
             | Self::ContactSheet
             | Self::Patchbay
-            | Self::PhasePortrait => 0.,
+            | Self::PhasePortrait
+            | Self::Herbarium => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -401,7 +412,8 @@ impl Style {
     /// origin on the 399 px plate (`type(host, 85, 47, 41, …)`), Flyback's
     /// 128 px text lead
     /// (PRD §47), Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's
-    /// 142 px (PRD §49) or Phase Portrait's 144 px text lead (PRD §50).
+    /// 142 px (PRD §49), Phase Portrait's 144 px text lead (PRD §50) or
+    /// Herbarium's 18 px text lead (PRD §51).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -428,6 +440,7 @@ impl Style {
             Self::ContactSheet => contactsheet::TEXT_LEAD,
             Self::Patchbay => patchbay::TEXT_LEAD,
             Self::PhasePortrait => phaseportrait::TEXT_LEAD,
+            Self::Herbarium => herbarium::TEXT_LEAD,
         }
     }
 
@@ -445,8 +458,9 @@ impl Style {
     /// centred text column (PRD §45), Interchange's 86 px, the ordinal's own box
     /// at x = 313
     /// (`type('#' + num, 313, 54, 24, …)`), Flyback's 32 px past the rule's end
-    /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49)
-    /// or Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
+    /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49),
+    /// Phase Portrait's 34 px past the project's 208-unit column (PRD §50) or
+    /// Herbarium's 163 px past its 193-unit column (PRD §51).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -475,6 +489,7 @@ impl Style {
             Self::ContactSheet => contactsheet::TEXT_TRAIL,
             Self::Patchbay => patchbay::TEXT_TRAIL,
             Self::PhasePortrait => phaseportrait::TEXT_TRAIL,
+            Self::Herbarium => herbarium::TEXT_TRAIL,
         }
     }
 
@@ -482,9 +497,9 @@ impl Style {
     /// plate's inset, except Orrery's, Sprite's, Silk's, Pennant's, Punchcard's,
     /// Relief's, Departures', Waterfall's, Ex Libris's, Gridline's, Truss's,
     /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
-    /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's and
-    /// Phase Portrait's 12 px, whose insets are their text leads
-    /// (PRD §28–§50).
+    /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
+    /// Phase Portrait's and Herbarium's 12 px, whose insets are their text
+    /// leads (PRD §28–§51).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -511,6 +526,7 @@ impl Style {
             Self::ContactSheet => contactsheet::V_PAD,
             Self::Patchbay => patchbay::V_PAD,
             Self::PhasePortrait => phaseportrait::V_PAD,
+            Self::Herbarium => herbarium::V_PAD,
         }
     }
 }
