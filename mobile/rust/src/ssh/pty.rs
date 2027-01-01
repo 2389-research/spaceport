@@ -19,8 +19,40 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn check_size(cols: u16, rows: u16) -> Result<(), MobileError> {
-    crate::controller::geometry(cols, rows, 1, 1).map(|_| ())
+/// The grid and its size in pixels. Programs size images from the pixels, and
+/// Herdr answers no pixel query when they are zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PtySize {
+    cols: u32,
+    rows: u32,
+    width: u32,
+    height: u32,
+}
+
+impl PtySize {
+    pub(crate) fn new(
+        cols: u16,
+        rows: u16,
+        cell_width: u32,
+        cell_height: u32,
+    ) -> Result<Self, MobileError> {
+        crate::controller::geometry(cols, rows, cell_width, cell_height)?;
+        // A PTY stores 16-bit pixels. Past that, report none rather than a wrapped size.
+        let pixels = |cells: u16, cell: u32| {
+            u32::from(cells)
+                .checked_mul(cell)
+                .filter(|pixels| *pixels <= u32::from(u16::MAX))
+        };
+        let (width, height) = pixels(cols, cell_width)
+            .zip(pixels(rows, cell_height))
+            .unwrap_or_default();
+        Ok(Self {
+            cols: cols.into(),
+            rows: rows.into(),
+            width,
+            height,
+        })
+    }
 }
 
 struct Binding {
@@ -48,7 +80,7 @@ impl Binding {
 
 enum Command {
     Write(Vec<u8>),
-    Resize(u16, u16),
+    Resize(PtySize),
 }
 
 #[derive(uniffi::Object)]
@@ -111,10 +143,16 @@ impl MobilePty {
         self.submit(Command::Write(bytes))
     }
 
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), MobileError> {
+    pub fn resize(
+        &self,
+        cols: u16,
+        rows: u16,
+        cell_width: u32,
+        cell_height: u32,
+    ) -> Result<(), MobileError> {
         self.binding.current()?;
-        check_size(cols, rows)?;
-        self.submit(Command::Resize(cols, rows))
+        let size = PtySize::new(cols, rows, cell_width, cell_height)?;
+        self.submit(Command::Resize(size))
     }
 
     pub fn close(&self) {
@@ -145,7 +183,7 @@ impl Drop for MobilePty {
 
 struct Request {
     binding: Arc<Binding>,
-    size: (u16, u16),
+    size: PtySize,
     stop: watch::Receiver<bool>,
     input: mpsc::Receiver<Command>,
     output: mpsc::Sender<Vec<u8>>,
@@ -205,10 +243,8 @@ impl PtyRoutes {
         &self,
         projection: Arc<Mutex<Projection>>,
         target: InputTarget,
-        cols: u16,
-        rows: u16,
+        size: PtySize,
     ) -> Result<Arc<MobilePty>, MobileError> {
-        check_size(cols, rows)?;
         if self.path.get().is_none() {
             return Err(MobileError::TerminalUnavailable);
         }
@@ -234,7 +270,7 @@ impl PtyRoutes {
         selection.active = Some((binding.target.clone(), stop.clone()));
         selection.pending = Some(Request {
             binding: binding.clone(),
-            size: (cols, rows),
+            size,
             stop: stopped,
             input: commands,
             output,

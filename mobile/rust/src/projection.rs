@@ -3,6 +3,7 @@
 mod creation;
 mod diagnostics;
 mod go_to;
+mod images;
 use creation::Creation;
 pub(crate) use creation::FocusAction;
 mod observations;
@@ -12,6 +13,7 @@ use crate::controller::pane_tools::MobilePaneActions;
 use spaceport_client::pane_history::{History, Step};
 mod resume;
 mod wheel;
+pub use images::{MobileImage, MobileImageFormat, MobileImagePlacement, MobileImageScene};
 pub use observations::{MobileAgentObservation, MobileCoverage, MobileReading};
 pub use pane_map::{MobilePaneMap, MobilePaneRect};
 pub(crate) use spaceport_activation::OwnedNavigationTarget;
@@ -204,6 +206,9 @@ pub(crate) struct Projection {
     pub(crate) snapshot: Option<ObservedSnapshot>,
     pending: Option<ObservedSnapshot>,
     surface: Option<Arc<PaneSurfaceFrame>>,
+    /// Pixels for the images surfaces place. Herdr sends each image once, so
+    /// parking keeps them.
+    pub(crate) images: Arc<spaceport_client::SurfaceImages>,
     focus_interrupted: bool,
     fence: Fence,
     /// The focus request's receipt may name a created tab or refuse the move.
@@ -228,6 +233,7 @@ impl Projection {
             can_create_workspace: false,
             can_create_tab: false,
             direct_attach: false,
+            images: Arc::default(),
             history: Default::default(),
             pane_trail: History::default(),
             trail_host: None,

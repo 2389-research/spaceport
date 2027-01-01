@@ -62,7 +62,7 @@ mod images;
 pub use images::{MobileFileTransfer, StagedImage};
 mod pty;
 pub use pty::MobilePty;
-pub(crate) use pty::PtyRoutes;
+pub(crate) use pty::{PtyRoutes, PtySize};
 mod enclave;
 pub use enclave::{EnclaveSigner, enclave_public_key};
 mod enroll;

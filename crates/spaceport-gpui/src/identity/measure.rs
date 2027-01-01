@@ -42,6 +42,7 @@ use super::gridline;
 use super::orrery;
 use super::patchbay;
 use super::pennant;
+use super::phaseportrait;
 use super::primary;
 use super::punchcard;
 use super::relief;
@@ -306,8 +307,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Afterimage's
 /// 379 × 108 op-art plate whose centred 240 px nameplate's margin and 10 px pad
-/// leave 220 px or Flyback's 370 × 116 chronograph plate whose 128 px text lead
-/// and 32 px trailing margin leave 210 px (PRD §26–§40, §45, §47, LY-01).
+/// leave 220 px, Flyback's 370 × 116 chronograph plate whose 128 px text lead
+/// and 32 px trailing margin leave 210 px or Phase Portrait's 386 × 108
+/// oscilloscope plate whose 144 px text lead and 34 px trailing margin leave
+/// 208 px (PRD §26–§41, §45, §47, §50, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -527,8 +530,9 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// rosette box, Cassette's tape plate and its tab's 26 px reel box, Primary's
 /// plate and its tab's 26 px study box, Afterimage's op-art plate and its tab's
 /// 28 px checker box, Flyback's chronograph plate and its tab's 26 px watch
-/// box, or Contact Sheet's film plate and its tab's 26 px landscape box, which
-/// stay on the physical left in every locale (PRD §27–§41, §45, §47, §48).
+/// box, Contact Sheet's film plate and its tab's 26 px landscape box, or Phase
+/// Portrait's oscilloscope plate and its tab's 26 px scope box, which stay on
+/// the physical left in every locale (PRD §27–§41, §45, §47, §48, §50).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -574,6 +578,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::ContactSheet, Density::Tab) => contactsheet::tab_box(rect, metrics),
         (Style::Patchbay, Density::Expanded) => patchbay::art_box(rect),
         (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
+        (Style::PhasePortrait, Density::Expanded) => phaseportrait::art_box(rect),
+        (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

@@ -68,8 +68,14 @@ async fn lookup(channel: &mut SshChannel, herdr: &str, pane: &str) -> Result<Str
         .ok_or(MobileError::TerminalLookup)
 }
 
-async fn allocate_pty(ch: &mut SshChannel, (cols, rows): (u16, u16)) -> Result<(), MobileError> {
-    ch.request_pty(true, "xterm-256color", cols.into(), rows.into(), 0, 0, &[])
+async fn allocate_pty(ch: &mut SshChannel, size: PtySize) -> Result<(), MobileError> {
+    let PtySize {
+        cols,
+        rows,
+        width,
+        height,
+    } = size;
+    ch.request_pty(true, "xterm-256color", cols, rows, width, height, &[])
         .await
         .map_err(|_| MobileError::TerminalUnavailable)?;
     ack(ch).await
@@ -174,8 +180,10 @@ pub(super) async fn run(
                     request.binding.current()?;
                     match command {
                         Command::Write(data) => writer.data_bytes(data).await,
-                        Command::Resize(cols, rows) => {
-                            writer.window_change(cols.into(), rows.into(), 0, 0).await
+                        Command::Resize(size) => {
+                            writer
+                                .window_change(size.cols, size.rows, size.width, size.height)
+                                .await
                         }
                     }
                     .map_err(|_| MobileError::TerminalEnded)?;
