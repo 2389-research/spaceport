@@ -3,9 +3,9 @@
 
 //! The per-treatment text-room and host-fit helpers of
 //! [`super`]: which project room a treatment leaves its project line, the
-//! separator and ordinal reservation Afterimage, Gold Seam and Palace make,
-//! and the oversized-host fit for plates painted at the Atlas's own host
-//! scale above the lower line (AX-02). Every function here is the one
+//! separator and ordinal reservation Afterimage, Gold Seam, Palace and Raster
+//! Rush make, and the oversized-host fit for plates painted at the Atlas's own
+//! host scale above the lower line (AX-02). Every function here is the one
 //! `measure.rs` carried before the split, moved without change; the shared
 //! line fitting and the placement ladder stay in [`super`].
 
@@ -31,6 +31,7 @@ pub(super) fn expanded_project_room(
         Style::Afterimage => line_project_room(display, room, inputs, afterimage::SEPARATOR),
         Style::GoldSeam => line_project_room(display, room, inputs, goldseam::SEPARATOR),
         Style::Palace => line_project_room(display, room, inputs, palace::SEPARATOR),
+        Style::RasterRush => line_project_room(display, room, inputs, rasterrush::SEPARATOR),
         Style::Interchange => {
             let mono = interchange::mono_room();
             let code = display
@@ -145,6 +146,7 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             ))
         }
         Style::Palace => Some((palace::host_size(inputs.text_size), palace::HOST_MAX_WIDTH)),
+        Style::RasterRush => Some(rasterrush::host_room(inputs)),
         _ => None,
     }
 }
@@ -152,7 +154,7 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// What isolating a part adds to its shaped width at `size`, measured with the
 /// same advance the line uses, so an isolate the font draws with width is
 /// budgeted.
-pub(super) fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
+pub(crate) fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
     let sample = Part {
         role,
         text: "a".to_owned(),

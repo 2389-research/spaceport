@@ -32,7 +32,8 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 mod rooms;
-use rooms::{expanded_project_room, fit_oversized_host, isolate_overhead, oversized_host};
+pub(crate) use rooms::isolate_overhead;
+use rooms::{expanded_project_room, fit_oversized_host, oversized_host};
 
 use super::afterimage;
 use super::bower;
@@ -59,6 +60,7 @@ use super::pennant;
 use super::phaseportrait;
 use super::primary;
 use super::punchcard;
+use super::rasterrush;
 use super::relief;
 use super::rosewindow;
 use super::silk;
@@ -542,7 +544,7 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// Fair Isle measures its 29/15 project line and body-size host line the same
 /// way, so it grows once those outgrow the 108 px plate at 200% text. Palace
 /// measures its 47/13 host above the body-size project and ordinal line the
-/// same way, so it grows once those outgrow its 117 px plate.
+/// same way, so it grows once those outgrow its 117 px plate, as Raster Rush (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -553,6 +555,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::CutPaste {
         return cutpaste::plate_height(text_size);
+    }
+    if style == Style::RasterRush {
+        return rasterrush::plate_height(text_size);
     }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
@@ -717,6 +722,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
+        (Style::RasterRush, Density::Expanded) => rasterrush::art_box(rect),
+        (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
