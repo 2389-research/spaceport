@@ -47,6 +47,28 @@ the fork has no such feature.
   `3d830e5298` (nix hash), `326db1b737` (D-Bus, Cargo.lock) — packaging and
   lockfile work; take only if the same dependency or script is used here.
 
+## Features (147 in-scope `feat` commits)
+
+Same filter, different shape: a feature adds files, so "every path exists" is
+the wrong test. Of the 147, **none** has every modified path in our tree and 25
+mainly touch files we still have. Those 25 were read the same way:
+
+- `937523b3c7` feat: make crash reports from releases readable — **WANT**: our
+  `crates/spaceport-diagnostics/src/crash.rs` records no frame address or load
+  address and `scripts/release/symbolicate.py` does not exist. Needs the release
+  workflow's symbol split, so it is a release-pipeline change, filed (issue #2050).
+- `80ba9e4966` feat(chat): show send time on the right of your messages — no
+  clock formatting in `chat/view/`, so the fork has no equivalent; a small
+  standalone feature, verify-first.
+- `6687edfa42` feat(chat): show an agent's pictures where it placed them, as it
+  writes — rides on the same `session/pictures.rs` work as #2048.
+- Not applicable here: `246a7fd173` (account avatar opens Settings > Providers —
+  the fork has no providers page), `a340947143` (optional PR/issue counts — the
+  sidebar has no counts), `e7eab7afc4` (scrollbar width on hover — no
+  `scrollbar.rs`), `3030ba0c6f` (Russian locale), and the mobile, relay, vm,
+  machine-broker, mcp, remote-control and GitHub-allowance features, whose
+  crates or surfaces the fork does not have.
+
 ## Notes
 
 - The fork's divergence is the reason the census alone cannot answer "is this
