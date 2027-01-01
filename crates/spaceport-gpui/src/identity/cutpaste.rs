@@ -76,7 +76,7 @@
 //!   configured project and mono faces on horizontal line boxes rather than the
 //!   Atlas's `'Data'` canvas text; the project is centred in the strip's 172 px
 //!   maximum and the code stands beside it ([`STRIP_TEXT_MAX`],
-//!   [`STRIP_TEXT_LEAD`]). The Atlas's `.016` radian strip tilt is carried by
+//!   [`STRIP_TEXT_LEAD`]). The Atlas's −.016 radian strip tilt is carried by
 //!   the strip box in the canvas while the words stay on horizontal boxes:
 //!   GPUI 0.3 cannot rotate shaped glyphs and the app keeps the shared text
 //!   path. The host is shaped as one intact run in the configured mono face,
