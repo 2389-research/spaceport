@@ -617,13 +617,13 @@ fn afterimage_is_style_twenty_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 20 is Afterimage, and the treatments this test names beside it
     // are their own: 15 is Cassette, 14 is Rose Window, 16 is Primary, 21 is
     // Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay, and
-    // 17–19 are not drawn by this build yet.
+    // 17–18 are not drawn by this build yet.
     assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::Callsign);
-    assert_eq!(Style::of(Treatment::new(19).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(19).unwrap()), Style::Confetti);
     assert_eq!(Style::of(Treatment::new(21).unwrap()), Style::Interchange);
     assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
     assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
