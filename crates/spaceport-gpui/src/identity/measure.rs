@@ -43,6 +43,7 @@ use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
 use super::fairisle;
 use super::flyback;
+use super::goldseam;
 use super::gridline;
 use super::herbarium;
 use super::interchange;
@@ -62,12 +63,6 @@ use super::state::Commit;
 use super::truss;
 use super::waterfall;
 use super::waybill;
-
-mod rooms;
-
-use rooms::{
-    expanded_project_room, fit_afterimage, fit_interchange, fit_international, fit_palace,
-};
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
 pub(crate) const INSET: f32 = 12.;
@@ -305,6 +300,53 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
         && rect.top < obstacle.bottom
 }
 
+/// The room the expanded plate's project line may use: Waybill's whole main
+/// zone (the host row keeps the room the symbol and its gap leaves),
+/// Interchange's mono row clear of the ordinal's own box at x = 313 with the
+/// pane's code beside the project, International's lower row clear of the
+/// registration bar and the code beside it (PRD §42), Afterimage's, Gold
+/// Seam's and Palace's lower line clear of the ordinal beside the project,
+/// Bower's 208 px Atlas name maximum inside its 225 px centred column
+/// (PRD §53), or every other treatment's host column.
+fn expanded_project_room(
+    style: Style,
+    metrics: Metrics,
+    display: &Display,
+    room: f32,
+    inputs: &Inputs<'_>,
+) -> Option<f32> {
+    match style {
+        Style::Waybill => Some(metrics.width - 2. * metrics.inset - style.stub()),
+        Style::Afterimage => line_project_room(display, room, inputs, afterimage::SEPARATOR),
+        Style::GoldSeam => line_project_room(display, room, inputs, goldseam::SEPARATOR),
+        Style::Palace => line_project_room(display, room, inputs, palace::SEPARATOR),
+        Style::Interchange => {
+            let mono = interchange::mono_room();
+            let code = display
+                .line
+                .iter()
+                .find(|part| part.role == Role::Code)
+                .map_or(0., |part| {
+                    (inputs.advance)(Role::Code, &part.shaped(), inputs.text_size) + metrics.gap
+                });
+            (code <= mono).then_some(mono - code)
+        }
+        Style::International => {
+            let lower = international::lower_room();
+            let code = display
+                .line
+                .iter()
+                .find(|part| part.role == Role::Code)
+                .map_or(0., |part| {
+                    (inputs.advance)(Role::Code, &part.shaped(), inputs.text_size) + metrics.gap
+                });
+            (code <= lower).then(|| (lower - code).max(0.))
+        }
+        Style::Bower => Some(bower::PROJECT_MAX_WIDTH),
+        _ => Some(room),
+    }
+}
+
 /// The expanded plate at the anchor: Callsign's 283 × 78 with the project line
 /// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
@@ -443,20 +485,8 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         Style::Broadside => broadside::TITLE_MAX_WIDTH,
         _ => room,
     };
-    if style == Style::Afterimage {
-        if !fit_afterimage(&mut display, inputs) {
-            return None;
-        }
-    } else if style == Style::Palace {
-        if !fit_palace(&mut display, inputs) {
-            return None;
-        }
-    } else if style == Style::Interchange {
-        if !fit_interchange(&mut display, room, inputs) {
-            return None;
-        }
-    } else if style == Style::International {
-        if !fit_international(&mut display, room, inputs) {
+    if let Some((size, host_room)) = oversized_host(style, inputs, room) {
+        if !fit_oversized_host(&mut display, inputs, size, host_room) {
             return None;
         }
     } else if !fit_line(&mut display.line, line_room, metrics, inputs) {
@@ -514,6 +544,17 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
     text_size * 20. / 14.
 }
 
+/// The height a plate whose oversized host stands above its project line needs:
+/// the host at `host_size`, the project line at the body's own scale and the
+/// column's gap, with `style.pad()` above and below, and never less than the
+/// plate itself (AX-02). Afterimage, International and Gold Seam grow their
+/// 108, 96 and 104 px plates this way.
+fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
+    let metrics = style.metrics(Density::Expanded);
+    let content = host_size + style.project_size(text_size) + metrics.gap;
+    metrics.height.max(content + 2. * style.pad())
+}
+
 /// The expanded plate's height at `text_size`: the style's own height or the
 /// two-line content grown with the text, whichever is taller. The corner band
 /// reads this so a grown plate is still protected (LY-01, AX-02). Punchcard's
@@ -535,9 +576,12 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// 31/16 project line and body-size host line with the shared body line height,
 /// so it grows once those outgrow the 116 px plate at 200% text. Bower grows
 /// its plate until the scaled 287 × 74 inner gold border holds its centred
-/// column (AX-02). Fair Isle measures its 29/15 project line and body-size
-/// host line the same way, so it grows once those outgrow the 108 px plate at
-/// 200% text.
+/// column (AX-02). Gold Seam measures its 53/15 host above the body-size
+/// project line the same way, so it grows once those outgrow its 104 px plate.
+/// Fair Isle measures its 29/15 project line and body-size host line the same
+/// way, so it grows once those outgrow the 108 px plate at 200% text. Palace
+/// measures its 47/13 host above the body-size project and ordinal line the
+/// same way, so it grows once those outgrow its 117 px plate.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -547,13 +591,7 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
         return bower::plate_height(text_size);
     }
     if style == Style::Afterimage {
-        let content =
-            afterimage::host_size(text_size) + style.project_size(text_size) + metrics.gap;
-        return metrics.height.max(content + 2. * style.pad());
-    }
-    if style == Style::Palace {
-        let content = palace::host_size(text_size) + style.project_size(text_size) + metrics.gap;
-        return metrics.height.max(content + 2. * style.pad());
+        return oversized_height(style, afterimage::host_size(text_size), text_size);
     }
     if style == Style::Interchange {
         let band = interchange::ART_BAND;
@@ -565,10 +603,14 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             content + 2. * style.pad() + band
         };
     }
+    if style == Style::GoldSeam {
+        return oversized_height(style, goldseam::host_size(text_size), text_size);
+    }
+    if style == Style::Palace {
+        return oversized_height(style, palace::host_size(text_size), text_size);
+    }
     if style == Style::International {
-        let content =
-            international::host_size(text_size) + style.project_size(text_size) + metrics.gap;
-        return metrics.height.max(content + 2. * style.pad());
+        return oversized_height(style, international::host_size(text_size), text_size);
     }
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
     let standard = content + 2. * style.pad();
@@ -646,9 +688,8 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// oscilloscope plate and its tab's 26 px scope box, Herbarium's botanical
 /// plate and its tab's 26 px botanical box, Breakwater's woodblock plate and
 /// its tab's 26 px canvas box, Bower's Arts and Crafts plate and its tab's
-/// 26 px flower box, Fair Isle's knitted plate and its tab's 26 px canvas box,
-/// or Palace's stepped marquee plate and its tab's 26 px canvas box, which stay
-/// on the physical left in every locale (PRD §27–§55).
+/// 26 px flower box, or Fair Isle's knitted plate and its tab's 26 px canvas
+/// box, which stay on the physical left in every locale (PRD §27–§55).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -706,10 +747,12 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Herbarium, Density::Tab) => herbarium::tab_box(rect, metrics),
         (Style::Breakwater, Density::Expanded) => breakwater::art_box(rect),
         (Style::Breakwater, Density::Tab) => breakwater::tab_box(rect, metrics),
-        (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
-        (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
+        (Style::GoldSeam, Density::Expanded) => goldseam::art_box(rect),
+        (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
         (Style::Palace, Density::Expanded) => palace::art_box(rect),
         (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
+        (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
+        (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
@@ -754,6 +797,91 @@ fn line_width_without(line: &[Part], index: usize, metrics: Metrics, inputs: &In
     text + metrics.gap * kept.saturating_sub(1) as f32
 }
 
+/// Afterimage's and Gold Seam's lower-line project room: the room less the
+/// separator and the ordinal the Atlas sets beside the project (`name / num2`,
+/// `name   #num`), or `None` when the ordinal and separator alone overflow the
+/// line.
+fn line_project_room(
+    display: &Display,
+    room: f32,
+    inputs: &Inputs<'_>,
+    separator: &str,
+) -> Option<f32> {
+    let has_project = display
+        .project
+        .as_deref()
+        .is_some_and(|project| !project.is_empty());
+    let ordinal = display.line.iter().find(|part| part.role == Role::Ordinal);
+    let reserved = match (has_project, ordinal) {
+        (true, Some(part)) => {
+            (inputs.advance)(Role::Ordinal, &part.shaped(), inputs.text_size)
+                + (inputs.advance)(Role::Ordinal, separator, inputs.text_size)
+        }
+        _ => 0.,
+    };
+    (reserved <= room).then(|| (room - reserved).max(0.))
+}
+
+/// A host painted at the Atlas's own scale above the lower line: shaped at
+/// `size` and elided to `room`, rather than the body-size line [`fit_line`]
+/// fits (AX-02). A host that cannot fit even elided folds the badge to its tab
+/// rather than dropping the headline.
+fn fit_oversized_host(display: &mut Display, inputs: &Inputs<'_>, size: f32, room: f32) -> bool {
+    let Some(index) = display.line.iter().position(|part| part.role == Role::Host) else {
+        return true;
+    };
+    let shaped = |part: &Part| (inputs.advance)(Role::Host, &part.shaped(), size);
+    if shaped(&display.line[index]) <= room {
+        return true;
+    }
+    let overhead = isolate_overhead(Role::Host, inputs, size);
+    let fitted = elide(
+        &display.line[index].text,
+        (room - overhead).max(0.),
+        inputs,
+        Role::Host,
+        size,
+    );
+    if fitted.is_empty() {
+        return false;
+    }
+    display.line[index].text = fitted;
+    shaped(&display.line[index]) <= room
+}
+
+/// The shape size and the room of a host the treatment paints at the Atlas's
+/// own scale above its lower line, or `None` where the host stands on the
+/// shared line (AX-02). Afterimage's 40/14 host is capped at its 188-unit
+/// maximum, Interchange's 41/14 at its 207-unit maximum and the room the plate
+/// leaves, International's 57/15 at the plate's room and Palace's 47/13 at its
+/// 254-unit maximum. Gold Seam's 53/15
+/// host is capped at its 190-unit maximum, which bounds the glyph run alone:
+/// the bidi isolate pair the shared list wraps a host in measures 0.6 em in
+/// the app's fallback face but paints as nothing, and at 200% text counting it
+/// would leave room for one glyph and its ellipsis.
+fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, f32)> {
+    match style {
+        Style::Afterimage => Some((
+            afterimage::host_size(inputs.text_size),
+            afterimage::HOST_MAX_WIDTH,
+        )),
+        Style::Interchange => Some((
+            interchange::host_size(inputs.text_size),
+            room.min(interchange::HOST_MAX_WIDTH),
+        )),
+        Style::International => Some((international::host_size(inputs.text_size), room)),
+        Style::GoldSeam => {
+            let size = goldseam::host_size(inputs.text_size);
+            Some((
+                size,
+                goldseam::HOST_MAX_WIDTH + isolate_overhead(Role::Host, inputs, size),
+            ))
+        }
+        Style::Palace => Some((palace::host_size(inputs.text_size), palace::HOST_MAX_WIDTH)),
+        _ => None,
+    }
+}
+
 /// The line fitted to `room` by measuring it: the initials go first, then the
 /// host is elided, then the host goes entirely. The ordinal and the code are
 /// never touched. Answers whether what is left fits.
@@ -771,7 +899,7 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
     let budget = room
         - line_width_without(line, index, metrics, inputs)
         - metrics.gap
-        - isolation_overhead(Role::Host, inputs);
+        - isolate_overhead(Role::Host, inputs, inputs.text_size);
     let host = elide(
         &line[index].text,
         budget,
@@ -787,15 +915,15 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
     line_width(line, metrics, inputs) <= room
 }
 
-/// What isolating a part adds to its shaped width, measured with the same
-/// advance the line uses, so an isolate the font draws with width is budgeted.
-fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
+/// What isolating a part adds to its shaped width at `size`, measured with the
+/// same advance the line uses, so an isolate the font draws with width is
+/// budgeted.
+fn isolate_overhead(role: Role, inputs: &Inputs<'_>, size: f32) -> f32 {
     let sample = Part {
         role,
         text: "a".to_owned(),
     };
-    (inputs.advance)(role, &sample.shaped(), inputs.text_size)
-        - (inputs.advance)(role, "a", inputs.text_size)
+    (inputs.advance)(role, &sample.shaped(), size) - (inputs.advance)(role, "a", size)
 }
 
 /// `text` cut to fit `room`, between grapheme clusters and marked with an

@@ -30,7 +30,9 @@
 //! (PRD §50), Herbarium its dark cyanotype stock (PRD §51), Interchange its
 //! dark wayfinding paper (PRD §46: the Atlas `volumeInk` `k = 20` reads
 //! `lum(#101a29) < .32`), Bower its dark paper (PRD §53: the Atlas
-//! `volumeInk` `k = 27` reads `lum(#13382b) < .32`), and Punchcard, Gridline,
+//! `volumeInk` `k = 27` reads `lum(#13382b) < .32`), Gold Seam its dark ceramic
+//! stock (PRD §54: the Atlas `volumeInk` `k = 28` reads `lum(#163531) < .32`),
+//! and Punchcard, Gridline,
 //! Cassette, Primary, Broadside, Confetti and Afterimage always draw their
 //! pale stock (PRD §32, §37, §40, §41, §43, §44, §45), so those materials are
 //! derived on the field their sheet states whichever theme the window is in.
@@ -87,8 +89,9 @@ pub(crate) struct Ink<'a> {
     /// Confetti's motif, Afterimage's checker field, Interchange's marker,
     /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
     /// Phase Portrait's moving point, Herbarium's sprig, Breakwater's
-    /// foreground sea, Bower's medallions, Fair Isle's bright stitch and
-    /// Palace's chasing bulbs read it; Callsign, Waybill, Ex Libris and Gridline
+    /// foreground sea, Bower's medallions, Gold Seam's diagonal glint, Fair
+    /// Isle's bright stitch and Palace's chasing bulbs read it; Callsign,
+    /// Waybill, Ex Libris and Gridline are frozen.
     /// are frozen.
     pub(crate) animates: bool,
 }
@@ -145,6 +148,7 @@ pub(crate) fn badge(
         Style::Herbarium => super::herbarium::body(placement, metrics, reading, ink, plate),
         Style::Breakwater => super::breakwater::body(placement, metrics, reading, ink, plate),
         Style::Bower => super::bower::body(placement, metrics, reading, ink, plate),
+        Style::GoldSeam => super::goldseam::body(placement, metrics, reading, ink, plate),
         Style::FairIsle => super::fairisle::body(placement, metrics, reading, ink, plate),
         Style::Palace => super::palace::body(placement, metrics, reading, ink, plate),
     };
@@ -152,7 +156,8 @@ pub(crate) fn badge(
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
     // Punchcard's cut-corner card, Gridline's cut leading edge, International's
     // square plate, Broadside's clipped `.folio.t17` plate, Bower's clipped
-    // `.folio.t27` plate and Palace's clipped `.folio.t32` plate.
+    // `.folio.t27` plate, Gold Seam's clipped `.folio.t28` plate and Palace's
+    // clipped `.folio.t32` plate.
     let own_plate = matches!(
         style,
         Style::Sprite
@@ -162,6 +167,7 @@ pub(crate) fn badge(
             | Style::Broadside
             | Style::International
             | Style::Bower
+            | Style::GoldSeam
             | Style::Palace
     ) && display.density == Density::Expanded;
     let badge = div()
@@ -173,9 +179,10 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's, Pennant's, Punchcard's, Gridline's, Broadside's, International's
-    // and Bower's expanded plates draw their own outline in their body; every
-    // other plate is the rounded box the measure step gave it.
+    // Sprite's, Pennant's, Punchcard's, Gridline's, Broadside's,
+    // International's, Bower's and Gold Seam's expanded plates draw their own
+    // outline in their body; every other plate is the rounded box the measure
+    // step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -292,14 +299,15 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 
 /// The field the treatment's plate stands on: Orrery, Sprite, Relief,
 /// Departures, Waterfall, Rose Window, Flyback, Contact Sheet, Interchange,
-/// Phase Portrait and Herbarium always draw their dark plate (PRD §28, §29,
-/// §33, §34, §35,
+/// Phase Portrait, Herbarium and Gold Seam always draw their dark plate (PRD
+/// §28, §29, §33, §34, §35,
 /// §39: the Atlas `newInk` `dark` for `k = 13` is in `[7,8,9,13]`, true in both
 /// themes; PRD §47: the Atlas `volumeInk` for `k = 21` reads `lum(#101d29) <
 /// .32`, so its stock is dark in both themes; PRD §48: the film stock
 /// `#211e20` is dark; PRD §46: the Atlas `volumeInk` for `k = 20` reads
 /// `lum(#101a29) < .32`; PRD §50: `lum(#071b18) < .32` for `k = 24`; PRD §51:
-/// `lum(#063a8a) < .32` for `k = 25`);
+/// `lum(#063a8a) < .32` for `k = 25`; PRD §54: `lum(#163531) < .32` for
+/// `k = 28`);
 /// Punchcard always draws its warm stock card on a pale field (PRD §32);
 /// Gridline always draws its off-white stock (PRD §37; the Atlas `newInk`
 /// `dark` is false for `k = 11` in both themes); Cassette always draws its
@@ -333,8 +341,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::PhasePortrait
         | Style::Herbarium
         | Style::Bower
-        | Style::FairIsle
-        | Style::Palace => Field::Deep,
+            | Style::GoldSeam
+            | Style::Palace
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -405,6 +413,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Herbarium => super::herbarium::stock(wash, ink.color_mode, field),
         Style::Breakwater => super::breakwater::stock(wash, ink.color_mode, field),
         Style::Bower => super::bower::stock(wash, ink.color_mode),
+        Style::GoldSeam => super::goldseam::stock(wash, ink.color_mode, field),
         Style::FairIsle => super::fairisle::stock(wash, ink.color_mode, field),
         Style::Palace => super::palace::stock(wash, ink.color_mode, field),
         _ => wash,
