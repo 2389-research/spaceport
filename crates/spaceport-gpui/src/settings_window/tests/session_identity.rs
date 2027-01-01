@@ -40,6 +40,7 @@ mod rosewindow;
 mod sprite;
 mod support;
 mod truss;
+mod twopass;
 mod waterfall;
 
 pub(crate) use support::*;

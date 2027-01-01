@@ -131,6 +131,7 @@ impl SpaceportWindow {
             | Style::Float
             | Style::CutPaste
             | Style::Palace
+            | Style::TwoPass
             | Style::RasterRush => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };

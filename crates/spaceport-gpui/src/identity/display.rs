@@ -61,6 +61,7 @@ use super::silk;
 use super::sprite;
 use super::state::Commit;
 use super::truss;
+use super::twopass;
 use super::waterfall;
 use super::waybill;
 
@@ -261,6 +262,9 @@ pub(crate) enum Style {
     /// host above the project and ordinal line, the chase of 29 bulbs and the
     /// folded tab's mini fan, dark crossbands and inset accent outline.
     Palace,
+    /// Treatment 34, Two Pass: the two-ink plate with its dyed disc, graduated
+    /// halftone, moving knockout stripes and folded tab's offset ink discs.
+    TwoPass,
     /// Treatment 35, Raster Rush: the demoscene plate with its dyed sunset,
     /// striped sun, star field, ridge, perspective grid, sheared chrome host,
     /// scrolling grid lines and glint, and the folded tab's striped sun.
@@ -311,6 +315,7 @@ impl Style {
             float::TREATMENT => Self::Float,
             cutpaste::TREATMENT => Self::CutPaste,
             palace::TREATMENT => Self::Palace,
+            twopass::TREATMENT => Self::TwoPass,
             rasterrush::TREATMENT => Self::RasterRush,
             _ => Self::Callsign,
         }
@@ -361,6 +366,7 @@ impl Style {
             Self::Float => Self::pick(density, float::EXPANDED, float::TAB),
             Self::CutPaste => Self::pick(density, cutpaste::EXPANDED, cutpaste::TAB),
             Self::Palace => Self::pick(density, palace::EXPANDED, palace::TAB),
+            Self::TwoPass => Self::pick(density, twopass::EXPANDED, twopass::TAB),
             Self::RasterRush => Self::pick(density, rasterrush::EXPANDED, rasterrush::TAB),
         }
     }
@@ -428,6 +434,7 @@ impl Style {
             Self::Float => text_size * float::PROJECT_SCALE,
             Self::CutPaste => text_size * cutpaste::PROJECT_SCALE,
             Self::Palace => text_size * palace::PROJECT_SCALE,
+            Self::TwoPass => text_size * twopass::PROJECT_SCALE,
             Self::RasterRush => text_size * rasterrush::PROJECT_SCALE,
         }
     }
@@ -474,6 +481,7 @@ impl Style {
             | Self::Float
             | Self::CutPaste
             | Self::Palace
+            | Self::TwoPass
             | Self::RasterRush => 0.,
             Self::Waybill => waybill::STUB,
         }
@@ -541,6 +549,7 @@ impl Style {
             Self::Float => float::TEXT_LEAD,
             Self::CutPaste => cutpaste::TEXT_LEAD,
             Self::Palace => palace::TEXT_LEAD,
+            Self::TwoPass => twopass::TEXT_LEAD,
             Self::RasterRush => rasterrush::TEXT_LEAD,
         }
     }
@@ -605,6 +614,7 @@ impl Style {
             Self::Float => float::TEXT_TRAIL,
             Self::CutPaste => cutpaste::TEXT_TRAIL,
             Self::Palace => palace::TEXT_TRAIL,
+            Self::TwoPass => twopass::TEXT_TRAIL,
             Self::RasterRush => rasterrush::TEXT_TRAIL,
         }
     }
@@ -651,6 +661,7 @@ impl Style {
             Self::Float => float::V_PAD,
             Self::CutPaste => cutpaste::V_PAD,
             Self::Palace => palace::V_PAD,
+            Self::TwoPass => twopass::V_PAD,
             Self::RasterRush => rasterrush::V_PAD,
         }
     }

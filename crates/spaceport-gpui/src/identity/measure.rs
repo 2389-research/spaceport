@@ -67,6 +67,7 @@ use super::silk;
 use super::sprite;
 use super::state::Commit;
 use super::truss;
+use super::twopass;
 use super::waterfall;
 use super::waybill;
 
@@ -720,6 +721,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
         (Style::Palace, Density::Expanded) => palace::art_box(rect),
         (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
+        (Style::TwoPass, Density::Expanded) => twopass::art_box(rect),
+        (Style::TwoPass, Density::Tab) => twopass::tab_box(rect, metrics),
         (Style::Float, Density::Expanded) => crate::identity::float::art_box(rect),
         (Style::Float, Density::Tab) => crate::identity::float::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),

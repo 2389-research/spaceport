@@ -153,6 +153,7 @@ pub(crate) fn badge(
         Style::Float => super::float::body(placement, metrics, reading, ink, plate),
         Style::CutPaste => super::cutpaste::body(placement, metrics, reading, ink, plate),
         Style::Palace => super::palace::body(placement, metrics, reading, ink, plate),
+        Style::TwoPass => super::twopass::body(placement, metrics, reading, ink, plate),
         Style::RasterRush => super::rasterrush::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
@@ -364,6 +365,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Patchbay
         | Style::Breakwater
         | Style::CutPaste
+        | Style::TwoPass
         | Style::Float => Field::Pale,
         Style::Callsign
         | Style::Waybill
@@ -432,6 +434,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         }
         Style::CutPaste => super::cutpaste::stock(wash, ink.color_mode, field),
         Style::Palace => super::palace::stock(wash, ink.color_mode, field),
+        Style::TwoPass => super::twopass::stock(wash, ink.color_mode, field),
         Style::RasterRush => super::rasterrush::stock(wash, ink.color_mode, field),
         _ => wash,
     })
