@@ -1,7 +1,10 @@
 //! Two instances sharing one local directory: what a poll of it finds, and
 //! every file it refuses to read as a record.
 use super::*;
-use crate::presence::{Counts, KnownInstances, Presence, SigningKey, Tier, VERSION};
+use crate::presence::{
+    Counts, KnownInstances, MAX_CLOCK_SKEW_SECS, MAX_LIFETIME_SECS, Presence, SigningKey, Tier,
+    VERSION,
+};
 
 /// The moment the fixtures are issued and the window they claim.
 const NOW: u64 = 1_700_000_000;
@@ -286,7 +289,7 @@ fn a_record_whose_window_has_passed_is_counted_and_left_out() {
     publish(&directory, &record(&one, 1, counts(1, 0, 1)));
     publish(
         &directory,
-        &record_until(&two, counts(2, 0, 2), NOW + WINDOW + 60),
+        &record_until(&two, counts(2, 0, 2), NOW + MAX_LIFETIME_SECS),
     );
 
     // A second before the first window closes, both claims stand.
@@ -333,4 +336,39 @@ fn a_peer_failure_names_the_action_and_the_peer_addr() {
         error.to_string(),
         "Could not poll peer 8a1b2c: connection lost"
     );
+}
+
+#[test]
+fn records_with_excessive_lifetime_or_future_issued_at_are_unreadable() {
+    let (_temp, directory) = directory();
+    let valid = signing();
+    let max_expiry = signing();
+    let empty_window = signing();
+    let future = signing();
+    publish(&directory, &record(&valid, 1, counts(1, 0, 1)));
+    publish(
+        &directory,
+        &record_until(&max_expiry, counts(2, 0, 2), u64::MAX),
+    );
+    publish(
+        &directory,
+        &record_until(&empty_window, counts(2, 0, 2), NOW),
+    );
+    let future_issued = NOW + MAX_CLOCK_SKEW_SECS + 1;
+    let future_presence = Presence {
+        instance: future.instance(),
+        tier: Tier::Presence,
+        counts: counts(3, 0, 3),
+        issued_at: future_issued,
+        expires_at: future_issued + WINDOW,
+        sequence: 1,
+    };
+    let future_record = PresenceRecord::sign(future_presence, &future)
+        .unwrap_or_else(|error| failed("a future record signed", error));
+    publish(&directory, &future_record);
+
+    let poll = poll(&directory);
+    assert_eq!(seen(&poll), vec![(valid.instance(), counts(1, 0, 1))]);
+    assert_eq!(poll.unreadable(), 3);
+    assert_eq!(poll.expired(), 0);
 }

@@ -61,6 +61,11 @@ const SIGNATURE_BYTES: usize = 64;
 /// believed until a date one instance chose.
 pub const MAX_LIFETIME_SECS: u64 = 120;
 
+/// The farthest ahead of the reader's clock a record may claim to have been
+/// issued, in seconds. Bounding future clock skew stops a peer from
+/// post-dating `issued_at` to keep a record alive past [`MAX_LIFETIME_SECS`].
+pub const MAX_CLOCK_SKEW_SECS: u64 = 60;
+
 const VERSION_AT: usize = 0;
 const INSTANCE_AT: usize = VERSION_AT + 1;
 const TIER_AT: usize = INSTANCE_AT + INSTANCE_BYTES;
@@ -150,6 +155,16 @@ impl Counts {
             AgentStatus::Unknown => &mut self.unknown,
         };
         *count = count.saturating_add(1);
+    }
+
+    /// Total agents across every status, widened to `u64` so untrusted `u32`
+    /// counts from a peer cannot overflow.
+    pub fn total_agents(self) -> u64 {
+        u64::from(self.working)
+            + u64::from(self.blocked)
+            + u64::from(self.done)
+            + u64::from(self.idle)
+            + u64::from(self.unknown)
     }
 }
 
@@ -304,8 +319,8 @@ impl PresenceRecord {
 
     /// Believes this record, or says which check refused it. The order is the
     /// one the refusals are read in: the signature, the instance, the window
-    /// the claim names, the claim's own moment, then the sequence. Only a
-    /// record that passes every check is remembered.
+    /// the claim names, future clock skew, the claim's own moment, then the
+    /// sequence. Only a record that passes every check is remembered.
     pub fn open(&self, known: &mut KnownInstances, now: u64) -> Result<&Presence, Error> {
         self.verify()?;
         let presence = &self.presence;
@@ -315,10 +330,17 @@ impl PresenceRecord {
             });
         };
         let seconds = presence.expires_at.saturating_sub(presence.issued_at);
-        if presence.expires_at <= presence.issued_at || seconds > MAX_LIFETIME_SECS {
+        if !self.lifetime_valid() {
             return Err(Error::Lifetime {
                 seconds,
                 limit: MAX_LIFETIME_SECS,
+            });
+        }
+        if !self.issued_within_skew(now) {
+            return Err(Error::FutureIssued {
+                issued_at: presence.issued_at,
+                now,
+                limit: MAX_CLOCK_SKEW_SECS,
             });
         }
         if now >= presence.expires_at {
@@ -335,6 +357,22 @@ impl PresenceRecord {
         }
         known.accept(presence.instance, presence.sequence);
         Ok(presence)
+    }
+
+    /// Whether the record's own claimed validity window sits inside
+    /// `1..=MAX_LIFETIME_SECS`. Checked without needing a clock so directory
+    /// and wire readers refuse impossible lifetimes (including
+    /// `expires_at = u64::MAX`) before listing a record.
+    pub fn lifetime_valid(&self) -> bool {
+        let presence = &self.presence;
+        presence.expires_at > presence.issued_at
+            && presence.expires_at - presence.issued_at <= MAX_LIFETIME_SECS
+    }
+
+    /// Whether `issued_at` is no more than [`MAX_CLOCK_SKEW_SECS`] ahead of
+    /// `now`.
+    pub fn issued_within_skew(&self, now: u64) -> bool {
+        self.presence.issued_at <= now.saturating_add(MAX_CLOCK_SKEW_SECS)
     }
 
     /// Whether the signature matches the record's own bytes: what a peer checks
@@ -375,6 +413,28 @@ impl KnownInstances {
     /// from it yet.
     pub fn remember(&mut self, instance: InstanceKey) {
         self.newest.entry(instance).or_insert(0);
+    }
+
+    /// Stops remembering `instance` and its sequence floor.
+    pub fn forget(&mut self, instance: InstanceKey) -> bool {
+        self.newest.remove(&instance).is_some()
+    }
+
+    /// Keeps only instances matching `predicate`, so callers can bound the
+    /// remembered set alongside their active peer tables.
+    pub fn retain(&mut self, mut predicate: impl FnMut(InstanceKey, u64) -> bool) {
+        self.newest
+            .retain(|instance, sequence| predicate(*instance, *sequence));
+    }
+
+    /// How many instances are currently remembered.
+    pub fn len(&self) -> usize {
+        self.newest.len()
+    }
+
+    /// Whether no instances are remembered.
+    pub fn is_empty(&self) -> bool {
+        self.newest.is_empty()
     }
 
     /// The newest sequence heard from `instance`, or `None` when that instance

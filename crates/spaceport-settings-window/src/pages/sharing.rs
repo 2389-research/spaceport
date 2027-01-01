@@ -166,9 +166,7 @@ pub fn short_instance(instance: InstanceKey) -> String {
 /// is left out so a quiet peer reads short.
 pub fn claim_counts(counts: Counts) -> String {
     let sessions = FluentValue::from(u64::from(counts.sessions));
-    let agents = FluentValue::from(u64::from(
-        counts.working + counts.blocked + counts.done + counts.idle + counts.unknown,
-    ));
+    let agents = FluentValue::from(counts.total_agents());
     let states: Vec<String> = [
         (counts.working, WORKING),
         (counts.blocked, BLOCKED),
