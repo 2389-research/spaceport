@@ -318,11 +318,11 @@ pub(crate) fn install(cx: &mut App) {
         }
     };
     tracing::info!(path = %server.path().display(), "Control socket listening");
-    let path = server.path().to_owned();
+    let lease = server.lease();
     cx.on_app_quit(move |cx| {
-        let path = path.clone();
+        let lease = lease.clone();
         cx.background_executor()
-            .spawn(async move { socket::release(&path) })
+            .spawn(async move { lease.release() })
     })
     .detach();
     let timer = cx.background_executor().clone();

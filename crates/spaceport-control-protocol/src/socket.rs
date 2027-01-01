@@ -13,7 +13,7 @@ use crate::protocol::{ErrorCode, MAX_MESSAGE, Request, Response};
 #[cfg(windows)]
 use pipe as transport;
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -113,8 +113,24 @@ impl Incoming {
     }
 }
 
-pub struct Server {
+/// Owns the bound endpoint identity so cleanup only removes this server's
+/// socket file.
+#[derive(Clone, Debug)]
+pub struct Lease {
     path: PathBuf,
+    identity: transport::Identity,
+}
+
+impl Lease {
+    /// Cleans up after the server when the app quits, only if `path` still
+    /// names the socket bound by this server.
+    pub fn release(&self) {
+        transport::release_bound(&self.path, self.identity);
+    }
+}
+
+pub struct Server {
+    lease: Lease,
     requests: Receiver<Event>,
 }
 
@@ -123,6 +139,7 @@ impl Server {
     /// not start.
     pub fn bind(path: &Path) -> crate::Result<Self> {
         let listener = transport::Listener::bind(path)?;
+        let identity = listener.identity();
         let (sender, requests) = mpsc::sync_channel(QUEUE);
         // The worker blocks in accept for the life of the process. Nothing
         // joins it: the UI must never wait on it, and exit reclaims it.
@@ -168,13 +185,20 @@ impl Server {
                 }
             })?;
         Ok(Self {
-            path: path.to_owned(),
+            lease: Lease {
+                path: path.to_owned(),
+                identity,
+            },
             requests,
         })
     }
 
     pub fn path(&self) -> &Path {
-        &self.path
+        &self.lease.path
+    }
+
+    pub fn lease(&self) -> Lease {
+        self.lease.clone()
     }
 
     /// Requests that arrived since the last call.
@@ -197,10 +221,86 @@ pub fn release(path: &Path) {
     transport::release(path);
 }
 
-/// Reads one line of at most `MAX_MESSAGE` bytes, without its newline.
-fn read_line(reader: impl Read) -> crate::Result<Vec<u8>> {
+/// A reader whose per-read timeout can be tightened to fit a total deadline.
+trait TimedRead: Read {
+    fn set_read_timeout(&self, timeout: Duration) -> io::Result<()>;
+}
+
+impl TimedRead for &Connection {
+    fn set_read_timeout(&self, timeout: Duration) -> io::Result<()> {
+        Connection::set_read_timeout(self, timeout)
+    }
+}
+
+#[cfg(test)]
+impl TimedRead for &[u8] {
+    fn set_read_timeout(&self, _timeout: Duration) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+impl TimedRead for io::Repeat {
+    fn set_read_timeout(&self, _timeout: Duration) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct DeadlineReader<R, N> {
+    inner: R,
+    deadline: Instant,
+    now: N,
+}
+
+impl<R: TimedRead, N: FnMut() -> Instant> Read for DeadlineReader<R, N> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let remaining = self.deadline.saturating_duration_since((self.now)());
+        if remaining.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.inner
+            .set_read_timeout(remaining.max(Duration::from_micros(1)))?;
+        match self.inner.read(buf) {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                Err(io::ErrorKind::TimedOut.into())
+            }
+            other => other,
+        }
+    }
+}
+
+/// Reads one line of at most `MAX_MESSAGE` bytes within `IO_TIMEOUT`, without
+/// its newline.
+#[cfg(test)]
+fn read_line(reader: impl TimedRead) -> crate::Result<Vec<u8>> {
+    read_line_with_timeout(reader, IO_TIMEOUT)
+}
+
+/// Reads one line of at most `MAX_MESSAGE` bytes within a single total
+/// wall-clock `timeout`, without its newline.
+fn read_line_with_timeout(reader: impl TimedRead, timeout: Duration) -> crate::Result<Vec<u8>> {
+    read_line_before(reader, Instant::now() + timeout, Instant::now)
+}
+
+/// Reads one line of at most `MAX_MESSAGE` bytes before `deadline`, updating
+/// the reader's per-read timeout to the remaining budget before each read.
+fn read_line_before(
+    reader: impl TimedRead,
+    deadline: Instant,
+    now: impl FnMut() -> Instant,
+) -> crate::Result<Vec<u8>> {
     let mut line = Vec::new();
-    BufReader::new(reader.take(MAX_MESSAGE as u64 + 1)).read_until(b'\n', &mut line)?;
+    let bounded = DeadlineReader {
+        inner: reader,
+        deadline,
+        now,
+    };
+    BufReader::new(bounded.take(MAX_MESSAGE as u64 + 1)).read_until(b'\n', &mut line)?;
     if line.last() == Some(&b'\n') {
         line.pop();
     } else if line.len() > MAX_MESSAGE {
@@ -262,7 +362,8 @@ fn refuse(stream: &Connection) {
 
 /// Serves one request on a connection whose timeouts are already set.
 fn serve(stream: &Connection, queue: &SyncSender<Event>) {
-    let request = read_line(stream).and_then(|line| Ok(serde_json::from_slice::<Request>(&line)?));
+    let request = read_line_with_timeout(stream, IO_TIMEOUT)
+        .and_then(|line| Ok(serde_json::from_slice::<Request>(&line)?));
     let response = match request {
         Ok(request) => {
             if let Err(error) = stream.watch(true) {
@@ -305,9 +406,10 @@ fn finish_response(stream: &Connection, response: Response) {
 /// Sends one request to the server at `path` and returns its answer.
 pub fn call(path: &Path, request: &Request) -> crate::Result<Response> {
     // The server waits this long for the UI before answering.
-    let stream = transport::connect(path, IO_TIMEOUT, answer_timeout(request) + IO_TIMEOUT)?;
+    let read_timeout = answer_timeout(request) + IO_TIMEOUT;
+    let stream = transport::connect(path, IO_TIMEOUT, read_timeout)?;
     write_line(&stream, request)?;
-    let line = read_line(&stream)?;
+    let line = read_line_with_timeout(&stream, read_timeout)?;
     if line.is_empty() {
         return Err(crate::Error::NoResponse);
     }

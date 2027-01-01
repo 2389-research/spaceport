@@ -17,7 +17,7 @@ fn a_line_of_exactly_the_limit_is_read() {
 #[test]
 fn a_line_over_the_limit_is_refused_without_reading_further() {
     // Endless input: the bound, not EOF, has to stop the read.
-    let endless = std::io::repeat(b'x');
+    let endless = io::repeat(b'x');
     assert!(matches!(
         read_line(endless),
         Err(crate::Error::MessageSize { limit }) if limit == MAX_MESSAGE
@@ -56,4 +56,84 @@ fn an_answer_must_leave_room_for_its_newline() {
     };
     assert!(fits(&text(MAX_MESSAGE - overhead - 1)));
     assert!(!fits(&text(MAX_MESSAGE - overhead)));
+}
+
+struct SlowReader {
+    bytes: &'static [u8],
+    pos: usize,
+    step: Duration,
+    clock: std::rc::Rc<std::cell::Cell<Instant>>,
+    timeouts: std::rc::Rc<std::cell::RefCell<Vec<Duration>>>,
+}
+
+impl Read for SlowReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.pos >= self.bytes.len() || buf.is_empty() {
+            return Ok(0);
+        }
+        buf[0] = self.bytes[self.pos];
+        self.pos += 1;
+        self.clock.set(self.clock.get() + self.step);
+        Ok(1)
+    }
+}
+
+impl TimedRead for SlowReader {
+    fn set_read_timeout(&self, timeout: Duration) -> io::Result<()> {
+        self.timeouts.borrow_mut().push(timeout);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_slow_client_dripping_bytes_times_out_at_the_total_deadline() {
+    let start = Instant::now();
+    let clock = std::rc::Rc::new(std::cell::Cell::new(start));
+    let timeouts = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let reader = SlowReader {
+        bytes: b"{\"a\":1}\n",
+        pos: 0,
+        step: Duration::from_millis(30),
+        clock: clock.clone(),
+        timeouts: timeouts.clone(),
+    };
+    let deadline = start + Duration::from_millis(80);
+    let error = read_line_before(reader, deadline, || clock.get()).unwrap_err();
+    assert!(
+        matches!(&error, crate::Error::Io(source) if source.kind() == io::ErrorKind::TimedOut),
+        "{error:?}"
+    );
+    assert_eq!(
+        *timeouts.borrow(),
+        vec![
+            Duration::from_millis(80),
+            Duration::from_millis(50),
+            Duration::from_millis(20),
+        ]
+    );
+}
+
+#[test]
+fn a_slow_client_that_finishes_before_the_total_deadline_succeeds() {
+    let start = Instant::now();
+    let clock = std::rc::Rc::new(std::cell::Cell::new(start));
+    let timeouts = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let reader = SlowReader {
+        bytes: b"ok\n",
+        pos: 0,
+        step: Duration::from_millis(20),
+        clock: clock.clone(),
+        timeouts: timeouts.clone(),
+    };
+    let deadline = start + Duration::from_millis(80);
+    let line = read_line_before(reader, deadline, || clock.get()).unwrap();
+    assert_eq!(line, b"ok");
+    assert_eq!(
+        *timeouts.borrow(),
+        vec![
+            Duration::from_millis(80),
+            Duration::from_millis(60),
+            Duration::from_millis(40),
+        ]
+    );
 }

@@ -69,7 +69,7 @@ fn a_silent_server_times_the_read_out() {
     let started = Instant::now();
     let error = read_line(&server).unwrap_err();
     assert!(
-        matches!(&error, crate::Error::Io(source) if source.kind() == std::io::ErrorKind::TimedOut),
+        matches!(&error, crate::Error::Io(source) if source.kind() == io::ErrorKind::TimedOut),
         "{error:?}"
     );
     assert!(started.elapsed() >= IO_TIMEOUT);

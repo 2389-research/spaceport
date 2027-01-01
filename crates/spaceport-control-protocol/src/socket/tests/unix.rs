@@ -1,5 +1,8 @@
 use super::*;
-use std::os::unix::{fs::PermissionsExt as _, net::UnixDatagram};
+use std::os::unix::{
+    fs::{PermissionsExt as _, symlink},
+    net::UnixDatagram,
+};
 
 #[test]
 fn only_the_user_can_reach_the_socket() {
@@ -21,6 +24,103 @@ fn a_stale_socket_is_replaced() {
     // while this one binds it.
     drop(UnixDatagram::bind(&address.path).unwrap());
     Server::bind(&address.path).unwrap();
+}
+
+#[test]
+fn a_regular_file_at_the_socket_path_is_not_deleted_on_bind() {
+    let address = address();
+    std::fs::write(&address.path, b"keep-me").unwrap();
+    let error = Server::bind(&address.path).err().unwrap();
+    assert!(
+        matches!(&error, crate::Error::Io(source) if source.kind() == io::ErrorKind::AddrInUse),
+        "{error:?}"
+    );
+    assert_eq!(std::fs::read(&address.path).unwrap(), b"keep-me");
+}
+
+#[test]
+fn a_symlink_at_the_socket_path_is_not_deleted_on_bind() {
+    let address = address();
+    let target = address.path.with_extension("target");
+    std::fs::write(&target, b"victim").unwrap();
+    symlink(&target, &address.path).unwrap();
+    let error = Server::bind(&address.path).err().unwrap();
+    assert!(
+        matches!(&error, crate::Error::Io(source) if source.kind() == io::ErrorKind::AddrInUse),
+        "{error:?}"
+    );
+    assert!(
+        std::fs::symlink_metadata(&address.path)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read(&target).unwrap(), b"victim");
+}
+
+#[test]
+fn a_symlink_parent_directory_is_refused() {
+    let address = address();
+    let real = address.path.with_extension("real");
+    std::fs::create_dir(&real).unwrap();
+    let link = address.path.with_extension("link");
+    symlink(&real, &link).unwrap();
+    let socket = link.join("control.sock");
+    let error = Server::bind(&socket).err().unwrap();
+    assert!(
+        matches!(
+            &error,
+            crate::Error::Io(source) if source.kind() == io::ErrorKind::PermissionDenied
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn lease_release_only_removes_the_bound_socket() {
+    let address = address();
+    let server = Server::bind(&address.path).unwrap();
+    let lease = server.lease();
+    assert!(address.path.exists());
+    lease.release();
+    assert!(!address.path.exists());
+
+    // A replacement socket at the same path has a different inode, so the old
+    // lease must leave it alone.
+    let replacement = Server::bind(&address.path).unwrap();
+    lease.release();
+    assert!(address.path.exists());
+    replacement.lease().release();
+    assert!(!address.path.exists());
+
+    // A regular file at the path is never removed by release or lease.
+    std::fs::write(&address.path, b"do-not-delete").unwrap();
+    lease.release();
+    release(&address.path);
+    assert_eq!(std::fs::read(&address.path).unwrap(), b"do-not-delete");
+}
+
+#[test]
+fn peer_credentials_accept_same_uid_and_reject_mismatched_uid() {
+    let address = address();
+    let listener = transport::Listener::bind(&address.path).unwrap();
+    let _client = transport::connect(&address.path, IO_TIMEOUT, IO_TIMEOUT).unwrap();
+    let _accepted = listener.accept().unwrap();
+
+    let uid = nix::unistd::geteuid().as_raw();
+    assert!(transport::check_peer_uid(uid, uid).is_ok());
+    let mismatch = transport::check_peer_uid(uid.wrapping_add(1), uid).unwrap_err();
+    assert_eq!(mismatch.kind(), io::ErrorKind::PermissionDenied);
+}
+
+#[test]
+fn a_silent_unix_peer_times_out_at_the_read_deadline() {
+    let (_address, server, _client) = pair();
+    let error = read_line_with_timeout(&server, Duration::from_millis(20)).unwrap_err();
+    assert!(
+        matches!(&error, crate::Error::Io(source) if source.kind() == io::ErrorKind::TimedOut),
+        "{error:?}"
+    );
 }
 
 #[test]

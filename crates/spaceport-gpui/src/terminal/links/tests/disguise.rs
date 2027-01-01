@@ -72,8 +72,8 @@ fn text_that_agrees_or_is_only_a_label_breaks_nothing() {
             "https://github.com@example.net",
             "https://github.com@example.net/",
         ),
-        // Cut inside the host, by the pane's edge or a program.
-        ("https://github", "https://github.com/"),
+        // Cut inside the host with an explicit truncation mark.
+        ("https://githu…", "https://github.com/"),
         ("https://docs.githu…", "https://docs.github.com/"),
         ("docs", "https://example.com/"),
         ("#1234", "https://example.com/"),
@@ -201,9 +201,7 @@ fn a_whole_host_is_not_a_cut_one() {
 
 #[test]
 fn text_touching_an_address_does_not_hide_it() {
-    for before in [
-        "`", "→", "|", "“", "*", "url=", "Open", "\u{200b}", "\u{2067}",
-    ] {
+    for before in ["`", "→", "|", "“", "*", "url=", "Open", "\u{200b}"] {
         for after in ["", "`", "|", "”", "'s", ").", ".", "\u{200b}"] {
             let text = format!("{before}https://github.com{after}");
             let other = broken(&text, "https://example.net/");
@@ -595,4 +593,60 @@ fn linked_blanks_after_the_text_are_not_a_wrap() {
     assert_eq!(asks(&rows, "https://example.net/", true), [true; 2]);
     let rows = ["Spaceport                ", "github.com/2389"];
     assert_eq!(asks(&rows, "https://github.com/2389", true), [false; 2]);
+}
+
+#[test]
+fn dotless_host_spoofs_are_not_treated_as_cut_hosts() {
+    for (text, target) in [
+        ("https://localhost", "https://localhost.attacker.com/"),
+        ("https://localhost…", "https://localhost.attacker.com/"),
+        ("https://localhost...", "https://localhost.attacker.com/"),
+        ("https://github", "https://github.attacker.com/"),
+        ("https://github…", "https://github.attacker.com/"),
+        ("https://github", "https://github.com/"),
+    ] {
+        assert_eq!(broken(text, target), Some(Promise::Site), "{text} {target}");
+    }
+    assert_eq!(broken("https://githu…", "https://github.com/"), None);
+    assert_eq!(broken("https://githu...", "https://github.com/"), None);
+}
+
+#[test]
+fn all_unicode_bidi_controls_are_flagged_as_disguised() {
+    for control in [
+        '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
+        '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ] {
+        let text = format!("{control}https://github.com");
+        assert_eq!(
+            broken(&text, "https://github.com/"),
+            Some(Promise::Site),
+            "U+{:04X}",
+            u32::from(control)
+        );
+        assert_eq!(
+            broken(&text, "https://example.net/"),
+            Some(Promise::Site),
+            "U+{:04X}",
+            u32::from(control)
+        );
+    }
+}
+
+#[test]
+fn embedded_control_characters_do_not_hide_a_scheme_or_host() {
+    for text in [
+        "h\x00ttps://github.com/login",
+        "https://\x07github.com/login",
+        "https:\x1b//github.com/login",
+        "https://github\x7f.com/login",
+        "https://github\u{0085}.com/login",
+        "https://github\u{009b}.com/login",
+    ] {
+        assert_eq!(
+            broken(text, "https://example.net/"),
+            Some(Promise::Site),
+            "{text:?}"
+        );
+    }
 }
