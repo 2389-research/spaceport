@@ -41,6 +41,8 @@ pub enum Error {
     SessionChanged,
     #[error("Codex session creation timestamp is out of range")]
     TimestampRange,
+    #[error("Claude projects directory exceeds the observation limit")]
+    TooManyProjects,
     #[error("existing terminal observation requires Linux process metadata")]
     Unsupported,
 }
