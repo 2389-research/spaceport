@@ -605,12 +605,12 @@ fn the_project_and_host_are_fitted_to_the_centred_column() {
 
 #[test]
 fn palace_is_style_thirty_three_and_pins_the_sibling_fallbacks() {
-    // Treatment 33 is Palace; 32 stays Callsign (Cut & Paste is not on main
-    // yet), 30 is Fair Isle, 28 is Bower, 27 is Breakwater, 26 is Herbarium,
-    // 25 stays Phase Portrait and 36 keeps Callsign until D4. The Atlas table
-    // and `Style::of` are the source of truth.
+    // Treatment 33 is Palace; 32 is Cut & Paste, 30 is Fair Isle, 28 is Bower,
+    // 27 is Breakwater, 26 is Herbarium, 25 stays Phase Portrait and 36 keeps
+    // Callsign until D4. The Atlas table and `Style::of` are the source of
+    // truth.
     assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
-    assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);
     assert_eq!(Style::of(Treatment::new(28).unwrap()), Style::Bower);
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
