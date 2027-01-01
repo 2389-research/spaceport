@@ -8,7 +8,7 @@
 //! stretch). The treatment's `k` is `treatment − 1 = 35` and its CSS class is
 //! `t35`; the Atlas dispatches `k >= 35` to its vintage studies, so treatment
 //! 36 is `vintage[0]` (`i = k − 35 = 0`) rather than a `volumeArt` branch: the
-//! PRD's `volumeArt` note misplaces it, and the Atlas branch wins. The Atlas
+//! issue card's `volumeArt` note misplaces it, and the Atlas branch wins. The Atlas
 //! table and branch are the design's source of truth and PRD §61 is an
 //! outline.
 //!
@@ -39,11 +39,10 @@
 //!   `folder(W − 58, 48, 1.7, F odd ? #a1a8ec : #83cbe7)` inside it and the
 //!   activity light `rect(26, 76, 5, 5, …)` below the icon.
 //!
-//! **F** (`styleOf`) selects the icon object, the folder tint parity and the
-//! title card's own art; **C** (`cutOf`) selects the icon class; the detail
-//! seed **D** places nothing in this branch. The Atlas's folder folder() is
-//! drawn over the recessed panel, and the icon's `desktopIcon` bank is the
-//! fixed `computer` helper's `B = 0`.
+//! **F** (`styleOf`) selects the icon object and the folder tint parity;
+//! **C** (`cutOf`) selects the icon class; the detail seed **D** places nothing
+//! in this branch. The Atlas's folder helper is drawn over the recessed panel,
+//! and the icon's `desktopIcon` bank is the fixed `computer` helper's `B = 0`.
 //!
 //! Motion: only the 5 × 5 activity light blinks under the icon, at
 //! `Math.sin(4t) > 0 ? #54ee84 : #165922` — four radians a second, lit while
@@ -75,7 +74,7 @@
 //!   "tint the platinum rails, recessed panel and folder using the session
 //!   dye" of PRD §61;
 //! - in **Mono** and **Tinted** the Atlas maps each fixed colour's tonal value
-//!   through its own `tone()` ramp; this module uses the shared VS-06 ramps
+//!   through its inline pivot-.48 lightened/darkened `tab` ramp; this module uses the shared VS-06 ramps
 //!   ([`windowshade::inks::mode_stop`](inks::mode_stop)) for each fixed stop
 //!   and the mapped dye mixed 86% toward white for the pale stock
 //!   ([`MODE_STOCK_SHARE`]), as Float and Primary map their pale stock, so a
@@ -88,8 +87,9 @@
 //!
 //! Deviations from the Atlas canvas, all recorded for review:
 //!
-//! - **Branch placement.** PRD §61 calls treatment 36 a `volumeArt` branch at
-//!   `ix = 20`; the Atlas's `vintageArt` dispatch (`k >= 35`) and its
+//! - **Branch placement.** The issue card calls treatment 36 a `volumeArt`
+//!   branch at `ix = 20` (PRD §61 itself never names `volumeArt`); the Atlas's
+//!   `vintageArt` dispatch (`k >= 35`) and its
 //!   `vintage[0]` row make it the first vintage study (`i = 0`). This module
 //!   follows the Atlas. The PRD's "compare the stacked pages and drive rack"
 //!   has no counterpart in the Atlas `i = 0` branch, so it is not painted.
@@ -135,6 +135,11 @@
 //! - **Alpha and gradients.** The branch's one gradient is the title square's
 //!   diagonal `V → #e9e9e9`; GPUI 0.3 paints it as a 135° two-stop linear
 //!   gradient on the square's bounds. The branch uses no alpha suffixes.
+//! - **Plate outline and shadow.** The Atlas's `.retro.t35` carries
+//!   `box-shadow: 2px 2px #252525`; like Float's identical `.folio.t30` note,
+//!   that drop shadow is not painted, and the plate's outer 1 px outline is
+//!   the shared `Reading::edge` (VS-05 second ink) through `badge.border_1()`
+//!   rather than the Atlas `edge(0, 0, W, H, K)`.
 
 use std::sync::OnceLock;
 use std::time::Instant;

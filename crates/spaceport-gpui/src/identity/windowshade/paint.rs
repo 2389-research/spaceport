@@ -119,6 +119,7 @@ fn inner_mask(placement: &Placement, plate: Rect) -> Rect {
 /// The expanded plate: the window canvas when the workspace holds a slot, then
 /// the project, host and ordinal words.
 fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect) -> AnyElement {
+    let rect = placement.rect;
     let area = inner_mask(placement, plate);
     let scene = scene(placement, ink);
     let strokes = Strokes::of(reading, ink);
@@ -128,11 +129,16 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
             scene.form,
             scene.cut,
             ink.text_size,
-            plate.width(),
-            plate.height(),
+            rect.width(),
+            rect.height(),
             light_on(scene.elapsed),
         );
-        let canvas = art_layer(area, shapes, strokes, "identity-windowshade");
+        let canvas = art_layer(
+            Rect::new(0., 0., area.width(), area.height()),
+            shapes,
+            strokes,
+            "identity-windowshade",
+        );
         layers.push(
             div()
                 .debug_selector(|| "identity-mark".into())
@@ -145,14 +151,22 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
                 .into_any_element(),
         );
     }
-    layers.push(expanded_words(placement, reading, ink));
+    layers.push(expanded_words(placement, reading, ink, plate));
     div().children(layers).into_any_element()
 }
 
 /// The expanded plate's words: the project centred in the title patch, the
 /// oversized host inside the raised sheet and the ordinal one unit in below
 /// it, with the grown plate's vertical column (AX-02).
-fn expanded_words(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+fn expanded_words(
+    placement: &Placement,
+    reading: Reading,
+    ink: &Ink<'_>,
+    plate: Rect,
+) -> AnyElement {
+    let rect = placement.rect;
+    let ox = rect.left - plate.left;
+    let oy = rect.top - plate.top;
     let display = &placement.display;
     let title = title_height(ink.text_size);
     let mut nodes: Vec<AnyElement> = Vec::with_capacity(3);
@@ -162,8 +176,8 @@ fn expanded_words(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> Any
         nodes.push(
             div()
                 .absolute()
-                .left(px(title_x - BORDER))
-                .top(px(TITLE_TOP - BORDER))
+                .left(px(title_x - BORDER + ox))
+                .top(px(TITLE_TOP - BORDER + oy))
                 .w(px(TITLE_WIDTH))
                 .h(px((title - 4.).max(size)))
                 .flex()
@@ -179,8 +193,8 @@ fn expanded_words(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> Any
         nodes.push(
             div()
                 .absolute()
-                .left(px(HOST_LEAD - BORDER))
-                .top(px(sheet_top + V_PAD - BORDER))
+                .left(px(HOST_LEAD - BORDER + ox))
+                .top(px(sheet_top + V_PAD - BORDER + oy))
                 .w(px(HOST_MAX_WIDTH))
                 .h(px(host_size))
                 .flex()
@@ -192,8 +206,8 @@ fn expanded_words(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> Any
         nodes.push(
             div()
                 .absolute()
-                .left(px(HOST_LEAD + MONO_INDENT - BORDER))
-                .top(px(sheet_top + V_PAD + host_size + LINE_GAP - BORDER))
+                .left(px(HOST_LEAD + MONO_INDENT - BORDER + ox))
+                .top(px(sheet_top + V_PAD + host_size + LINE_GAP - BORDER + oy))
                 .w(px(HOST_MAX_WIDTH))
                 .h(px(ink.text_size))
                 .flex()
@@ -277,11 +291,13 @@ fn tab(
 ) -> AnyElement {
     let display = &placement.display;
     let rect = placement.rect;
+    let ox = rect.left - plate.left;
+    let oy = rect.top - plate.top;
     let scene = scene(placement, ink);
     let strokes = Strokes::of(reading, ink);
     let area = Rect::new(
-        0.,
-        0.,
+        ox,
+        oy,
         rect.width() - 2. * BORDER,
         rect.height() - 2. * BORDER,
     );
@@ -316,8 +332,8 @@ fn tab(
     );
     let words = div()
         .absolute()
-        .left(px(title_x - BORDER))
-        .top(px(-BORDER))
+        .left(px(title_x - BORDER + ox))
+        .top(px(oy - BORDER))
         .w(px(title_w))
         .h(px(rect.height()))
         .flex()

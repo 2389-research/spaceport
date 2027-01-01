@@ -18,6 +18,8 @@ use spaceport_settings::{ColorMode, Tint, Treatment};
 /// One WindowShade badge on an empty plate, drawn at one text size, colour
 /// mode and cadence.
 struct Plate {
+    /// The handoff clip box, when a travel is cutting the plate.
+    clip: Option<Rect>,
     /// Whether the treatment's own motion runs this frame (ID-05, MT-02):
     /// WindowShade blinks its light only on the expanded plate.
     animates: bool,
@@ -46,7 +48,7 @@ impl Render for Plate {
         div()
             .relative()
             .size_full()
-            .child(paint::badge(&self.placement, None, &[], &ink))
+            .child(paint::badge(&self.placement, self.clip, &[], &ink))
     }
 }
 
@@ -69,6 +71,20 @@ fn draw_windowshade(
     color_mode: ColorMode,
     animates: bool,
 ) -> (&mut VisualTestContext, measure::Placement, Bounds<Pixels>) {
+    draw_windowshade_clip(cx, identity, density, text_size, color_mode, animates, None)
+}
+
+/// Draws one WindowShade plate cut by an explicit handoff `clip`, for the
+/// travel anchoring test.
+fn draw_windowshade_clip(
+    cx: &mut TestAppContext,
+    identity: state::Commit,
+    density: Density,
+    text_size: f32,
+    color_mode: ColorMode,
+    animates: bool,
+    clip: Option<Rect>,
+) -> (&mut VisualTestContext, measure::Placement, Bounds<Pixels>) {
     let (view, cx) = cx.add_window_view(move |window, _| {
         let config = crate::config::Config::default();
         let run = |role: Role, text: &str, at: f32| shaped(window, &config, role, text, at);
@@ -85,6 +101,7 @@ fn draw_windowshade(
         )
         .unwrap();
         Plate {
+            clip,
             animates,
             color_mode,
             placement,
@@ -644,5 +661,123 @@ fn windowshade_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hun
         .expect("the grown plate draws its window canvas");
     assert!(close(canvas.left(), placed.mask.left));
     assert!(close(canvas.size.height, placed.mask.height()));
-    let _ = windowshade::host_size(big);
+}
+
+/// During the reveal/fold travel the handoff cuts the badge to the moving clip
+/// box; the art, words and folded strip stay anchored to the destination plate
+/// rect instead of sliding and reflowing with the clip (MT-01).
+#[gpui::test]
+fn windowshade_anchors_art_and_words_to_the_plate_during_handoff(cx: &mut TestAppContext) {
+    let (cx, placed, _) = draw_windowshade(
+        cx,
+        identity(),
+        Density::Expanded,
+        TEXT_SIZE,
+        ColorMode::Full,
+        true,
+    );
+    let project = cx.debug_bounds("identity-project").expect("project drawn");
+    let host = cx.debug_bounds(selector(Role::Host)).expect("host drawn");
+    let ordinal = cx
+        .debug_bounds(selector(Role::Ordinal))
+        .expect("ordinal drawn");
+    let canvas = cx
+        .debug_bounds("identity-windowshade")
+        .expect("art canvas drawn");
+    let clip = Rect {
+        left: placed.rect.left + 70.,
+        top: placed.rect.top,
+        right: placed.rect.right,
+        bottom: placed.rect.bottom,
+    };
+    let (cx, clipped, badge) = draw_windowshade_clip(
+        cx,
+        identity(),
+        Density::Expanded,
+        TEXT_SIZE,
+        ColorMode::Full,
+        true,
+        Some(clip),
+    );
+    assert_eq!(clipped.rect, placed.rect);
+    assert!(close(badge.left(), clip.left));
+    for (name, before, after) in [
+        (
+            "project",
+            project,
+            cx.debug_bounds("identity-project")
+                .expect("project drawn clipped"),
+        ),
+        (
+            "host",
+            host,
+            cx.debug_bounds(selector(Role::Host))
+                .expect("host drawn clipped"),
+        ),
+        (
+            "ordinal",
+            ordinal,
+            cx.debug_bounds(selector(Role::Ordinal))
+                .expect("ordinal drawn clipped"),
+        ),
+        (
+            "canvas",
+            canvas,
+            cx.debug_bounds("identity-windowshade")
+                .expect("art canvas drawn clipped"),
+        ),
+    ] {
+        assert!(
+            close(after.left(), f32::from(before.left()))
+                && close(after.top(), f32::from(before.top())),
+            "{name} slid with the clip: {before:?} -> {after:?}"
+        );
+    }
+}
+
+/// The folded tab's strip and icon box stay anchored to the destination plate
+/// while the handoff cuts the badge.
+#[gpui::test]
+fn windowshade_tab_stays_anchored_to_the_plate_during_handoff(cx: &mut TestAppContext) {
+    let (cx, placed, _) = draw_windowshade(
+        cx,
+        identity(),
+        Density::Tab,
+        TEXT_SIZE,
+        ColorMode::Full,
+        true,
+    );
+    let strip = cx
+        .debug_bounds("identity-windowshade-tab")
+        .expect("tab strip drawn");
+    let icon = cx.debug_bounds("identity-mark").expect("tab icon drawn");
+    let clip = Rect {
+        left: placed.rect.left + 20.,
+        top: placed.rect.top,
+        right: placed.rect.right,
+        bottom: placed.rect.bottom,
+    };
+    let (cx, clipped, _) = draw_windowshade_clip(
+        cx,
+        identity(),
+        Density::Tab,
+        TEXT_SIZE,
+        ColorMode::Full,
+        true,
+        Some(clip),
+    );
+    assert_eq!(clipped.rect, placed.rect);
+    let strip_after = cx
+        .debug_bounds("identity-windowshade-tab")
+        .expect("tab strip drawn clipped");
+    let icon_after = cx
+        .debug_bounds("identity-mark")
+        .expect("tab icon drawn clipped");
+    for (name, before, after) in [("strip", strip, strip_after), ("icon", icon, icon_after)] {
+        assert!(
+            close(after.left(), f32::from(before.left()))
+                && close(after.top(), f32::from(before.top())),
+            "{name} slid with the clip: {before:?} -> {after:?}"
+        );
+    }
 }

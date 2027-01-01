@@ -642,8 +642,8 @@ impl Style {
     /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
     /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
     /// Phase Portrait's, Herbarium's, Breakwater's, Bower's, Gold Seam's, Fair
-    /// Isle's, Cut & Paste's, Palace's, Raster Rush's and WindowShade's 12 px
-    /// (WindowShade's 10 px sheet pad), whose insets are their text leads
+    /// Isle's, Cut & Paste's, Palace's and Raster Rush's 12 px and
+    /// WindowShade's 10 px sheet pad, whose insets are their text leads
     /// (PRD §28–§55, §57–§58, §60–§61).
     pub(crate) fn pad(self) -> f32 {
         match self {
