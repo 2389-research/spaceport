@@ -502,13 +502,13 @@ fn the_block_darkens_and_holds_its_reversed_type() {
 
 #[test]
 fn international_is_style_seventeen_and_keeps_its_own_lead_trail_and_pad() {
-    // Treatment 17 is International; 16 is Primary's slot (not drawn by this
-    // build) and 18 is Broadside's slot (not drawn yet), so both keep Callsign.
+    // Treatment 17 is International; 16 is Primary, and 18 is Broadside's
+    // slot (not drawn yet), so it keeps Callsign.
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
-    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Callsign);
     assert_eq!(
         Style::International.metrics(Density::Expanded),

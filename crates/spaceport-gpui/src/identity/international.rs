@@ -49,9 +49,9 @@
 //!
 //! The plate is forced pale. The Atlas `volumeInk` `fg` for `k = 16` is
 //! `mix(#111111, dye, .11)`; the app's words take the theme's own text inks
-//! held to AX-02 (`reading.text`/`reading.muted`) as every treatment's do,
-//! and that ink derivation is kept for the block darkening and the folded
-//! tab's rules ([`ink`]). The reversed ordinal and the matrix take `safe(bar)`
+//! held to AX-02 (`reading.text`/`reading.muted`) as every treatment's do
+//! (the registration bar paints `reading.text` too), and that ink derivation
+//! is kept for the block darkening and the folded tab's rules ([`ink`]). The reversed ordinal and the matrix take `safe(bar)`
 //! after the block is held to AX-02: the Atlas darkens the block 58% when
 //! `lum(a) > .25` and picks `safe(bar)`; [`block`] then darkens the block
 //! toward black, only as far as the floors need, until the block stands off
@@ -79,14 +79,16 @@
 //! The knockout passes through the registration bar at 12 px a second over a
 //! 28 px span (period 28/12 s), and every identification rule stays static
 //! (PRD §42). A plate that may not animate draws the knockout at its rest
-//! offset 0. A plate grown for 200% text carries the full-height block, keeps
-//! the matrix in its top 55 × 18 area and the bar 24 px above the foot, and
-//! keeps its words inside (AX-02).
+//! offset 0. `expanded_height` starts growing the plate once the text body
+//! passes 13.33 px (96 px at the default 12), so a plate grown for larger text
+//! carries the full-height block, keeps the matrix in its top 55 × 18 area and
+//! the bar 24 px above the foot, and keeps its words inside (AX-02).
 //!
 //! Nothing here reads a clock, a title or a palette to decide a form: every
-//! constant is PRD §42's or the Atlas's, and the pure functions that read them
-//! are pinned by `tests/international.rs` without a window. The painter is
-//! `international/paint.rs`.
+//! constant is PRD §42's, the Atlas's, or an app convention shared with the
+//! sibling plates (12 px vertical pad, 8 px gaps, the tab metrics), and the
+//! pure functions that read them are pinned by `tests/international.rs` without
+//! a window. The painter is `international/paint.rs`.
 
 use std::sync::OnceLock;
 use std::time::Instant;

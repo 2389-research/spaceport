@@ -35,10 +35,13 @@ use super::cassette;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
+use super::flyback;
 use super::gridline;
 use super::international;
 use super::orrery;
+use super::patchbay;
 use super::pennant;
+use super::primary;
 use super::punchcard;
 use super::relief;
 use super::rosewindow;
@@ -328,9 +331,9 @@ fn expanded_project_room(
 /// 383 × 116 exploded axonometric whose 38% lead and 12 px trailing margin
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
-/// whose 5% lead and 154.4 px window strip leave 212.3 px or International's
-/// 336 × 96 Swiss plate whose 15 px lead and 101 px block and gap leave
-/// 220 px (PRD §26–§42, LY-01).
+/// whose 5% lead and 154.4 px window strip leave 212.3 px or Flyback's
+/// 370 × 116 chronograph plate whose 128 px text lead and 32 px trailing margin
+/// leave 210 px (PRD §26–§40, §47, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -483,9 +486,7 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// strip to the content and title height rather than letting the words cross
 /// it. Gridline's racing stripe takes the lower 10/108 of its stretched
 /// canvas, so a grown plate grows the title area above the stripe by that
-/// share. International's host is the oversized 57/15 line and its project the
-/// 15/15 line, both drawn at 1.0 line height, so the grown plate keeps the
-/// content and its vertical padding.
+/// share.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::International {
@@ -553,8 +554,8 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
 /// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
 /// rosette box, Cassette's tape plate and its tab's 26 px reel box or
-/// International's plate and its tab's 28 px matrix box, which stay on the
-/// physical left in every locale (PRD §27–§42).
+/// Flyback's chronograph plate and its tab's 26 px watch box, which stay on the
+/// physical left in every locale (PRD §27–§40, §47).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -590,6 +591,12 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::RoseWindow, Density::Tab) => rosewindow::tab_box(rect, metrics),
         (Style::Cassette, Density::Expanded) => cassette::art_box(rect),
         (Style::Cassette, Density::Tab) => cassette::tab_box(rect, metrics),
+        (Style::Primary, Density::Expanded) => primary::art_box(rect),
+        (Style::Primary, Density::Tab) => primary::tab_box(rect, metrics),
+        (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
+        (Style::Flyback, Density::Tab) => flyback::tab_box(rect, metrics),
+        (Style::Patchbay, Density::Expanded) => patchbay::art_box(rect),
+        (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         _ => {
