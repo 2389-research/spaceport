@@ -493,16 +493,17 @@ pub(crate) fn square(centre: (f32, f32), radius: f32) -> [(f32, f32); 4] {
 }
 
 /// The `C` = 2 housing: the Atlas `burst(x, y, 4, r·.56, r)` — eight vertices
-/// alternating the inner radius `r·.56` and the outer `r` at `i · π / 4` from
-/// angle zero.
+/// at `i · π / 4` from angle zero, the outer radius `r` on even `i` and the
+/// inner `r·.56` on odd `i` (Atlas `burst`: `i % 2 ? a : b`, with `a` the
+/// inner and `b` the outer radius).
 pub(crate) fn burst(centre: (f32, f32), radius: f32) -> Vec<(f32, f32)> {
     (0..2 * BURST_POINTS)
         .map(|index| {
             let angle = index as f32 * std::f32::consts::PI / BURST_POINTS as f32;
             let reach = if index % 2 == 0 {
-                radius * BURST_INNER
-            } else {
                 radius
+            } else {
+                radius * BURST_INNER
             };
             (
                 centre.0 + reach * angle.cos(),

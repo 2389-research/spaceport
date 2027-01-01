@@ -309,6 +309,7 @@ fn expanded_project_room(
 ) -> Option<f32> {
     match style {
         Style::Waybill => Some(metrics.width - 2. * metrics.inset - style.stub()),
+        Style::Afterimage => afterimage_project_room(display, room, inputs),
         Style::Interchange => {
             let mono = interchange::mono_room();
             let code = display
@@ -354,8 +355,9 @@ fn expanded_project_room(
 /// 108 plate whose 243 px caption lead and 12 px trailing margin leave 135 px
 /// for the caption and whose 219 px title-box maximum is the line's room,
 /// Confetti's 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave
-/// 148 px, Afterimage's 379 × 108 op-art plate whose centred 240 px
-/// nameplate's margin and 10 px pad leave 220 px, Interchange's 399 × 101
+/// 148 px, Afterimage's 379 × 108 op-art plate whose 190 px centred text
+/// column at x = 132 leaves 37 px lead and 152 px trail, with the 188 px host
+/// line above the 190 px project and ordinal line, Interchange's 399 × 101
 /// wayfinding plate whose 85 px lead and 86 px ordinal box leave 228 px,
 /// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
 /// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
@@ -464,7 +466,11 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         Style::Broadside => broadside::TITLE_MAX_WIDTH,
         _ => room,
     };
-    if style == Style::Interchange {
+    if style == Style::Afterimage {
+        if !fit_afterimage(&mut display, inputs) {
+            return None;
+        }
+    } else if style == Style::Interchange {
         if !fit_interchange(&mut display, room, inputs) {
             return None;
         }
@@ -541,9 +547,16 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// words above that band. Broadside reserves the tilted title's full-room rise
 /// below the
 /// head line whenever the text outgrows the sheet's body, so a full-room title
-/// never reaches the head band (AX-02).
+/// never reaches the head band (AX-02). Afterimage measures its 40/14 host and
+/// the project/ordinal line, so the plate grows once those outgrow the 108 px
+/// sheet.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
+    if style == Style::Afterimage {
+        let content =
+            afterimage::host_size(text_size) + style.project_size(text_size) + metrics.gap;
+        return metrics.height.max(content + 2. * style.pad());
+    }
     if style == Style::Interchange {
         let band = interchange::ART_BAND;
         let content =
@@ -727,6 +740,54 @@ fn line_width_without(line: &[Part], index: usize, metrics: Metrics, inputs: &In
         text += (inputs.advance)(part.role, &part.shaped(), inputs.text_size);
     }
     text + metrics.gap * kept.saturating_sub(1) as f32
+}
+
+/// Afterimage's project room: its 190 px lower line less the separator and the
+/// ordinal the Atlas sets beside the project (`name / num2`), or `None` when
+/// the ordinal and separator alone overflow the line.
+fn afterimage_project_room(display: &Display, room: f32, inputs: &Inputs<'_>) -> Option<f32> {
+    let has_project = display
+        .project
+        .as_deref()
+        .is_some_and(|project| !project.is_empty());
+    let ordinal = display.line.iter().find(|part| part.role == Role::Ordinal);
+    let reserved = match (has_project, ordinal) {
+        (true, Some(part)) => {
+            (inputs.advance)(Role::Ordinal, &part.shaped(), inputs.text_size)
+                + (inputs.advance)(Role::Ordinal, afterimage::SEPARATOR, inputs.text_size)
+        }
+        _ => 0.,
+    };
+    (reserved <= room).then(|| (room - reserved).max(0.))
+}
+
+/// Afterimage's host fit: the host is painted at the Atlas 40/14 scale, so it
+/// is shaped at [`afterimage::host_size`] and elided to the Atlas 188 px
+/// maximum width. The ordinal and the project/ordinal separator live on the
+/// lower line and are budgeted by [`afterimage_project_room`].
+fn fit_afterimage(display: &mut Display, inputs: &Inputs<'_>) -> bool {
+    let Some(index) = display.line.iter().position(|part| part.role == Role::Host) else {
+        return true;
+    };
+    let size = afterimage::host_size(inputs.text_size);
+    let room = afterimage::HOST_MAX_WIDTH;
+    let shaped = |part: &Part| (inputs.advance)(Role::Host, &part.shaped(), size);
+    if shaped(&display.line[index]) <= room {
+        return true;
+    }
+    let sample = Part {
+        role: Role::Host,
+        text: "a".to_owned(),
+    };
+    let overhead = (inputs.advance)(Role::Host, &sample.shaped(), size)
+        - (inputs.advance)(Role::Host, "a", size);
+    let budget = (room - overhead).max(0.);
+    let fitted = elide(&display.line[index].text, budget, inputs, Role::Host, size);
+    if fitted.is_empty() {
+        return false;
+    }
+    display.line[index].text = fitted;
+    shaped(&display.line[index]) <= room
 }
 
 /// The line fitted to `room` by measuring it: the initials go first, then the

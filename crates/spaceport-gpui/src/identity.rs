@@ -144,9 +144,9 @@
 //!   cropped second-ink disc at the far end, its folded tab the motif at radius
 //!   11 on the same backing.
 //! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
-//!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
-//!   nameplate centred on the host and smaller project and ordinal, and the
-//!   folded tab's rotated `2 + F` checker.
+//!   op-art plate with a warped checker field under a 240 × 84 opaque pill
+//!   nameplate, the oversized host above the project and ordinal line, and the
+//!   folded tab's rotated `F + 2` checker.
 //! - [`interchange`] is treatment 21's drawing (PRD §46, Atlas `volumeArt`
 //!   `ix = 5`): a 399 × 101 px plate with a 28-unit `stopIcon(43, 40, 28)` and
 //!   its `F` arrow ahead of the 41 px host, a separate ordinal at the far end,
@@ -181,8 +181,8 @@
 // The fit ladder (#1375) reads slots, labels, suffixes, states and the painter
 // from the window now, so the modules that are wholly read here have no
 // allowance; the ones that keep one name the item a later slice still owns.
-/// Treatment 20's afterimage: the warped checker field, its opaque nameplate
-/// and the folded tab's rotated checker (#1948).
+/// Treatment 20's afterimage: the warped checker field, its pill nameplate and
+/// the folded tab's rotated checker (#1948).
 pub(crate) mod afterimage;
 #[allow(
     dead_code,
