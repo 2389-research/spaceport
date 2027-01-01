@@ -310,9 +310,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
 /// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px,
-/// Confetti's 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave
-/// 148 px, Afterimage's 379 × 108 op-art plate whose centred 240 px
-/// nameplate's margin and 10 px pad leave 220 px, Interchange's 399 × 101
+/// Confetti's 366 × 105 Memphis plate whose 219 px centred text column at
+/// x = 178 leaves 68.5 px lead and 78.5 px trail, Afterimage's 379 × 108 op-art
+/// plate whose centred 240 px nameplate's margin and 10 px pad leave 220 px,
+/// Interchange's 399 × 101
 /// wayfinding plate whose 42 px lead past the station sign and 12 px trailing
 /// room leave 345 px, less the ordinal it stands apart at the far end,
 /// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
@@ -484,9 +485,14 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// detour the line and its marker reach, so a grown plate keeps the words above
 /// that band. Broadside reserves the tilted title's full-room rise below the
 /// head line whenever the text outgrows the sheet's body, so a full-room title
-/// never reaches the head band (AX-02).
+/// never reaches the head band (AX-02). Confetti grows its plate until the
+/// scaled 70-unit label face holds its centred column and the tilt's rise
+/// (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
+    if style == Style::Confetti {
+        return confetti::plate_height(text_size);
+    }
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
     let standard = content + 2. * style.pad();
     if style == Style::Punchcard {

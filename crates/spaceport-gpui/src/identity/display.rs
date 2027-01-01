@@ -187,9 +187,9 @@ pub(crate) enum Style {
     /// Treatment 18, Broadside: the Constructivist plate with its dyed disc and
     /// ordinal, cross diagonal wedges, rotating shard group and folded square.
     Broadside,
-    /// Treatment 19, Confetti: the Memphis plate with its 70-unit dot rail, a
-    /// slightly tilted paper label, a bobbing motif on `C`'s backing and the
-    /// far end's zigzag and cropped second-ink disc.
+    /// Treatment 19, Confetti: the Memphis plate with its yellow dot rail, a
+    /// tilted paper label over the field, a bobbing motif on `C`'s backing and
+    /// the far end's zigzag and cropped companion disc.
     Confetti,
     /// Treatment 20, Afterimage: the op-art plate with its warped checker field
     /// under an opaque rounded nameplate, and the folded tab's rotated checker.
@@ -357,8 +357,8 @@ impl Style {
     /// Gridline draws it at 2.2903× the body (PRD §37), Truss draws it at
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Primary draws it at 2.0588× (PRD §41),
-    /// Broadside draws it at 1.8× (PRD §43), Confetti draws it at 1.7×
-    /// (PRD §44), Afterimage draws it at 0.75× (PRD §45), Interchange draws it
+    /// Broadside draws it at 1.8× (PRD §43), Confetti draws it at 1.9375×
+    /// (PRD §44, Atlas `31 / 16`), Afterimage draws it at 0.75× (PRD §45), Interchange draws it
     /// at 1.75× (PRD §46), Flyback draws it at 1.8824× (PRD §47), Contact
     /// Sheet draws it at 1.875× (PRD §48), Patchbay draws it at 2.125×
     /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), and Callsign
@@ -440,8 +440,8 @@ impl Style {
     /// 33% of its 370 px plate (PRD §39), Cassette's 19.3 px, 5% of its
     /// 386 px plate (PRD §40), Primary's 119 px past the framed study (PRD
     /// §41), Broadside's 67.74 px past the 52 px disc and its clearance (PRD
-    /// §43), Confetti's 142 px past the dot rail, the motif and the label's pad
-    /// (PRD §44), Afterimage's 79.5 px nameplate margin and pad (PRD §45),
+    /// §43), Confetti's 68.5 px lead of its 219 px centred text column at
+    /// x = 178 (PRD §44), Afterimage's 79.5 px nameplate margin and pad (PRD §45),
     /// Interchange's 42 px, the station sign's 28-unit box and its 8-unit gap
     /// on the 399 px plate (PRD §46), Flyback's 128 px text lead (PRD §47),
     /// Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's 142 px
@@ -483,9 +483,10 @@ impl Style {
     /// Gridline's 12 px trailing margin (PRD §37), Truss's 12 px (PRD §38),
     /// Rose Window's 12 px (PRD §39), Cassette's 154.4 px window strip (PRD
     /// §40), Primary's 12 px (PRD §41), Broadside's 92.37 px kept clear of the
-    /// shard group and the tilted title's rise (PRD §43), Confetti's 76 px far
-    /// end and label pad (PRD §44), Afterimage's 79.5 px nameplate margin and
-    /// pad (PRD §45), Interchange's 12 px, where the ordinal stands by itself
+    /// shard group and the tilted title's rise (PRD §43), Confetti's 78.5 px
+    /// trailing margin beside its centred text column (PRD §44), Afterimage's
+    /// 79.5 px nameplate margin and pad (PRD §45), Interchange's 12 px, where
+    /// the ordinal stands by itself
     /// (PRD §46), Flyback's 32 px past the rule's end (PRD §47), Contact
     /// Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49) or Phase
     /// Portrait's 34 px past the project's 208-unit column (PRD §50).

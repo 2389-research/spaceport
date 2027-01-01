@@ -1,9 +1,9 @@
-// ABOUTME: Pins Confetti's QA-20 contract (PRD §44): the twenty fixtures, overflow, exhausted capacity and continuity.
-// ABOUTME: Headless: the placements are the measure step's and the geometry is the module's own.
+// ABOUTME: Pins Confetti's QA-20 contract (PRD §44, Atlas ix = 3): the twenty fixtures, overflow, exhausted capacity and continuity.
+// ABOUTME: Headless: the placements are the measure step's and the geometry is the Atlas branch's own.
 use super::*;
 
 use super::confetti::{
-    TEXT_SIZE, advance, confetti_identity, placed, reading_of, roles, room, shape, text,
+    TEXT_SIZE, advance, confetti_identity, hue_of, placed, reading_of, roles, room, shape, text,
 };
 use crate::identity::confetti;
 use allocator::Owner;
@@ -22,23 +22,23 @@ fn twenty_fixtures_draw_twenty_distinct_confettis() {
     let mut folded = std::collections::BTreeSet::new();
     let mut inks = std::collections::BTreeSet::new();
     let theme = Theme::builtin("Default").expect("the default theme");
+    let hue = hue_of(Tint::Theme, &theme);
     for (index, fixture) in FIXTURES.iter().enumerate() {
         let inputs = permutation::Inputs::of(SCOPE, fixture.id, treatment, expected(index));
         pairs.insert((inputs.form, inputs.cut));
-        // The plate itself: the dots, the label, the far end, `C`'s backing and
-        // `F`'s motif.
+        // The plate itself: the dots, the lines, the label, the far end, `C`'s
+        // backing and `F`'s motif.
         plates.insert(shape(inputs.form, inputs.cut, Density::Expanded));
         folded.insert(shape(inputs.form, inputs.cut, Density::Tab));
-        // The plate's own pigments: the field and label papers, the dye, the
-        // second ink and the deep ink.
+        // The plate's own pigments: the paper, the ink, the accent, the
+        // companion and the yellow.
         let reading = reading_of(fixture.dye, ColorMode::Full, Tint::Theme, &theme);
         inks.insert((
             reading.ground,
-            reading.stock,
-            reading.mark,
-            reading.contour,
-            confetti::second(reading),
-            confetti::deep(reading),
+            confetti::ink(reading, ColorMode::Full, hue),
+            confetti::accent(reading, ColorMode::Full, hue),
+            confetti::companion(reading, ColorMode::Full, hue),
+            confetti::third(reading, ColorMode::Full, hue),
         ));
     }
     assert_eq!(pairs.len(), 20, "the fixtures repeat an (F, C) pair");
@@ -56,16 +56,16 @@ fn twenty_fixtures_draw_twenty_distinct_confettis() {
         (first.dye, first.form, first.cut, first.index, first.detail),
         (0, 1, 0, 1, 375_863_394)
     );
-    // Fixture 20 is the burst and dark-disc pair the PRD asks to review.
+    // Fixture 20 is the burst over the ink disc (`C = 3`).
     let last = permutation::Inputs::of(SCOPE, FIXTURES[19].id, treatment, expected(19));
     assert_eq!((last.form, last.cut), (1, 3));
 }
 
 #[test]
 fn confetti_grows_its_plate_at_two_hundred_percent_text() {
-    // Confetti has no fixed band: a plate grown for larger text adds the content
-    // height with the anchor's padding, as Callsign and Cassette do, and the
-    // canvas stretches with the plate (PRD §44, AX-02).
+    // The standard 105 px plate holds the 41.25 px column inside its scaled
+    // 70-unit label face; at 200% the face can no longer hold the column and
+    // the tilt's rise, so the plate grows (PRD §44, AX-02).
     let identity = confetti_identity("agent-tubes");
     let big = TEXT_SIZE * 2.;
     let inputs = Inputs {
@@ -77,13 +77,10 @@ fn confetti_grows_its_plate_at_two_hundred_percent_text() {
         usable: Rect::new(0., 0., 1200., 720.),
     };
     let placement = place(&identity, &inputs).expect("the grown plate still fits");
-    let content = measure::body_height(big * confetti::PROJECT_SCALE)
-        + measure::body_height(big)
-        + confetti::EXPANDED.gap;
-    let expected = content + 2. * confetti::V_PAD;
+    let expected = confetti::plate_height(big);
     assert!(
         expected > confetti::EXPANDED.height,
-        "the content outgrows the standard plate: {expected}"
+        "the column outgrows the standard plate: {expected}"
     );
     assert!(
         (placement.rect.height() - expected).abs() < 0.01,
@@ -97,6 +94,10 @@ fn confetti_grows_its_plate_at_two_hundred_percent_text() {
         "the corner band reads the same grown height"
     );
     assert_eq!(placement.mask, confetti::art_box(placement.rect));
+    assert!(
+        confetti::label_band(placement.rect.height()) >= confetti::column_height(big) - 1e-3,
+        "the grown plate keeps the whole column inside the tilted face"
+    );
     // The folded tab grows with the body line too.
     let tab = Inputs {
         start: Density::Tab,
@@ -124,19 +125,20 @@ fn the_corner_band_covers_the_confetti_plate_and_its_motif() {
         confetti::EXPANDED.height,
     );
     assert_eq!(anchored.right, band.right - measure::INSET);
-    // The dot rail, the motif and its backing and the far end all sit inside the
-    // plate for every form and cut, whichever end of the bounce the motif is at.
+    // The rail, the motif and its backing and the far end sit inside the plate
+    // for every form and cut, at either end of the bounce.
     let theme = Theme::builtin("Default").expect("the default theme");
+    let hue = hue_of(Tint::Theme, &theme);
     let reading = reading_of(0, ColorMode::Full, Tint::Theme, &theme);
     for form in 0..5u8 {
         for cut in 0..4u8 {
             let centre = confetti::motif_centre(Density::Expanded);
             let radius = confetti::motif_radius(Density::Expanded);
-            let half = confetti::backing_half(Density::Expanded);
+            let disc = confetti::backing_disc_radius(Density::Expanded);
             for bounce in [-confetti::BOUNCE, 0., confetti::BOUNCE] {
                 let centre_y = centre.1 + bounce;
                 assert!(
-                    centre_y - half >= 0. && centre_y + half <= confetti::PLATE_HEIGHT,
+                    centre_y - disc >= 0. && centre_y + disc <= confetti::PLATE_HEIGHT,
                     "form {form} cut {cut}: the backing leaves the plate at {centre_y}"
                 );
                 for outline in confetti::rim_outline(
@@ -151,9 +153,32 @@ fn the_corner_band_covers_the_confetti_plate_and_its_motif() {
                     }
                 }
             }
-            assert!(
-                confetti::backing_ink(cut, reading).is_some() == (confetti::clamped_cut(cut) > 0)
-            );
+            let ground = confetti::backing_ink(cut, reading, ColorMode::Full, hue).is_some();
+            assert_eq!(ground, confetti::clamped_cut(cut) > 0);
+        }
+    }
+    // The rim kept for the burst and nested squares on an ink backing stays
+    // inside the 1.2r disc at either end of the bounce.
+    for form in [1u8, 2] {
+        for cut in [2u8, 3] {
+            let centre = confetti::motif_centre(Density::Expanded);
+            for bounce in [-confetti::BOUNCE, 0., confetti::BOUNCE] {
+                let centre_y = centre.1 + bounce;
+                for outline in confetti::rim_outline(
+                    form,
+                    (centre.0, centre_y),
+                    confetti::motif_radius(Density::Expanded),
+                    confetti::rim_width(Density::Expanded),
+                ) {
+                    for (x, y) in outline {
+                        let distance = ((x - centre.0).powi(2) + (y - centre_y).powi(2)).sqrt();
+                        assert!(
+                            distance <= confetti::backing_disc_radius(Density::Expanded) + 1e-3,
+                            "form {form} cut {cut}: rim {distance}"
+                        );
+                    }
+                }
+            }
         }
     }
     let obstacle = Rect::new(anchored.left + 2., anchored.top + 2., 16., 16.);
@@ -182,7 +207,7 @@ fn the_confetti_art_stays_on_the_physical_left_under_rtl() {
     };
     let rtl = place(&identity, &rtl_inputs).expect("fits");
     // The art canvas is the plate inside its border in both directions, and the
-    // tab's motif box leads from the physical left.
+    // tab's art box leads from the physical left.
     assert_eq!(ltr.mask, confetti::art_box(ltr.rect));
     assert_eq!(rtl.mask, confetti::art_box(rtl.rect));
     let tab = placed(&identity, Density::Tab);
@@ -361,8 +386,8 @@ fn confetti_continuity_keeps_the_owners_art_across_the_window() {
     assert!(!paused.animates, "an idle agent animates nothing");
     assert_eq!(confetti::bounce(paused.animates), 0.);
     // A theme change moves the words and never the geometry or the paper: the
-    // dyed field and the paler label are the same in both themes while the
-    // theme's own text colour answers each one.
+    // Atlas paper and stops are the same in both themes while the theme's own
+    // text colour answers each one.
     let dark = Theme::builtin("Default").expect("the default theme");
     let light = Theme::builtin("Catppuccin Latte").expect("a light theme");
     let dark_reading = reading_of(inputs.dye, ColorMode::Full, Tint::Theme, &dark);
@@ -413,19 +438,17 @@ fn confetti_continuity_keeps_the_owners_art_across_the_window() {
 
 #[test]
 fn the_primitive_count_is_bounded() {
-    // The bounded proxy this host can count without a clock: the 35 dots, `C`'s
-    // backing (at most three lines), a possible rim (clipped to at most three
-    // bars for the paired dots' two outlines, six fills), the motif (at most
-    // three fills with the rim), the zigzag, the cropped disc and the paper
-    // label's fill and hairline. A native frame and GPU cost measurement stays
+    // The bounded proxy this host can count without a clock: the field, the
+    // rail, 77 dots, the cropped disc, six lines, three label slabs and the
+    // zigzag, plus `C`'s backing, a possible rim (clipped to three bars for
+    // `C = 2`) and the motif. A native frame and GPU cost measurement stays
     // owed on #1384.
-    assert_eq!(confetti::DOTS, 35);
-    assert_eq!(confetti::MAX_PRIMITIVES, 50);
+    assert_eq!(confetti::DOTS, 77);
     assert_eq!(
         confetti::MAX_PRIMITIVES,
-        confetti::DOTS + 3 + 3 * 2 + 2 + 1 + 1 + 2,
-        "the dots, the backing, the clipped rim, the motif, the far end and the label"
+        confetti::DOTS + 1 + 1 + 1 + confetti::STROKE_LINES + 3 + 1 + 3 + 3 + 2
     );
+    assert_eq!(confetti::MAX_PRIMITIVES, 98);
     let mut most = 0;
     for form in 0..5u8 {
         for cut in 0..4u8 {
@@ -437,17 +460,16 @@ fn the_primitive_count_is_bounded() {
         }
     }
     assert_eq!(most, confetti::MAX_PRIMITIVES);
-    // The widest frame is the paired dots over `C` 2's three clipped rim bars.
+    // The widest frame is the nested squares over `C = 2`'s three clipped bars.
     assert_eq!(
-        confetti::primitive_count(4, 2, Density::Expanded),
+        confetti::primitive_count(2, 2, Density::Expanded),
         confetti::MAX_PRIMITIVES
     );
-    // The pinned fixture 01 frame: F = 1 (the burst: its fill and counter), C =
-    // 0 (plain ground, no rim): 35 dots, 2 motif fills, the zigzag, the cropped
-    // disc and the label's fill and hairline.
-    assert_eq!(
-        confetti::primitive_count(1, 0, Density::Expanded),
-        35 + 2 + 1 + 1 + 2
-    );
-    assert_eq!(confetti::primitive_count(1, 0, Density::Tab), 2);
+    // The pinned fixture 01 frame: F = 1 (the burst: one fill), C = 0 (plain
+    // ground, no rim): the base and the burst.
+    let base = confetti::DOTS + 1 + 1 + 1 + confetti::STROKE_LINES + 3 + 1;
+    assert_eq!(confetti::primitive_count(1, 0, Density::Expanded), base + 1);
+    assert_eq!(confetti::primitive_count(1, 0, Density::Tab), 1);
+    // Fixture 20's folded tab: the ink disc, the clipped rim and the burst.
+    assert_eq!(confetti::primitive_count(1, 3, Density::Tab), 1 + 1 + 1);
 }
