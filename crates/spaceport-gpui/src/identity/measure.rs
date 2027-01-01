@@ -777,21 +777,26 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Bower, Density::Tab) => bower::tab_box(rect, metrics),
         (Style::CutPaste, Density::Expanded) => cutpaste::art_box(rect),
         (Style::CutPaste, Density::Tab) => cutpaste::tab_box(rect, metrics),
-        _ => {
-            let lead = if display.rtl {
-                rect.right - metrics.inset - metrics.mark
-            } else {
-                rect.left + metrics.inset
-            };
-            let top = rect.top + (metrics.height - metrics.mark) / 2.;
-            Rect::new(lead, top, metrics.mark, metrics.mark)
-        }
+        _ => default_mask(display.rtl, metrics, rect),
     };
     Placement {
         display,
         mask,
         rect,
     }
+}
+
+/// The shared mark box for every style whose art this build does not draw: the
+/// row's inset mark on the physical left, or the right under RTL, centred in
+/// the row.
+fn default_mask(rtl: bool, metrics: Metrics, rect: Rect) -> Rect {
+    let lead = if rtl {
+        rect.right - metrics.inset - metrics.mark
+    } else {
+        rect.left + metrics.inset
+    };
+    let top = rect.top + (metrics.height - metrics.mark) / 2.;
+    Rect::new(lead, top, metrics.mark, metrics.mark)
 }
 
 /// The measured width of one line of parts, gaps included.
