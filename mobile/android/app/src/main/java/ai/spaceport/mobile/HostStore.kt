@@ -10,10 +10,8 @@ class HostStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = context.applicationContext.getSharedPreferences("spaceport.hosts", Context.MODE_PRIVATE)
 
-    fun profiles(): List<HostProfile> = prefs.getStringSet("profiles", emptySet()).orEmpty().map { encoded ->
-        val parts = JSONArray(encoded)
-        HostProfile(parts.getString(0), parts.getInt(1), parts.getString(2), parts.getString(3))
-    }.sortedWith(compareBy({ it.hostname }, { it.port }, { it.username }, { it.session }))
+    fun profiles(): List<HostProfile> =
+        decodeProfiles(prefs.getStringSet("profiles", emptySet()).orEmpty())
 
     fun save(profile: HostProfile) = replace(emptyList(), listOf(profile))
 
@@ -135,7 +133,19 @@ class HostStore(context: Context) {
         true
     }
 
-    private companion object {
-        val storageLock = Any()
+    internal companion object {
+        private val storageLock = Any()
+
+        internal fun decodeProfiles(
+            encoded: Collection<String>,
+            parse: (String) -> HostProfile = ::parseProfile,
+        ): List<HostProfile> = encoded
+            .mapNotNull { entry -> runCatching { parse(entry) }.getOrNull() }
+            .sortedWith(compareBy({ it.hostname }, { it.port }, { it.username }, { it.session }))
+
+        private fun parseProfile(encoded: String): HostProfile {
+            val parts = JSONArray(encoded)
+            return HostProfile(parts.getString(0), parts.getInt(1), parts.getString(2), parts.getString(3))
+        }
     }
 }

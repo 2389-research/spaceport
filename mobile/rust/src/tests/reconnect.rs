@@ -209,6 +209,7 @@ fn a_superseded_attempt_keeps_its_record_without_a_verdict() {
     let superseded = timeline.begin();
     clock.advance(75);
     timeline.mark(Some(superseded), ReconnectStage::TcpConnect);
+    timeline.discard(Some(superseded));
     let active = timeline.begin();
     assert_eq!(
         timeline.report(),
@@ -392,4 +393,43 @@ fn a_link_names_the_next_attempt_and_a_probe_retires_its_own_cause() {
         "{report}"
     );
     assert!(!report.contains("network changed"), "{report}");
+}
+
+#[test]
+fn concurrent_links_and_attempts_do_not_erase_or_abandon_each_other() {
+    let (mut timeline, clock) = timeline(4);
+    let link_a = crate::liveness::Link::default();
+    let link_b = crate::liveness::Link::default();
+
+    // Both retained links observe the same network change; link B's probe answers
+    // while link A still needs to reconnect.
+    link_a.suspect_on(&mut timeline, ReconnectCause::NetworkChange);
+    link_b.suspect_on(&mut timeline, ReconnectCause::AppResume);
+    link_b.settled_on(&mut timeline);
+
+    // Concurrent attempts from two sessions run without abandoning each other.
+    let attempt_a = timeline.begin();
+    clock.advance(50);
+    let attempt_b = timeline.begin();
+    assert_eq!(timeline.report(), "");
+
+    clock.advance(40);
+    timeline.mark(Some(attempt_a), ReconnectStage::TcpConnect);
+    clock.advance(30);
+    timeline.mark(Some(attempt_b), ReconnectStage::TcpConnect);
+    clock.advance(20);
+    timeline.succeeded(Some(attempt_b));
+    clock.advance(10);
+    timeline.succeeded(Some(attempt_a));
+
+    assert_eq!(
+        timeline.report(),
+        concat!(
+            "Reconnect timeline (2 recent attempts, oldest first):\n",
+            "1. initial connect: connected in 90 ms\n",
+            "   tcp 70 ms, first snapshot 20 ms\n",
+            "2. network changed: connected in 150 ms\n",
+            "   tcp 90 ms, first snapshot 60 ms"
+        )
+    );
 }

@@ -1,5 +1,6 @@
 // ABOUTME: Exercises the screenshot transfer protocol with a real POSIX shell and filesystem.
 // ABOUTME: Checks disconnects on either side of the host retention acknowledgement.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use std::{
     fs,

@@ -1,7 +1,7 @@
 // ABOUTME: Keeps a retained phone link honest at a foreground pace.
 // ABOUTME: A probe that misses its deadline ends the link so the app reconnects.
 
-use crate::reconnect::{self, CauseNote, ReconnectCause};
+use crate::reconnect::{self, CauseNote, LinkId, ReconnectCause};
 use spaceport_client::SleepClock;
 use std::{
     future::Future,
@@ -57,6 +57,8 @@ pub(crate) enum Proof {
 
 /// Shared with the app; the bridge worker watches this for proof.
 pub(crate) struct Link {
+    /// Distinguishes concurrent retained links in the reconnect timeline.
+    id: LinkId,
     /// A phone opens a session from its foreground, and only there can it show a screen.
     foreground: AtomicBool,
     changed: Notify,
@@ -71,6 +73,7 @@ pub(crate) struct Link {
 impl Default for Link {
     fn default() -> Self {
         Self {
+            id: LinkId::next(),
             foreground: AtomicBool::new(true),
             changed: Notify::new(),
             noted: Mutex::new(None),
@@ -137,16 +140,42 @@ impl Link {
     /// Names why the attempt that replaces this link started. One cause stands
     /// per link: a probe cannot relabel the event that made the link suspect.
     pub(crate) fn suspect(&self, cause: ReconnectCause) {
-        let mut noted = lock(&self.noted);
-        if noted.is_none() {
-            *noted = Some(reconnect::note_cause(cause));
-        }
+        self.suspect_with(cause, reconnect::note_cause_for);
     }
 
     /// The link answered, so the cause named for it is spent.
     pub(crate) fn settled(&self) {
+        self.settled_with(reconnect::withdraw_cause);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn suspect_on(
+        &self,
+        timeline: &mut reconnect::ReconnectTimeline,
+        cause: ReconnectCause,
+    ) {
+        self.suspect_with(cause, |id, cause| timeline.note_cause_for(id, cause));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn settled_on(&self, timeline: &mut reconnect::ReconnectTimeline) {
+        self.settled_with(|note| timeline.withdraw_cause(note));
+    }
+
+    fn suspect_with(
+        &self,
+        cause: ReconnectCause,
+        note: impl FnOnce(LinkId, ReconnectCause) -> CauseNote,
+    ) {
+        let mut noted = lock(&self.noted);
+        if noted.is_none() {
+            *noted = Some(note(self.id, cause));
+        }
+    }
+
+    fn settled_with(&self, withdraw: impl FnOnce(CauseNote)) {
         if let Some(note) = lock(&self.noted).take() {
-            reconnect::withdraw_cause(note);
+            withdraw(note);
         }
     }
 

@@ -3,9 +3,27 @@
 package ai.spaceport.mobile
 
 import android.app.Application
+import android.net.Network
 import androidx.lifecycle.AndroidViewModel
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+
+/**
+ * Tracks the last default network handle across activity recreation so initial
+ * registration callbacks on rotation do not mark retained links suspect.
+ */
+internal class NetworkPathState<T> {
+    var last: T? = null
+        private set
+
+    fun onAvailable(path: T): Boolean {
+        val previous = last
+        last = path
+        return previous != null && previous != path
+    }
+
+    fun onLost(path: T): Boolean = true
+}
 
 internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
     val hosts = HostStore(app)
@@ -32,6 +50,8 @@ internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
     var briefingReturnScroll: Int? = null
     /** Screens opened above Home, newest last. */
     val pages = mutableListOf<Page>()
+    /** Last default network handle observed, surviving screen rotation. */
+    val networkPath = NetworkPathState<Network>()
     val work: ExecutorService = Executors.newSingleThreadExecutor()
 
     override fun onCleared() {

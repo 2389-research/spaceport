@@ -1,5 +1,6 @@
 // ABOUTME: Exercises phone SSH keys, trust, and enrollment on isolated resources.
 // ABOUTME: A private loopback SSH peer observes authentication and terminal bytes.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
 use std::io::{Read, Write};
@@ -184,3 +185,4 @@ fn detach_closes_ssh_while_remote_window_blocks_writes() {
 mod enclave;
 mod inline_enrollment;
 mod pty;
+mod service_preview;

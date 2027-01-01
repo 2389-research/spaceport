@@ -219,11 +219,21 @@ class MainActivity : ComponentActivity(), Pages {
      */
     private fun watchNetwork() {
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(path: Network) = phone.sessions.values.forEach { it.linkPathChanged() }
-            override fun onLost(path: Network) = phone.sessions.values.forEach { it.linkPathChanged() }
+            override fun onAvailable(path: Network) {
+                if (!isDestroyed && phone.networkPath.onAvailable(path)) {
+                    phone.sessions.values.forEach { it.linkPathChanged() }
+                }
+            }
+
+            override fun onLost(path: Network) {
+                if (!isDestroyed && phone.networkPath.onLost(path)) {
+                    phone.sessions.values.forEach { it.linkPathChanged() }
+                }
+            }
         }
         runCatching {
-            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
+            getSystemService(ConnectivityManager::class.java)
+                .registerDefaultNetworkCallback(callback, handler)
             pathCallback = callback
         }
     }
@@ -380,7 +390,10 @@ class MainActivity : ComponentActivity(), Pages {
         phone.nextWaiting = false
         when (HomeLeavePolicy.decide(controller?.phase, controller?.draft)) {
             HomeExit.None, HomeExit.Keep -> {}
-            HomeExit.Park -> controller?.park()
+            HomeExit.Park -> {
+                controller?.foreground(false)
+                controller?.park()
+            }
             is HomeExit.Close -> if (host != null && controller != null) {
                 controller.changed = null
                 phone.sessions.remove(host)

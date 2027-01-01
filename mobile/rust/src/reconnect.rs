@@ -3,20 +3,41 @@
 
 use crate::ssh::SshError;
 use std::{
-    collections::VecDeque,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    collections::{BTreeMap, VecDeque},
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 /// How many finished attempts the report keeps; older entries are evicted.
 const TIMELINE_CAPACITY: usize = 4;
+/// Upper bound on concurrent in-flight attempts tracked simultaneously.
+const ACTIVE_CAPACITY: usize = 8;
+/// Upper bound on standing link causes waiting for a replacement attempt.
+const PENDING_CAPACITY: usize = 16;
 
 /// Identifies the attempt a caller may add a stage or an outcome to.
 ///
 /// A roster refresh, a host check and file transfer belong to no recorded
 /// attempt, so they carry `None` and cannot disturb a session's attempt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct AttemptId(u64);
+
+/// Identifies a link so concurrent retained sessions keep isolated causes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LinkId(u64);
+
+impl LinkId {
+    #[cfg(test)]
+    const DEFAULT: Self = Self(0);
+
+    pub(crate) fn next() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
 
 /// Why the link before an attempt became suspect, as the link itself saw it.
 ///
@@ -75,9 +96,10 @@ impl ReconnectTrigger {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CauseNote(u64);
 
-/// The cause the next attempt takes, with the note that named it.
+/// The cause the next attempt takes, with the link and note that named it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PendingCause {
+    link: LinkId,
     note: u64,
     cause: ReconnectCause,
 }
@@ -223,7 +245,6 @@ impl ReconnectRecord {
 }
 
 struct ActiveAttempt {
-    id: AttemptId,
     trigger: ReconnectTrigger,
     /// The clock reading the attempt began at.
     started: Duration,
@@ -268,17 +289,17 @@ impl Clock for Monotonic {
     }
 }
 
-/// A bounded window of finished attempts, plus the attempt in progress.
+/// A bounded window of finished attempts, plus concurrent attempts in progress.
 pub(crate) struct ReconnectTimeline {
     clock: Arc<dyn Clock>,
     records: VecDeque<ReconnectRecord>,
-    active: Option<ActiveAttempt>,
+    active: BTreeMap<AttemptId, ActiveAttempt>,
     capacity: usize,
     issued: u64,
     /// How many causes were named, which tells one note from another.
     noted: u64,
-    /// The cause standing for the next attempt, which only that attempt takes.
-    pending: Option<PendingCause>,
+    /// Standing causes per link, consumed FIFO by replacement attempts.
+    pending: VecDeque<PendingCause>,
 }
 
 impl ReconnectTimeline {
@@ -286,62 +307,76 @@ impl ReconnectTimeline {
         Self {
             clock,
             records: VecDeque::new(),
-            active: None,
+            active: BTreeMap::new(),
             capacity,
             issued: 0,
             noted: 0,
-            pending: None,
+            pending: VecDeque::new(),
         }
     }
 
-    /// Names why the next attempt started. A cause already standing is kept
-    /// and its note handed back, because the event that made the link suspect
-    /// is what a reader needs; whatever noticed it afterwards is its consequence.
-    pub(crate) fn note_cause(&mut self, cause: ReconnectCause) -> CauseNote {
-        if let Some(pending) = self.pending {
+    /// Names why the next attempt started for one link. A cause already
+    /// standing for that link is kept and its note handed back, because the
+    /// event that made the link suspect is what a reader needs; whatever
+    /// noticed it afterwards is its consequence.
+    pub(crate) fn note_cause_for(&mut self, link: LinkId, cause: ReconnectCause) -> CauseNote {
+        if let Some(pending) = self.pending.iter().find(|pending| pending.link == link) {
             return CauseNote(pending.note);
         }
+        while self.pending.len() >= PENDING_CAPACITY {
+            self.pending.pop_front();
+        }
         self.noted += 1;
-        self.pending = Some(PendingCause {
+        self.pending.push_back(PendingCause {
+            link,
             note: self.noted,
             cause,
         });
         CauseNote(self.noted)
     }
 
-    /// Retires a cause whose link answered: nothing is left for it to explain.
-    pub(crate) fn withdraw_cause(&mut self, note: CauseNote) {
-        if self.pending.is_some_and(|pending| pending.note == note.0) {
-            self.pending = None;
-        }
+    /// Names why the next attempt started on the default link slot.
+    #[cfg(test)]
+    pub(crate) fn note_cause(&mut self, cause: ReconnectCause) -> CauseNote {
+        self.note_cause_for(LinkId::DEFAULT, cause)
     }
 
-    /// Starts an attempt. A still-active one from an earlier generation is
-    /// kept as `Abandoned` rather than silently overwriting its evidence.
+    /// Retires a cause whose link answered: nothing is left for it to explain.
+    pub(crate) fn withdraw_cause(&mut self, note: CauseNote) {
+        self.pending.retain(|pending| pending.note != note.0);
+    }
+
+    /// Starts an attempt without abandoning concurrent attempts from other sessions.
     pub(crate) fn begin(&mut self) -> AttemptId {
-        self.abandon();
+        if self.active.len() >= ACTIVE_CAPACITY
+            && let Some((&oldest, _)) = self.active.iter().next()
+        {
+            self.finish(oldest, ReconnectOutcome::Abandoned);
+        }
         let trigger = self.taken_trigger();
         let started = self.clock.now();
         self.issued += 1;
         let id = AttemptId(self.issued);
-        self.active = Some(ActiveAttempt {
+        self.active.insert(
             id,
-            trigger,
-            started,
-            since: Duration::ZERO,
-            last: None,
-            stages: Vec::new(),
-        });
+            ActiveAttempt {
+                trigger,
+                started,
+                since: Duration::ZERO,
+                last: None,
+                stages: Vec::new(),
+            },
+        );
         id
     }
 
     /// Closes the stage in progress. Every stage before it must already be marked.
     pub(crate) fn mark(&mut self, attempt: Option<AttemptId>, stage: ReconnectStage) {
-        if !self.owns(attempt) {
+        let Some(id) = attempt else {
             return;
-        }
+        };
         let now = self.clock.now();
-        let Some(attempt) = self.active.as_mut() else {
+        let Some(attempt) = self.active.get_mut(&id) else {
             return;
         };
         let ended = now.saturating_sub(attempt.started);
@@ -353,41 +388,37 @@ impl ReconnectTimeline {
 
     /// The first snapshot closes a successful attempt; nothing is left to time.
     pub(crate) fn succeeded(&mut self, attempt: Option<AttemptId>) {
-        if !self.owns(attempt) {
+        let Some(id) = attempt else {
+            return;
+        };
+        if !self.active.contains_key(&id) {
             return;
         }
-        self.mark(attempt, ReconnectStage::FirstSnapshot);
-        self.finish(ReconnectOutcome::Succeeded);
+        self.mark(Some(id), ReconnectStage::FirstSnapshot);
+        self.finish(id, ReconnectOutcome::Succeeded);
     }
 
     /// Records a failure at the stage the attempt is inside. Harmless once the
     /// attempt has a verdict, so a late bridge exit cannot overwrite it.
     pub(crate) fn failed(&mut self, attempt: Option<AttemptId>, reason: ReconnectFailure) {
-        if !self.owns(attempt) {
-            return;
-        }
-        let Some(attempt) = self.active.as_ref() else {
+        let Some(id) = attempt else {
             return;
         };
-        let outcome = ReconnectOutcome::Failed {
-            stage: attempt.failing(),
-            reason,
+        let Some(stage) = self.active.get(&id).map(ActiveAttempt::failing) else {
+            return;
         };
-        self.finish(outcome);
+        let outcome = ReconnectOutcome::Failed { stage, reason };
+        self.finish(id, outcome);
     }
 
     /// Ends an attempt the client dropped on purpose before it reached a
     /// verdict, such as the loser of a race between a fresh handshake and a
     /// retained link. Nothing failed, so nothing is reported as a failure.
     pub(crate) fn discard(&mut self, attempt: Option<AttemptId>) {
-        if self.owns(attempt) {
-            self.abandon();
-        }
-    }
-
-    /// Ends an attempt that reached neither verdict, such as a retired generation.
-    fn abandon(&mut self) {
-        self.finish(ReconnectOutcome::Abandoned);
+        let Some(id) = attempt else {
+            return;
+        };
+        self.finish(id, ReconnectOutcome::Abandoned);
     }
 
     /// The recent attempts, oldest first. Empty until one finishes.
@@ -407,28 +438,19 @@ impl ReconnectTimeline {
         lines.join("\n")
     }
 
-    /// Only the holder of the active attempt adds to it; every other caller,
-    /// including one still holding a superseded attempt, adds nothing.
-    fn owns(&self, attempt: Option<AttemptId>) -> bool {
-        match (attempt, self.active.as_ref()) {
-            (Some(id), Some(active)) => active.id == id,
-            _ => false,
-        }
-    }
-
     /// A named cause wins over anything the timeline can infer. A first attempt
     /// is the only one that is not a reconnect.
     fn taken_trigger(&mut self) -> ReconnectTrigger {
-        match self.pending.take() {
+        match self.pending.pop_front() {
             Some(pending) => ReconnectTrigger::Reported(pending.cause),
             None if self.records.is_empty() => ReconnectTrigger::InitialConnect,
             None => ReconnectTrigger::TransportError,
         }
     }
 
-    fn finish(&mut self, outcome: ReconnectOutcome) {
+    fn finish(&mut self, id: AttemptId, outcome: ReconnectOutcome) {
         let now = self.clock.now();
-        let Some(active) = self.active.take() else {
+        let Some(active) = self.active.remove(&id) else {
             return;
         };
         let record = ReconnectRecord {
@@ -449,7 +471,7 @@ fn millis(duration: Duration) -> String {
     format!("{} ms", duration.as_millis())
 }
 
-/// The process keeps one window: a phone holds one session at a time.
+/// Process-wide bounded diagnostic window shared by concurrent retained sessions.
 fn timeline() -> MutexGuard<'static, ReconnectTimeline> {
     static TIMELINE: OnceLock<Mutex<ReconnectTimeline>> = OnceLock::new();
     TIMELINE
@@ -489,8 +511,8 @@ pub(crate) fn attempt_discarded(attempt: Option<AttemptId>) {
     timeline().discard(attempt);
 }
 
-pub(crate) fn note_cause(cause: ReconnectCause) -> CauseNote {
-    timeline().note_cause(cause)
+pub(crate) fn note_cause_for(link: LinkId, cause: ReconnectCause) -> CauseNote {
+    timeline().note_cause_for(link, cause)
 }
 
 pub(crate) fn withdraw_cause(note: CauseNote) {

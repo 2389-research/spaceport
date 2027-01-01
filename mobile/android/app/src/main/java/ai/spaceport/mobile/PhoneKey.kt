@@ -34,6 +34,8 @@ internal class PhoneKey private constructor(
             update(message)
             sign()
         }
+    } catch (e: ProviderException) {
+        throw SshException.Key()
     } catch (e: GeneralSecurityException) {
         throw SshException.Key()
     }
@@ -65,8 +67,15 @@ internal class PhoneKey private constructor(
                     throw HardwareKeyUnavailable("Keystore could not create the phone key. Use password sign-in.", e)
                 }
             }
-            val entry = store.getEntry(alias, null) as KeyStore.PrivateKeyEntry
-            val public = entry.certificate.publicKey as ECPublicKey
+            val entry = try {
+                store.getEntry(alias, null) as? KeyStore.PrivateKeyEntry
+            } catch (e: ProviderException) {
+                throw HardwareKeyUnavailable("Keystore could not open the phone key. Use password sign-in.", e)
+            } catch (e: GeneralSecurityException) {
+                throw HardwareKeyUnavailable("Keystore could not open the phone key. Use password sign-in.", e)
+            } ?: throw HardwareKeyUnavailable("The enrolled phone key is unavailable.")
+            val public = entry.certificate?.publicKey as? ECPublicKey
+                ?: throw HardwareKeyUnavailable("The enrolled phone key is unavailable.")
             val point = ByteArray(65)
             point[0] = 4
             for ((index, coordinate) in listOf(public.w.affineX, public.w.affineY).withIndex()) {
@@ -75,8 +84,14 @@ internal class PhoneKey private constructor(
                 val length = minOf(32, bytes.size)
                 bytes.copyInto(point, 1 + (index + 1) * 32 - length, bytes.size - length)
             }
-            val info = KeyFactory.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
-                .getKeySpec(entry.privateKey, KeyInfo::class.java)
+            val info = try {
+                KeyFactory.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+                    .getKeySpec(entry.privateKey, KeyInfo::class.java)
+            } catch (e: ProviderException) {
+                throw HardwareKeyUnavailable("Keystore could not inspect the phone key. Use password sign-in.", e)
+            } catch (e: GeneralSecurityException) {
+                throw HardwareKeyUnavailable("Keystore could not inspect the phone key. Use password sign-in.", e)
+            }
             @Suppress("DEPRECATION")
             val hardware = if (Build.VERSION.SDK_INT >= 31) {
                 info.securityLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT ||

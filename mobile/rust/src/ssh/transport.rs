@@ -237,6 +237,7 @@ fn open_attempt(
     let link = terminals
         .as_ref()
         .map(|(routes, _)| Arc::clone(&routes.link));
+    let preview = terminals.as_ref().map(|(routes, _)| Arc::clone(routes));
     let (worker, peer) = UnixStream::pair().map_err(|_| SshError::Connection)?;
     peer.set_nonblocking(true)
         .map_err(|_| SshError::Connection)?;
@@ -284,6 +285,9 @@ fn open_attempt(
                 };
                 tokio::select! { biased; _ = &mut pump => {}, _ = watch => {}, _ = extras => {} }
             });
+            if let Some(routes) = preview {
+                routes.preview.cancel();
+            }
             runtime.shutdown_background();
         })
         .map_err(|_| SshError::Connection)?;
