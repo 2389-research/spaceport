@@ -11,6 +11,8 @@
 //! 100%)` — an octagon with a step bitten out of its top-left and its
 //! bottom-right corner ([`plate_outline`]), filled in the reading's paper and
 //! stroked once in its edge (as Broadside draws its clipped `.folio.t17`). The
+//! tile's shapes are cut to three disjoint convex panels that tile that octagon
+//! ([`plate_panels`]), so the bites remove them as the CSS clip-path does. The
 //! folded tab keeps the Atlas `.folio.mini` 5 px corners: `t27` is in neither
 //! `.folio.mini:is(…)` override list (the 0 px and the 26 px pill lists), and
 //! `.folio.mini.t27` adds a 2 px inset ring in the third ink `Y` ([`TAB_RING`],
