@@ -28,6 +28,7 @@ mod gridline;
 mod herbarium;
 mod interchange;
 mod international;
+mod palace;
 mod patchbay;
 mod phaseportrait;
 mod primary;

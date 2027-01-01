@@ -13,9 +13,9 @@
 //! Gridline, Truss, Rose Window, Cassette, Primary, International, Broadside,
 //! Confetti,
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
-//! Herbarium, Breakwater, Bower and Fair Isle differ in geometry and art (PRD
-//! §26–§55) and state the same facts in the same order, so the list a painter
-//! draws is composed here once.
+//! Herbarium, Breakwater, Bower, Fair Isle and Palace differ in geometry and
+//! art (PRD §26–§55) and state the same facts in the same order, so the list a
+//! painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -44,6 +44,7 @@ use super::herbarium;
 use super::interchange;
 use super::international;
 use super::orrery;
+use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
@@ -148,8 +149,8 @@ impl Density {
 /// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
 /// 19 Confetti, 20
 /// Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet, 24 Patchbay, 25
-/// Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower, 30 Fair Isle, and
-/// Callsign for 01 or any treatment this build does not draw.
+/// Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower, 30 Fair Isle, 33
+/// Palace, and Callsign for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -238,6 +239,11 @@ pub(crate) enum Style {
     /// field, trailing motif and bright travelling stitch, and the folded
     /// tab's star.
     FairIsle,
+    /// Treatment 33, Palace: the Art Deco cinema marquee with its stepped
+    /// clip-path plate, `1 + C` nested frames, two five-bar fans, the centred
+    /// host above the project and ordinal line, the chase of 29 bulbs and the
+    /// folded tab's mini fan, dark crossbands and inset accent outline.
+    Palace,
 }
 
 impl Style {
@@ -248,7 +254,8 @@ impl Style {
     /// Broadside for 18, Confetti for 19, Afterimage for 20, Interchange for
     /// 21, Flyback for 22, Contact Sheet for 23, Patchbay for 24, Phase
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28, Fair
-    /// Isle for 30, and Callsign for every other treatment (PRD EN-03).
+    /// Isle for 30, Palace for 33, and Callsign for every other treatment (PRD
+    /// EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -279,6 +286,7 @@ impl Style {
             breakwater::TREATMENT => Self::Breakwater,
             bower::TREATMENT => Self::Bower,
             fairisle::TREATMENT => Self::FairIsle,
+            palace::TREATMENT => Self::Palace,
             _ => Self::Callsign,
         }
     }
@@ -324,6 +332,7 @@ impl Style {
             Self::Breakwater => Self::pick(density, breakwater::EXPANDED, breakwater::TAB),
             Self::Bower => Self::pick(density, bower::EXPANDED, bower::TAB),
             Self::FairIsle => Self::pick(density, fairisle::EXPANDED, fairisle::TAB),
+            Self::Palace => Self::pick(density, palace::EXPANDED, palace::TAB),
         }
     }
 
@@ -348,8 +357,9 @@ impl Style {
     /// over its 16 px detail), Breakwater draws it at 1.9375× (Atlas
     /// `type(name, 17, 45, 31, 'Ecz', D, 214)` against its 16 px host line),
     /// Fair Isle draws it at 1.9333× (Atlas `type(name, 16, 54, 29, 'Ecz', F,
-    /// 188)` against its 15 px host line), and Callsign draws it at the body
-    /// size.
+    /// 188)` against its 15 px host line), Palace draws it at 1.0× (Atlas
+    /// `center(cap + '   /   ' + num2, 195, 87, 13, 'Data', F, 218)`), and
+    /// Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -381,6 +391,7 @@ impl Style {
             Self::Breakwater => text_size * breakwater::PROJECT_SCALE,
             Self::Bower => text_size * bower::PROJECT_SCALE,
             Self::FairIsle => text_size * fairisle::PROJECT_SCALE,
+            Self::Palace => text_size * palace::PROJECT_SCALE,
         }
     }
 
@@ -389,7 +400,8 @@ impl Style {
     /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline, Truss,
     /// Rose Window, Cassette, Primary, Broadside, Confetti, Afterimage,
     /// Interchange, Flyback, Contact Sheet,
-    /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower and Fair Isle.
+    /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Fair Isle and
+    /// Palace.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -419,7 +431,8 @@ impl Style {
             | Self::Herbarium
             | Self::Breakwater
             | Self::Bower
-            | Self::FairIsle => 0.,
+            | Self::FairIsle
+            | Self::Palace => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -446,8 +459,10 @@ impl Style {
     /// 142 px (PRD §49), Phase Portrait's 144 px text lead (PRD §50) or
     /// Herbarium's 18 px text lead (PRD §51), Breakwater's 17 px text lead
     /// (Atlas `type(name, 17, 45, 31, …)`), Bower's 84 px lead of its 225 px
-    /// centred text column at x = 196.5 or Fair Isle's 16 px text lead
-    /// (Atlas `type(name, 16, 54, 29, …)`).
+    /// centred text column at x = 196.5, Fair Isle's 16 px text lead
+    /// (Atlas `type(name, 16, 54, 29, …)`) or Palace's 86 px lead of its 218 px
+    /// centred text column at x = 195 (Atlas `center(cap + '   /   ' + num2,
+    /// 195, 87, 13, …)`).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -478,6 +493,7 @@ impl Style {
             Self::Breakwater => breakwater::TEXT_LEAD,
             Self::Bower => bower::TEXT_LEAD,
             Self::FairIsle => fairisle::TEXT_LEAD,
+            Self::Palace => palace::TEXT_LEAD,
         }
     }
 
@@ -499,8 +515,9 @@ impl Style {
     /// Phase Portrait's 34 px past the project's 208-unit column (PRD §50) or
     /// Herbarium's 163 px past the project's 193-unit column (PRD §51),
     /// Breakwater's 161 px past its 214-unit project column, Bower's 84 px
-    /// trailing margin beside its centred text column, or Fair Isle's 170 px
-    /// past its 188-unit project column.
+    /// trailing margin beside its centred text column, Fair Isle's 170 px
+    /// past its 188-unit project column, or Palace's 86 px trailing margin
+    /// beside its 218 px centred text column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -533,6 +550,7 @@ impl Style {
             Self::Breakwater => breakwater::TEXT_TRAIL,
             Self::Bower => bower::TEXT_TRAIL,
             Self::FairIsle => fairisle::TEXT_TRAIL,
+            Self::Palace => palace::TEXT_TRAIL,
         }
     }
 
@@ -541,8 +559,8 @@ impl Style {
     /// Relief's, Departures', Waterfall's, Ex Libris's, Gridline's, Truss's,
     /// Rose Window's, Cassette's, Primary's, Broadside's, Confetti's,
     /// Afterimage's, Interchange's, Flyback's, Contact Sheet's, Patchbay's,
-    /// Phase Portrait's, Herbarium's, Breakwater's, Bower's and Fair Isle's
-    /// 12 px, whose insets are their text leads (PRD §28–§55).
+    /// Phase Portrait's, Herbarium's, Breakwater's, Bower's, Fair Isle's and
+    /// Palace's 12 px, whose insets are their text leads (PRD §28–§55).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -573,6 +591,7 @@ impl Style {
             Self::Breakwater => breakwater::V_PAD,
             Self::Bower => bower::V_PAD,
             Self::FairIsle => fairisle::V_PAD,
+            Self::Palace => palace::V_PAD,
         }
     }
 }

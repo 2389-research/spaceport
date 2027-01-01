@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Fair Isle 30).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Fair Isle 30, Palace 33).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -451,6 +451,71 @@ fn a_fairisle_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut 
     assert!(cx.debug_bounds("identity-fairisle").is_some());
     // Advancing the corner's clock never moves the words or the stitch field:
     // only the bright stitch inside the canvas walks.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Palace plate chases its bulbs along both rows only while it is expanded
+/// and has an accepted dye: its folded tab draws its mini fan at rest, and a
+/// covered badge or a plate with no dye asks for no frames (ID-05, MT-02,
+/// D3.33).
+#[gpui::test]
+fn a_palace_plate_moves_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let palace = Treatment::new(33).unwrap();
+    let (view, cx) = window_with(141, 46, palace, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Palace plate with a dye runs its chase"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its mini fan at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no bulbs to chase"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            palace,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the chase its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(390.));
+    assert_eq!(plate.size.height, px(117.));
+    assert!(cx.debug_bounds("identity-palace").is_some());
+    // Advancing the corner's clock never moves the words or the marquee: only
+    // the bulbs inside the canvas chase.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

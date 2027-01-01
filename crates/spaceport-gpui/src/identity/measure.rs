@@ -48,6 +48,7 @@ use super::herbarium;
 use super::interchange;
 use super::international;
 use super::orrery;
+use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
@@ -61,6 +62,12 @@ use super::state::Commit;
 use super::truss;
 use super::waterfall;
 use super::waybill;
+
+mod rooms;
+
+use rooms::{
+    expanded_project_room, fit_afterimage, fit_interchange, fit_international, fit_palace,
+};
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
 pub(crate) const INSET: f32 = 12.;
@@ -298,50 +305,6 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
         && rect.top < obstacle.bottom
 }
 
-/// The room the expanded plate's project line may use: Waybill's whole main
-/// zone (the host row keeps the room the symbol and its gap leaves),
-/// Interchange's mono row clear of the ordinal's own box at x = 313 with the
-/// pane's code beside the project, International's lower row clear of the
-/// registration bar and the code beside it (PRD §42), Bower's 208 px Atlas
-/// name maximum inside its 225 px centred column (PRD §53), or every other
-/// treatment's host column.
-fn expanded_project_room(
-    style: Style,
-    metrics: Metrics,
-    display: &Display,
-    room: f32,
-    inputs: &Inputs<'_>,
-) -> Option<f32> {
-    match style {
-        Style::Waybill => Some(metrics.width - 2. * metrics.inset - style.stub()),
-        Style::Afterimage => afterimage_project_room(display, room, inputs),
-        Style::Interchange => {
-            let mono = interchange::mono_room();
-            let code = display
-                .line
-                .iter()
-                .find(|part| part.role == Role::Code)
-                .map_or(0., |part| {
-                    (inputs.advance)(Role::Code, &part.shaped(), inputs.text_size) + metrics.gap
-                });
-            (code <= mono).then_some(mono - code)
-        }
-        Style::International => {
-            let lower = international::lower_room();
-            let code = display
-                .line
-                .iter()
-                .find(|part| part.role == Role::Code)
-                .map_or(0., |part| {
-                    (inputs.advance)(Role::Code, &part.shaped(), inputs.text_size) + metrics.gap
-                });
-            (code <= lower).then(|| (lower - code).max(0.))
-        }
-        Style::Bower => Some(bower::PROJECT_MAX_WIDTH),
-        _ => Some(room),
-    }
-}
-
 /// The expanded plate at the anchor: Callsign's 283 × 78 with the project line
 /// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
@@ -484,6 +447,10 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         if !fit_afterimage(&mut display, inputs) {
             return None;
         }
+    } else if style == Style::Palace {
+        if !fit_palace(&mut display, inputs) {
+            return None;
+        }
     } else if style == Style::Interchange {
         if !fit_interchange(&mut display, room, inputs) {
             return None;
@@ -584,6 +551,10 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             afterimage::host_size(text_size) + style.project_size(text_size) + metrics.gap;
         return metrics.height.max(content + 2. * style.pad());
     }
+    if style == Style::Palace {
+        let content = palace::host_size(text_size) + style.project_size(text_size) + metrics.gap;
+        return metrics.height.max(content + 2. * style.pad());
+    }
     if style == Style::Interchange {
         let band = interchange::ART_BAND;
         let content =
@@ -675,8 +646,9 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// oscilloscope plate and its tab's 26 px scope box, Herbarium's botanical
 /// plate and its tab's 26 px botanical box, Breakwater's woodblock plate and
 /// its tab's 26 px canvas box, Bower's Arts and Crafts plate and its tab's
-/// 26 px flower box, or Fair Isle's knitted plate and its tab's 26 px canvas
-/// box, which stay on the physical left in every locale (PRD §27–§55).
+/// 26 px flower box, Fair Isle's knitted plate and its tab's 26 px canvas box,
+/// or Palace's stepped marquee plate and its tab's 26 px canvas box, which stay
+/// on the physical left in every locale (PRD §27–§55).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -736,6 +708,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Breakwater, Density::Tab) => breakwater::tab_box(rect, metrics),
         (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
+        (Style::Palace, Density::Expanded) => palace::art_box(rect),
+        (Style::Palace, Density::Tab) => palace::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
@@ -780,54 +754,6 @@ fn line_width_without(line: &[Part], index: usize, metrics: Metrics, inputs: &In
     text + metrics.gap * kept.saturating_sub(1) as f32
 }
 
-/// Afterimage's project room: its 190 px lower line less the separator and the
-/// ordinal the Atlas sets beside the project (`name / num2`), or `None` when
-/// the ordinal and separator alone overflow the line.
-fn afterimage_project_room(display: &Display, room: f32, inputs: &Inputs<'_>) -> Option<f32> {
-    let has_project = display
-        .project
-        .as_deref()
-        .is_some_and(|project| !project.is_empty());
-    let ordinal = display.line.iter().find(|part| part.role == Role::Ordinal);
-    let reserved = match (has_project, ordinal) {
-        (true, Some(part)) => {
-            (inputs.advance)(Role::Ordinal, &part.shaped(), inputs.text_size)
-                + (inputs.advance)(Role::Ordinal, afterimage::SEPARATOR, inputs.text_size)
-        }
-        _ => 0.,
-    };
-    (reserved <= room).then(|| (room - reserved).max(0.))
-}
-
-/// Afterimage's host fit: the host is painted at the Atlas 40/14 scale, so it
-/// is shaped at [`afterimage::host_size`] and elided to the Atlas 188 px
-/// maximum width. The ordinal and the project/ordinal separator live on the
-/// lower line and are budgeted by [`afterimage_project_room`].
-fn fit_afterimage(display: &mut Display, inputs: &Inputs<'_>) -> bool {
-    let Some(index) = display.line.iter().position(|part| part.role == Role::Host) else {
-        return true;
-    };
-    let size = afterimage::host_size(inputs.text_size);
-    let room = afterimage::HOST_MAX_WIDTH;
-    let shaped = |part: &Part| (inputs.advance)(Role::Host, &part.shaped(), size);
-    if shaped(&display.line[index]) <= room {
-        return true;
-    }
-    let sample = Part {
-        role: Role::Host,
-        text: "a".to_owned(),
-    };
-    let overhead = (inputs.advance)(Role::Host, &sample.shaped(), size)
-        - (inputs.advance)(Role::Host, "a", size);
-    let budget = (room - overhead).max(0.);
-    let fitted = elide(&display.line[index].text, budget, inputs, Role::Host, size);
-    if fitted.is_empty() {
-        return false;
-    }
-    display.line[index].text = fitted;
-    shaped(&display.line[index]) <= room
-}
-
 /// The line fitted to `room` by measuring it: the initials go first, then the
 /// host is elided, then the host goes entirely. The ordinal and the code are
 /// never touched. Answers whether what is left fits.
@@ -861,42 +787,6 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
     line_width(line, metrics, inputs) <= room
 }
 
-/// Interchange's oversized host fitted to the Atlas's 207 px maximum width and
-/// the room the plate leaves, with the window's own shaping: its ordinal
-/// stands apart at the far end and its code on the mono row, so only the
-/// headline is elided here (Atlas `volumeArt` `ix = 5`, AX-02). A host that
-/// cannot fit even elided folds the badge to its tab rather than dropping the
-/// headline.
-fn fit_interchange(display: &mut Display, room: f32, inputs: &Inputs<'_>) -> bool {
-    let size = interchange::host_size(inputs.text_size);
-    let budget = room.min(interchange::HOST_MAX_WIDTH);
-    let Some(index) = display.line.iter().position(|part| part.role == Role::Host) else {
-        return true;
-    };
-    let shaped = |part: &Part| (inputs.advance)(Role::Host, &part.shaped(), size);
-    if shaped(&display.line[index]) <= budget {
-        return true;
-    }
-    let sample = Part {
-        role: Role::Host,
-        text: "a".to_owned(),
-    };
-    let overhead = (inputs.advance)(Role::Host, &sample.shaped(), size)
-        - (inputs.advance)(Role::Host, "a", size);
-    let fitted = elide(
-        &display.line[index].text,
-        (budget - overhead).max(0.),
-        inputs,
-        Role::Host,
-        size,
-    );
-    if fitted.is_empty() {
-        return false;
-    }
-    display.line[index].text = fitted;
-    shaped(&display.line[index]) <= budget
-}
-
 /// What isolating a part adds to its shaped width, measured with the same
 /// advance the line uses, so an isolate the font draws with width is budgeted.
 fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
@@ -906,35 +796,6 @@ fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
     };
     (inputs.advance)(role, &sample.shaped(), inputs.text_size)
         - (inputs.advance)(role, "a", inputs.text_size)
-}
-
-/// International's oversized host fitted to `room` at [`international::host_size`]
-/// with the window's own shaping: its ordinal lives on the dye block and its
-/// code in the lower row, so only the headline is elided here (PRD §42,
-/// AX-02). A host that cannot fit even elided folds the badge to its tab
-/// rather than dropping the headline.
-fn fit_international(display: &mut Display, room: f32, inputs: &Inputs<'_>) -> bool {
-    let size = international::host_size(inputs.text_size);
-    let Some(index) = display.line.iter().position(|part| part.role == Role::Host) else {
-        return true;
-    };
-    let shaped = |part: &Part| (inputs.advance)(Role::Host, &part.shaped(), size);
-    if shaped(&display.line[index]) <= room {
-        return true;
-    }
-    let sample = Part {
-        role: Role::Host,
-        text: "a".to_owned(),
-    };
-    let overhead = (inputs.advance)(Role::Host, &sample.shaped(), size)
-        - (inputs.advance)(Role::Host, "a", size);
-    let budget = (room - overhead).max(0.);
-    let fitted = elide(&display.line[index].text, budget, inputs, Role::Host, size);
-    if fitted.is_empty() {
-        return false;
-    }
-    display.line[index].text = fitted;
-    shaped(&display.line[index]) <= room
 }
 
 /// `text` cut to fit `room`, between grapheme clusters and marked with an
