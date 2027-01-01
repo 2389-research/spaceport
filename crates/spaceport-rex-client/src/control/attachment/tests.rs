@@ -304,3 +304,70 @@ fn continuous_output_yields_and_preserves_exit_order() -> Result<()> {
     ));
     Ok(())
 }
+
+#[test]
+fn control_and_data_drains_flush_pongs_after_restoring_blocking_mode() -> Result<()> {
+    let (mut term, mut control, mut data) = connection()?;
+    term.next(Duration::from_secs(1))?;
+    control
+        .send(Message::Ping(b"ctrl".as_slice().into()))
+        .map_err(Error::from)?;
+    data.send(Message::binary(b"hi".as_slice()))
+        .map_err(Error::from)?;
+    data.send(Message::Ping(b"data".as_slice().into()))
+        .map_err(Error::from)?;
+    let updates = term.next(Duration::from_secs(1))?;
+    assert!(
+        updates
+            .iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    assert!(matches!(control.read(), Ok(Message::Pong(payload)) if payload.as_ref() == b"ctrl"));
+    assert!(matches!(data.read(), Ok(Message::Pong(payload)) if payload.as_ref() == b"data"));
+    Ok(())
+}
+
+#[test]
+fn terminal_next_skips_timeout_for_tail_caches_timeout_and_reads_exit_after_peer_close()
+-> Result<()> {
+    let (mut term, _control, mut data) = connection()?;
+    // Drain the initial snapshot frame without touching the data socket.
+    term.next(Duration::from_secs(1))?;
+    assert_eq!(term.data.read_timeout, None);
+
+    // A buffered tail packet is read without calling set_read_timeout.
+    term.data.tail = Some(tungstenite::Bytes::from_static(b"tail"));
+    let from_tail = term.next(Duration::from_millis(25))?;
+    assert!(
+        from_tail
+            .iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    assert_eq!(term.data.read_timeout, None);
+
+    // Reading from the socket applies and caches the timeout.
+    data.send(Message::binary(b"live".as_slice()))
+        .map_err(Error::from)?;
+    let live = term.next(Duration::from_millis(25))?;
+    assert!(
+        live.iter()
+            .any(|u| matches!(u, SurfaceUpdate::Rows { .. } | SurfaceUpdate::Frame(_)))
+    );
+    assert_eq!(term.data.read_timeout, Some(Duration::from_millis(25)));
+
+    // Peer sends ChildExited and closes the socket before the next timeout change.
+    let exit = b"\x1b_rex1;42;{\"type\":\"child_exited\",\"exit_code\":9}\x1b\\";
+    data.send(Message::binary(exit.as_slice()))
+        .map_err(Error::from)?;
+    data.get_ref().shutdown(std::net::Shutdown::Both)?;
+    drop(data);
+
+    // Changing the timeout forces a setsockopt call on the peer-closed socket;
+    // EINVAL (InvalidInput) on macOS must not hide the buffered ChildExited.
+    let ended = term.next(Duration::from_millis(50))?;
+    assert!(matches!(
+        ended.last(),
+        Some(SurfaceUpdate::Ended(Exit { code: Some(9) }))
+    ));
+    Ok(())
+}

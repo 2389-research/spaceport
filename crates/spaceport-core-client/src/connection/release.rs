@@ -27,6 +27,7 @@ pub(super) struct Closing {
 impl Shared {
     /// Each registered route belongs to one stream, which releases it once.
     pub(crate) fn release(&self, channel: u32, route: &Arc<Route>) {
+        route.mark_released();
         let mut released = locked(&self.released);
         // The daemon can close a route and reuse its channel before the
         // application drops the old stream. Only the current owner owes a CLOSE.

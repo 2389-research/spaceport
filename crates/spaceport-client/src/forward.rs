@@ -282,6 +282,30 @@ fn master(slot: &Mutex<Slot>) -> Master {
 }
 
 #[cfg(unix)]
+fn spawn_exit_watcher(mut output: std::process::ChildStdout, wake: mpsc::Sender<()>) -> Result<()> {
+    thread::Builder::new()
+        .name("herdr-forward-exit".into())
+        .spawn(move || {
+            let mut scratch = [0; 64];
+            // Reads until true EOF. A signal-interrupted read is retried,
+            // not treated as the end: a wake sent early would be consumed
+            // while the master still runs, and the real exit would then
+            // have no reader left to report it.
+            loop {
+                match output.read(&mut scratch) {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+            let _ = wake.send(());
+        })
+        .map(|_| ())
+        .map_err(Error::ForwardSpawn)
+}
+
+#[cfg(unix)]
 fn run(
     slot: &Mutex<Slot>,
     preferred: Option<u16>,
@@ -289,6 +313,27 @@ fn run(
     master_command: impl FnOnce(&Path) -> Command,
     forward_command: impl Fn(&Path, u16) -> Command,
     events: &mpsc::SyncSender<ForwardEvent>,
+) -> Result<()> {
+    run_with(
+        slot,
+        preferred,
+        ready_timeout,
+        master_command,
+        forward_command,
+        events,
+        spawn_exit_watcher,
+    )
+}
+
+#[cfg(unix)]
+fn run_with(
+    slot: &Mutex<Slot>,
+    preferred: Option<u16>,
+    ready_timeout: Duration,
+    master_command: impl FnOnce(&Path) -> Command,
+    forward_command: impl Fn(&Path, u16) -> Command,
+    events: &mpsc::SyncSender<ForwardEvent>,
+    spawn_watcher: impl FnOnce(std::process::ChildStdout, mpsc::Sender<()>) -> Result<()>,
 ) -> Result<()> {
     if lock(slot).stopped {
         return Ok(());
@@ -309,27 +354,12 @@ fn run(
     // A stop that came while spawning is seen by the first check below.
     lock(slot).child = Some(child);
     let (wake, woken) = mpsc::channel();
-    if let Some(mut output) = output {
-        let wake = wake.clone();
-        thread::Builder::new()
-            .name("herdr-forward-exit".into())
-            .spawn(move || {
-                let mut scratch = [0; 64];
-                // Reads until true EOF. A signal-interrupted read is retried,
-                // not treated as the end: a wake sent early would be consumed
-                // while the master still runs, and the real exit would then
-                // have no reader left to report it.
-                loop {
-                    match output.read(&mut scratch) {
-                        Ok(0) => break,
-                        Ok(_) => {}
-                        Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                        Err(_) => break,
-                    }
-                }
-                let _ = wake.send(());
-            })
-            .map_err(Error::ForwardSpawn)?;
+    if let Some(output) = output
+        && let Err(error) = spawn_watcher(output, wake.clone())
+    {
+        drop(wake);
+        discard_child(slot);
+        return Err(error);
     }
     let ended = supervise(
         slot,
@@ -343,11 +373,7 @@ fn run(
     // Held until the wait is over, so a closed pipe is the only wake it can
     // have and a disconnect never has to stand for one.
     drop(wake);
-    let child = lock(slot).child.take();
-    if let Some(mut child) = child {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
+    discard_child(slot);
     if let Some(error) = ended {
         let _ = events.try_send(ForwardEvent::Ended(error));
     }
@@ -594,7 +620,6 @@ fn system_port() -> Result<u16> {
     loopback_port(0).map_err(Error::ForwardLocalPort)
 }
 
-#[cfg(any(windows, test))]
 fn discard_child(slot: &Mutex<Slot>) {
     let child = lock(slot).child.take();
     if let Some(mut child) = child {
@@ -654,6 +679,8 @@ fn master_command(target: &str, socket: &Path) -> Command {
             "ForwardX11=no",
             "-o",
             "ForwardAgent=no",
+            "-o",
+            "ForkAfterAuthentication=no",
             "-o",
             "ExitOnForwardFailure=no",
             "-o",

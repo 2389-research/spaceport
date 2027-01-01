@@ -152,7 +152,7 @@ impl<T, E> Feed<T, E> {
     /// that ended without delivering: the attempt did not verify anything.
     pub fn first(&self) -> Option<Delivered<T, E>> {
         self.signal.recv_timeout(FIRST_ROSTER_WAIT).ok()?;
-        self.latest()
+        self.latest.lock().ok()?.take()
     }
 
     /// The newest delivery the window has not taken yet.

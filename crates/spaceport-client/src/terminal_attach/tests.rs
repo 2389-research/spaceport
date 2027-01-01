@@ -150,6 +150,41 @@ fn a_hello_refused_at_the_same_version_is_not_retried() {
 }
 
 #[test]
+fn a_hello_version_mismatch_is_retried_at_most_once() {
+    let (mut connect, mut peers) = streams(3);
+    let _unused = peers.pop().unwrap();
+    let mut second = peers.pop().unwrap();
+    let mut first = peers.pop().unwrap();
+    let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = Arc::clone(&attempts);
+    let herdr = thread::spawn(move || {
+        let first_hello = receive(&mut first);
+        send(&mut first, welcome(23, Some("try 23")));
+        let second_hello = receive(&mut second);
+        send(&mut second, welcome(24, Some("try 24")));
+        (first_hello, second_hello)
+    });
+    let error = TerminalAttach::open_with(
+        move || {
+            seen.fetch_add(1, Ordering::Relaxed);
+            connect()
+        },
+        "term_1",
+        80,
+        24,
+    )
+    .unwrap_err();
+    let (first_hello, second_hello) = herdr.join().unwrap();
+    assert_eq!(hello_of(&first_hello).0, TERMINAL_PROTOCOL_VERSION);
+    assert_eq!(hello_of(&second_hello).0, 23);
+    assert_eq!(attempts.load(Ordering::Relaxed), 2);
+    assert!(
+        matches!(&error, Error::Rejected { version: 24, reason } if reason == "try 24"),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn a_terminal_another_client_holds_is_refused() {
     let (connect, mut peers) = streams(1);
     let mut peer = peers.remove(0);

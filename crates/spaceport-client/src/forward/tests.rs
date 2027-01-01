@@ -163,6 +163,7 @@ fn the_master_is_private_to_the_forward_and_the_request_binds_loopback_only() {
         "StrictHostKeyChecking=yes",
         "ControlMaster=yes",
         "ControlPersist=no",
+        "ForkAfterAuthentication=no",
         "ExitOnForwardFailure=no",
         // A literal `%` is not an SSH token.
         "ControlPath=/tmp/herdr-fwd-1-1/c%%h",
@@ -664,4 +665,41 @@ fn dropping_a_direct_forward_kills_its_child() {
     drop(forward);
     wait_until(|| !running(&pid), "a dropped direct child was left running");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_failed_exit_watcher_spawn_kills_and_reaps_the_master() {
+    let slot = Arc::new(Mutex::new(Slot::default()));
+    let (events, _rx) = mpsc::sync_channel(2);
+    let spawned_pid = Arc::new(Mutex::new(None));
+    let slot_for_watcher = Arc::clone(&slot);
+    let pid_for_watcher = Arc::clone(&spawned_pid);
+
+    let outcome = run_with(
+        &slot,
+        None,
+        WAIT,
+        |_| {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", "exec sleep 30"]);
+            command
+        },
+        |_, _| unreachable!("watcher failed before forwarding"),
+        &events,
+        move |_stdout, _wake| {
+            let pid = lock(&slot_for_watcher).child.as_ref().unwrap().id();
+            *pid_for_watcher.lock().unwrap() = Some(pid);
+            Err(Error::ForwardSpawn(std::io::Error::other(
+                "simulated watcher spawn failure",
+            )))
+        },
+    );
+
+    assert!(matches!(outcome, Err(Error::ForwardSpawn(_))));
+    assert!(lock(&slot).child.is_none());
+    let pid = spawned_pid.lock().unwrap().unwrap().to_string();
+    assert!(
+        !running(&pid),
+        "failed watcher spawn must kill and reap the master process"
+    );
 }
