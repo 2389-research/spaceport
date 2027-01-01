@@ -33,8 +33,8 @@ use super::super::paint::{Ink, part_of, role_colour, selector};
 use super::super::palette::Reading;
 use super::{
     BORDER, Frame, HOST_LEAD, HOST_MAX_WIDTH, PROJECT_MAX_WIDTH, Shape, TAG_LEAD, TAG_MAX_WIDTH,
-    TEXT_LEAD, clock, expanded_shapes, host_size, lit_bar, ordinal_size, project_size, row_height,
-    row_top, tab_height, tab_icon_shapes, tab_shapes, tab_stop, tab_title_box,
+    TEXT_LEAD, clock, expanded_shapes, host_size, lit_bar, ordinal_fit, ordinal_size, project_size,
+    row_height, row_top, tab_height, tab_icon_shapes, tab_shapes, tab_stop, tab_title_box,
 };
 
 /// Everything one plate's canvases paint, as plain data.
@@ -323,16 +323,6 @@ fn shape(window: &Window, font: &Font, text: &str, size: f32) -> ShapedLine {
         }],
         None,
     )
-}
-
-/// The largest scale in `0..=1` at which an ordinal shaped `width` wide fits
-/// the room before the motion bars, as the canvas's `fillText` maximum width
-/// fits it (AX-02).
-pub(crate) fn ordinal_fit(width: f32) -> f32 {
-    if width <= 0. || TAG_MAX_WIDTH <= 0. {
-        return 0.;
-    }
-    (TAG_MAX_WIDTH / width).min(1.)
 }
 
 /// Paints the ordinal left-aligned in its box, scaled only as far as its

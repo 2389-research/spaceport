@@ -8,8 +8,8 @@ use crate::window::identity::shaped;
 use display::{Density, Role, Style};
 use fixtures::{FIRST, commit};
 use gpui::{
-    Bounds, Context, Pixels, Rgba, TestAppContext, VisualTestContext, Window, div, prelude::*, px,
-    rgb, size,
+    Bounds, Context, Pixels, Rgba, SharedString, TestAppContext, TextRun, VisualTestContext,
+    Window, div, prelude::*, px, rgb, size,
 };
 use measure::{Inputs, Rect, place};
 use paint::Ink;
@@ -657,6 +657,64 @@ fn tracker_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundred
         .expect("the grown plate draws its tab and document canvas");
     assert!(close(canvas.left(), placed.mask.left));
     assert!(close(canvas.size.height, placed.mask.height()));
+}
+
+/// The shaped line's width, ascent and descent in the window's own text system.
+fn shapes(window: &Window, text: &str, size: f32) -> (f32, f32, f32) {
+    let config = crate::config::Config::default();
+    let font = crate::config::font_for(&config.terminal);
+    let line = window.text_system().shape_line(
+        SharedString::from(text.to_owned()),
+        px(size),
+        &[TextRun {
+            len: text.len(),
+            font,
+            color: rgb(0xffffff).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        }],
+        None,
+    );
+    (
+        line.width().as_f32(),
+        line.ascent.as_f32(),
+        line.descent.as_f32(),
+    )
+}
+
+/// The ordinal is scaled to its 31-unit room before the motion bars with the
+/// window's own shaping (AX-02).
+#[gpui::test]
+fn tracker_scales_a_wide_ordinal_into_the_room_before_the_meter(cx: &mut TestAppContext) {
+    let (cx, _, _) = draw_tracker(
+        cx,
+        identity(),
+        Density::Expanded,
+        TEXT_SIZE,
+        ColorMode::Full,
+        false,
+    );
+    let natural = tracker::ordinal_size(TEXT_SIZE * 2.);
+    cx.update(|window, _| {
+        for text in ["#1", "#20", "#12345"] {
+            let (width, _ascent, _descent) = shapes(window, text, natural);
+            let scale = tracker::ordinal_fit(width);
+            assert!(scale > 0. && scale <= 1., "{text}: {scale}");
+            let fitted = width * scale;
+            assert!(
+                fitted <= tracker::TAG_MAX_WIDTH + 0.6,
+                "{text}: fitted width {fitted} past the {} room",
+                tracker::TAG_MAX_WIDTH
+            );
+        }
+    });
+    assert_eq!(tracker::ordinal_fit(0.), 0.);
+    assert_eq!(tracker::ordinal_fit(10.), 1.);
+    assert!(
+        (tracker::ordinal_fit(62.) - 0.5).abs() < 1e-6,
+        "twice the room scales by half"
+    );
 }
 
 /// During the reveal/fold travel the handoff cuts the badge to the moving clip

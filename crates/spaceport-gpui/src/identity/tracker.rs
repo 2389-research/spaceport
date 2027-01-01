@@ -515,6 +515,16 @@ pub(crate) fn tab_title_box(width: f32) -> (f32, f32) {
     (left + (available - title) / 2., title)
 }
 
+/// The largest scale in `0..=1` at which an ordinal shaped `width` wide fits
+/// its [`TAG_MAX_WIDTH`] room before the motion bars, as the canvas's
+/// `fillText` maximum width fits it (AX-02).
+pub(crate) fn ordinal_fit(width: f32) -> f32 {
+    if width <= 0. || TAG_MAX_WIDTH <= 0. {
+        return 0.;
+    }
+    (TAG_MAX_WIDTH / width).min(1.)
+}
+
 /// When this process first drew a Tracker plate: one clock across every window
 /// and every repaint.
 fn epoch() -> Instant {
