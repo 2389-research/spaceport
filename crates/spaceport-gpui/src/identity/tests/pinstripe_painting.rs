@@ -368,6 +368,61 @@ fn pinstripe_draws_the_sheet_lamps_beads_pole_and_words(cx: &mut TestAppContext)
     assert_eq!(before, after, "the words never move");
 }
 
+/// The capsule's four-stop ramp is cut to its pill outline instead of being
+/// painted as square gradient quads: GPUI 0.3 clips overflow to a rectangle, so
+/// the silhouette has to be the geometry.
+#[gpui::test]
+fn pinstripe_cuts_the_capsule_ramp_to_its_pill_outline(cx: &mut TestAppContext) {
+    let (cx, placed, _) = draw_pinstripe(
+        cx,
+        identity(),
+        Density::Expanded,
+        TEXT_SIZE,
+        ColorMode::Full,
+        false,
+    );
+    let capsule = Rect::new(
+        placed.rect.left + pinstripe::CAPSULE_LEAD,
+        placed.rect.top + pinstripe::CAPSULE_TOP,
+        pinstripe::CAPSULE_WIDTH,
+        pinstripe::CAPSULE_HEIGHT,
+    );
+    let (square_bands, outlined) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let mut square_bands = 0;
+        let mut outlined = false;
+        for quad in window.painted_quads() {
+            let left = quad.bounds.origin.x.0 / scale;
+            let top = quad.bounds.origin.y.0 / scale;
+            let right = left + quad.bounds.size.width.0 / scale;
+            let bottom = top + quad.bounds.size.height.0 / scale;
+            let inside = left >= capsule.left - 1.
+                && right <= capsule.right + 1.
+                && top >= capsule.top - 1.
+                && bottom <= capsule.bottom + 1.;
+            if inside && quad.background.as_solid().is_none() {
+                square_bands += 1;
+            }
+            let on_box = (left - capsule.left).abs() <= 0.5
+                && (top - capsule.top).abs() <= 0.5
+                && (right - capsule.right).abs() <= 0.5
+                && (bottom - capsule.bottom).abs() <= 0.5;
+            if on_box && quad.border_widths.top.0 > 0. {
+                outlined = true;
+            }
+        }
+        (square_bands, outlined)
+    });
+    assert_eq!(
+        square_bands, 0,
+        "the capsule's ramp is cut to its pill, never painted as square gradient quads"
+    );
+    assert!(
+        outlined,
+        "the capsule keeps its 1-unit outline on the pill's own box"
+    );
+}
+
 #[gpui::test]
 fn pinstripe_draws_the_folded_tab_with_its_beads_and_title(cx: &mut TestAppContext) {
     let (cx, placed, plate) = draw_pinstripe(
