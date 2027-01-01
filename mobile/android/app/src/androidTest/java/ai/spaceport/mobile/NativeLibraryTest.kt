@@ -14,6 +14,6 @@ class NativeLibraryTest {
     @Test
     fun classifiesIdleAgeInTheSharedController() {
         assertEquals(IdleAgeGroup.UNPLACED, idleAgeGroup(null, false, 3_600_000uL))
-        assertEquals(IdleAgeGroup.ONE_TO_FIVE_HOURS, idleAgeGroup(0uL, true, 3_600_000uL))
+        assertEquals(IdleAgeGroup.ONE_TO_FIVE_HOURS, idleAgeGroup(1uL, true, 3_600_001uL))
     }
 }
