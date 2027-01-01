@@ -1,9 +1,9 @@
-// ABOUTME: Pins Broadside's QA-20 contract (PRD §43): the twenty fixtures, overflow, exhausted capacity and continuity.
-// ABOUTME: Headless: the placements are the measure step's and the geometry is the sheet's own.
+// ABOUTME: Pins Broadside's QA-20 contract (Atlas volumeArt ix = 2): the twenty fixtures, overflow, exhausted capacity and continuity.
+// ABOUTME: Headless: the placements are the measure step's and the geometry is the Atlas branch's own.
 use super::*;
 
 use super::broadside::{
-    TEXT_SIZE, advance, broadside_identity, placed, reading_of, roles, room, shape, text,
+    TEXT_SIZE, advance, area, broadside_identity, placed, reading_of, roles, room, shape, text,
 };
 use crate::identity::broadside;
 use allocator::Owner;
@@ -22,26 +22,26 @@ fn twenty_fixtures_draw_twenty_distinct_broadsides() {
     let mut folded = std::collections::BTreeSet::new();
     let mut inks = std::collections::BTreeSet::new();
     let theme = Theme::builtin("Default").expect("the default theme");
+    let hue = broadside::hue(Tint::Theme, &theme);
     for (index, fixture) in FIXTURES.iter().enumerate() {
         let inputs = permutation::Inputs::of(SCOPE, fixture.id, treatment, expected(index));
         pairs.insert((inputs.form, inputs.cut));
-        // The plate itself: the disc, the two diagonal wedges, the shard count,
-        // the rotation and the shards; and the folded tab's fitted shards.
+        // The plate itself: the disc, the slab, the band, the title box, the
+        // host's origin, the shard count, rotation and quads, and the wedge; and
+        // the folded tab's mini canvas shards.
         plates.insert(shape(inputs.form, inputs.cut, Density::Expanded));
         folded.insert(shape(inputs.form, inputs.cut, Density::Tab));
-        // The plate's own pigments: the pale stock, the dye, the second ink and
-        // the dark ink the shards take.
+        // The plate's own pigments: the pale paper, the ink and the dye.
         let reading = reading_of(fixture.dye, ColorMode::Full, Tint::Theme, &theme);
         inks.insert((
             reading.ground,
-            reading.mark,
-            reading.contour,
-            broadside::deep(reading),
+            broadside::ink(reading, ColorMode::Full, hue),
+            broadside::dye(reading, ColorMode::Full, hue),
         ));
     }
     assert_eq!(pairs.len(), 20, "the fixtures repeat an (F, C) pair");
     assert_eq!(plates.len(), 20, "the fixtures repeat a broadside");
-    assert_eq!(folded.len(), 20, "the folded tabs repeat a shard square");
+    assert_eq!(folded.len(), 20, "the folded tabs repeat a shard canvas");
     assert_eq!(inks.len(), 20, "the fixtures repeat a dye");
     // All five shard counts and all four cuts appear.
     let forms: std::collections::BTreeSet<u8> = pairs.iter().map(|&(form, _)| form).collect();
@@ -53,8 +53,9 @@ fn twenty_fixtures_draw_twenty_distinct_broadsides() {
 #[test]
 fn broadside_grows_its_plate_at_two_hundred_percent_text() {
     // Broadside has no fixed band: a plate grown for larger text adds the
-    // content height with the anchor's padding, as Callsign does, and the
-    // canvas stretches with the plate (PRD §43, AX-02).
+    // content height with the anchor's padding, as Callsign does, reserves the
+    // stretched title box's height, and stretches its sheet with the plate
+    // (AX-02).
     let identity = broadside_identity("Sidebar rewrite");
     let big = TEXT_SIZE * 2.;
     let inputs = Inputs {
@@ -70,14 +71,15 @@ fn broadside_grows_its_plate_at_two_hundred_percent_text() {
         + measure::body_height(big)
         + broadside::EXPANDED.gap;
     let standard = content + 2. * broadside::V_PAD;
-    assert!(
-        standard > broadside::EXPANDED.height,
-        "the content outgrows the standard plate: {standard}"
-    );
-    // The grown plate also reserves the tilted title's full-room rise below
-    // the head line, so a full-room title at 200% text clears the head band
-    // (AX-02).
     let expected = standard.max(broadside::tilted_height(big));
+    assert!(
+        expected > broadside::EXPANDED.height,
+        "the stretched title box grows the standard plate: {expected}"
+    );
+    assert!(
+        broadside::tilted_height(big) > broadside::EXPANDED.height,
+        "the title box reserves the host's capitals at 200% text"
+    );
     assert!(
         (placement.rect.height() - expected).abs() < 0.01,
         "{} against {expected}",
@@ -118,29 +120,33 @@ fn the_corner_band_covers_the_broadside_plate_and_its_shards() {
         broadside::EXPANDED.height,
     );
     assert_eq!(anchored.right, band.right - measure::INSET);
-    // The disc's box sits inside the plate, and the shard group's centre is on
-    // the plate's right at (362, 46) with every shard inside its height. The
-    // rotated group may crop at the trailing edge, as the sheet draws it.
+    // The radius-52 disc's box overhangs the leading and top edges of the
+    // plate (35 − 52 = −17, 47 − 52 = −5) and the clip cuts it; the shard
+    // group's centre is on the plate's right at (362, 46), and every clipped
+    // shard stays on the plate.
     let frame = broadside::Frame::expanded(anchored);
     let disc = broadside::disc_box(anchored);
-    assert!(disc.left >= anchored.left && disc.right <= anchored.right);
-    assert!(disc.top >= anchored.top && disc.bottom <= anchored.bottom);
+    assert!((disc.left - (anchored.left - 17.)).abs() < 1e-3);
+    assert!((disc.top - (anchored.top - 5.)).abs() < 1e-3);
+    assert!(disc.right <= anchored.right && disc.bottom <= anchored.bottom);
     let centre = frame.point(broadside::SHARD_CENTRE.0, broadside::SHARD_CENTRE.1);
     assert!(centre.0 > anchored.left && centre.0 < anchored.right);
     assert!(centre.1 > anchored.top && centre.1 < anchored.bottom);
+    let outline = broadside::plate_outline(anchored.width(), anchored.height());
+    let local = broadside::Frame::expanded(Rect::new(0., 0., anchored.width(), anchored.height()));
     for form in 0..5u8 {
         for cut in 0..4u8 {
-            for triangle in broadside::shards(form, cut) {
-                for (x, y) in triangle {
-                    let (px, py) = frame.point(x, y);
-                    assert!(
-                        py >= anchored.top && py <= anchored.bottom,
-                        "form {form} cut {cut}: shard y {py} leaves the plate"
-                    );
-                    assert!(
-                        px >= anchored.left,
-                        "form {form} cut {cut}: shard x {px} leaves the plate"
-                    );
+            for quad in broadside::shards(form, cut) {
+                let placed: Vec<(f32, f32)> =
+                    quad.iter().map(|&(x, y)| local.point(x, y)).collect();
+                let kept = broadside::clip_convex(&placed, &outline);
+                assert!(
+                    area(&kept) > 1.,
+                    "form {form} cut {cut}: a shard is clipped away"
+                );
+                for &(x, y) in &kept {
+                    assert!((0. ..=anchored.width()).contains(&x));
+                    assert!((0. ..=anchored.height()).contains(&y));
                 }
             }
         }
@@ -170,8 +176,8 @@ fn the_broadside_art_stays_on_the_physical_left_under_rtl() {
         ..room(Rect::new(0., 0., 1200., 720.), Density::Expanded)
     };
     let rtl = place(&identity, &rtl_inputs).expect("fits");
-    // The disc and shards' canvas is the plate inside its border in both
-    // directions, and the tab's shard box leads from the physical left.
+    // The art's canvas is the whole plate in both directions, and the tab's
+    // shard box leads from the physical left.
     assert_eq!(ltr.mask, broadside::art_box(ltr.rect));
     assert_eq!(rtl.mask, broadside::art_box(rtl.rect));
     let tab = placed(&identity, Density::Tab);
@@ -193,7 +199,8 @@ fn the_broadside_art_stays_on_the_physical_left_under_rtl() {
 #[test]
 fn an_exhausted_workspace_keeps_the_broadside_plate_and_words_with_no_art() {
     // A workspace that holds every slot has no accepted dye: the plate and its
-    // words stay, and no disc, wedges or shards are drawn (H-06).
+    // words stay, and no disc, slab, band, title box, shards or wedge are drawn
+    // (H-06).
     let treatment = Treatment::new(broadside::TREATMENT).unwrap();
     let mut identity = broadside_identity("Sidebar rewrite");
     identity.art = state::Art::of(&identity.owner, None, treatment);
@@ -272,10 +279,10 @@ fn at_treatment_keeps_the_owner_and_reinterprets_the_art_for_broadside() {
 
 #[test]
 fn the_shards_are_fixed_across_activity() {
-    // The plate's geometry, wedges and folded shards are the same while the
+    // The plate's geometry, shards and folded shards are the same while the
     // agent works and while it is idle; only a working agent's expanded plate
-    // may move its separate white wedge, and a paused or reduced-motion plate
-    // stands at phase zero (PRD §43).
+    // may move its paper wedge, and a paused or reduced-motion plate stands at
+    // phase zero.
     let mut window = Harness::new();
     let left = window.add_herdr1("tinyboi", "tinyboi", "agent-tubes", "p0", "t0");
     let owner = window.owner(left);
@@ -302,16 +309,14 @@ fn the_shards_are_fixed_across_activity() {
     let idle = plate(&mut window);
     assert!(!idle.3, "an idle agent's corner animates nothing");
     assert_eq!(&working.0, &idle.0, "activity never redraws the art");
-    // `shape` pins the rest frame (the white wedge at phase zero); the moving
-    // wedge's phases are pinned in `tests/broadside.rs` and the window's
-    // spinning path in `window::tests::identity::motion`.
+    // `shape` pins the rest frame (the paper wedge at phase zero); the wedge's
+    // phases are pinned in `tests/broadside.rs` and the window's spinning path
+    // in `window::tests::identity::motion`.
     assert_eq!(
         &working.1, &idle.1,
         "the rest-frame plate geometry is fixed"
     );
     assert_eq!(&working.2, &idle.2, "the folded shards are fixed");
-    // The frozen wedge stands at the rest frame, and the identifying shards
-    // never read a clock at all.
     assert_eq!(broadside::phase(false), 0.);
     assert_eq!(broadside::phase_at(0.), 0.);
     assert_eq!(broadside::shards(1, 0), broadside::shards(1, 0));
@@ -353,16 +358,16 @@ fn broadside_continuity_keeps_the_owners_art_across_the_window() {
     let paused = window.claim();
     assert!(!paused.animates, "an idle agent animates nothing");
     assert_eq!(broadside::phase(paused.animates), 0.);
-    // A theme change moves the words and never the geometry or the stock: the
-    // pale printed plate and the dye's inks are the same in both themes while
-    // the theme's own text colour answers each one.
+    // A theme change moves the words and never the geometry or the paper: the
+    // pale plate and the ink and dye are the same in both themes while the
+    // theme's own text colour answers each one.
     let dark = Theme::builtin("Default").expect("the default theme");
     let light = Theme::builtin("Catppuccin Latte").expect("a light theme");
     let dark_reading = reading_of(inputs.dye, ColorMode::Full, Tint::Theme, &dark);
     let light_reading = reading_of(inputs.dye, ColorMode::Full, Tint::Theme, &light);
     assert_eq!(
         dark_reading.ground, light_reading.ground,
-        "the pale stock does not follow the theme"
+        "the pale paper does not follow the theme"
     );
     assert_eq!(dark_reading.mark, light_reading.mark);
     assert_ne!(
@@ -390,7 +395,7 @@ fn broadside_continuity_keeps_the_owners_art_across_the_window() {
         .display
         .project
         .as_deref()
-        .expect("the renamed plate draws its project");
+        .expect("the renamed plate draws its caption");
     assert!(fitted.starts_with("agent-"), "{fitted:?}");
     assert!(fitted.contains(spaceport_truncate::ELLIPSIS), "{fitted:?}");
     // Removing the neighbour leaves the survivor's shards untouched.
@@ -402,15 +407,17 @@ fn broadside_continuity_keeps_the_owners_art_across_the_window() {
 
 #[test]
 fn the_primitive_count_is_bounded() {
-    // The bounded proxy this host can count without a clock: the disc, the two
-    // diagonal wedges and the moving white wedge, plus 1 + F shards on the
-    // expanded plate; the folded tab draws the fitted shards alone. A native
-    // frame and GPU cost measurement stays owed on #1384.
-    assert_eq!(broadside::MAX_PRIMITIVES, 9);
+    // The bounded proxy this host can count without a clock: the plate's fill
+    // and edge, the disc, the slab, the band and the title box, the host's
+    // shaped line, 1 + F shards, the wedge, the ordinal's shaped line and the
+    // caption's project and code on the expanded plate; the folded tab draws
+    // the mini canvas's shards alone. A native frame and GPU cost measurement
+    // stays owed on #1384.
+    assert_eq!(broadside::MAX_PRIMITIVES, 16);
     assert_eq!(
         broadside::MAX_PRIMITIVES,
-        4 + 5,
-        "four fixed and five shards"
+        11 + 5,
+        "eleven fixed operations and five shards"
     );
     let mut most = 0;
     for form in 0..5u8 {
@@ -423,8 +430,8 @@ fn the_primitive_count_is_bounded() {
         }
     }
     assert_eq!(most, broadside::MAX_PRIMITIVES);
-    // The pinned fixture 01 frame: F = 1 (two shards): the disc, the two wedges
-    // and the white wedge plus the two shards, and the tab's two shards alone.
-    assert_eq!(broadside::primitive_count(1, 0, Density::Expanded), 4 + 2);
+    // The pinned fixture 01 frame: F = 1 (two shards), so eleven fixed
+    // operations plus the two shards, and the tab's two shards alone.
+    assert_eq!(broadside::primitive_count(1, 0, Density::Expanded), 11 + 2);
     assert_eq!(broadside::primitive_count(1, 0, Density::Tab), 2);
 }

@@ -2,11 +2,12 @@
 // ABOUTME: Draws in a dark and a light theme without writing the file or moving the source window.
 use super::*;
 
-/// Stepping the treatment to 18 previews Broadside's 390 × 108 Constructivist
-/// plate with its dyed disc and ordinal, diagonal wedges, shard group and
-/// tilted title at the expanded size, and its 26 px shard box in the folded tab,
-/// in both a dark and a light theme, without writing the file or changing the
-/// source window's own treatment.
+/// Stepping the treatment to 18 previews Broadside's 390 × 108 Atlas volume
+/// plate with its clipped corner, dyed disc and ordinal, ink slab, dye band,
+/// tilted ink title box carrying the host, shard group and caption at the
+/// expanded size, and its 26 px shard canvas in the folded tab, in both a dark
+/// and a light theme, without writing the file or changing the source window's
+/// own treatment.
 #[gpui::test]
 fn stepping_the_treatment_previews_broadside_in_both_themes(cx: &mut TestAppContext) {
     let mut expanded = Vec::new();
@@ -41,7 +42,7 @@ fn stepping_the_treatment_previews_broadside_in_both_themes(cx: &mut TestAppCont
         assert_eq!(plate.size.height, px(108.), "{name}");
         assert!(
             cx.debug_bounds("identity-broadside").is_some(),
-            "{name}: the preview draws the disc, wedges and shards"
+            "{name}: the preview draws the disc, slab, band, title box and shards"
         );
         assert!(
             cx.debug_bounds("identity-project").is_some(),
