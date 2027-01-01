@@ -17,7 +17,14 @@ all-features = true
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
-ignore = []
+ignore = [
+    # Reached through local path dependency spaceport-protocol (the Herdr daemon
+    # wire format; field and variant order is protocol compatibility).
+    { id = "RUSTSEC-2025-0141", reason = "bincode 2 is the daemon wire format; unmaintained, not vulnerable" },
+    # Reached through local path dependency spaceport-client for display and
+    # diagnostic timestamps; jiff migration tracked with the desktop workspace.
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; display and diagnostic timestamps only, jiff migration tracked separately" },
+]
 
 [licenses]
 version = 2
@@ -49,7 +56,6 @@ wildcards = "deny"
 # shared desktop crates stay blocking-only.
 deny = [{ name = "tokio", reason = "keep tokio confined to spaceport-mobile and its russh transport", wrappers = [
     # keep-sorted start
-    "pageant",
     "russh",
     "russh-util",
     "spaceport-mobile",
