@@ -2,11 +2,13 @@
 // ABOUTME: Draws in a dark and a light theme without writing the file or moving the source window.
 use super::*;
 
-/// Stepping the treatment to 21 previews Interchange's 399 × 101 wayfinding
-/// plate with its 28-unit station sign, six-stop route and marker at the
-/// expanded size, and its 26 px sign alone at radius 13 in the folded tab, in
-/// both a dark and a light theme, without writing the file or changing the
-/// source window's own treatment.
+/// Stepping the treatment to 21 previews Interchange's Atlas `volumeArt`
+/// `ix = 5` plate — 399 × 101 with its `stopIcon(43, 40, 28)`, the edge-to-edge
+/// route, six ringed stops, the ringed marker, the 41/14 host and the ordinal at
+/// the far end — at the expanded size, and its 26 px mini
+/// `stopIcon(14, 14, 13)` alone in the folded tab, in both a dark and a light
+/// theme, without writing the file or changing the source window's own
+/// treatment.
 #[gpui::test]
 fn stepping_the_treatment_previews_interchange_in_both_themes(cx: &mut TestAppContext) {
     let mut expanded = Vec::new();
@@ -46,6 +48,14 @@ fn stepping_the_treatment_previews_interchange_in_both_themes(cx: &mut TestAppCo
         assert!(
             cx.debug_bounds("identity-project").is_some(),
             "{name}: the preview draws the project line"
+        );
+        assert!(
+            cx.debug_bounds("identity-host").is_some(),
+            "{name}: the preview draws the oversized host"
+        );
+        assert!(
+            cx.debug_bounds("identity-ordinal").is_some(),
+            "{name}: the preview draws the ordinal at the far end"
         );
         let tab = cx
             .debug_bounds("identity-preview-tab")
