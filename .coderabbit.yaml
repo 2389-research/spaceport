@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# ABOUTME: Runs CodeRabbit only when someone comments `@coderabbitai review` on a pull request.
+# ABOUTME: Turns off its status, which passes even when the review was rate limited.
+reviews:
+  auto_review:
+    enabled: false
+  commit_status: false
+  review_progress: false
