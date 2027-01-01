@@ -41,6 +41,7 @@ use super::contactsheet;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
+use super::fairisle;
 use super::flyback;
 use super::goldseam;
 use super::gridline;
@@ -374,9 +375,11 @@ fn expanded_project_room(
 /// Herbarium's 374 × 114 botanical plate whose 18 px text lead and 163 px
 /// trailing margin leave 193 px, Breakwater's 392 × 116 woodblock plate whose
 /// 17 px text lead and 161 px trailing margin leave the Atlas title's 214 px
-/// column or Bower's 393 × 116 Arts and Crafts plate whose 84 px lead and
-/// 84 px trailing margin leave 225 px, the project elided to the Atlas name
-/// maximum of 208 (PRD §26–§53, LY-01).
+/// column, Bower's 393 × 116 Arts and Crafts plate whose 84 px lead and 84 px
+/// trailing margin leave 225 px, the project elided to the Atlas name maximum
+/// of 208, or Fair Isle's 374 × 108 knitted plate whose 16 px text lead and
+/// 170 px trailing margin leave the Atlas title's 188 px column
+/// (PRD §26–§55, LY-01).
 /// Fit the expanded project row into `project_room`: Sprite measures titles in
 /// whole bitmap cells where it can (falling back to the shaped advance),
 /// Departures sets the project in fixed cells (PRD §34), and every other style
@@ -573,6 +576,8 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// its plate until the scaled 287 × 74 inner gold border holds its centred
 /// column (AX-02). Gold Seam measures its 53/15 host above the body-size
 /// project line the same way, so it grows once those outgrow its 104 px plate.
+/// Fair Isle measures its 29/15 project line and body-size host line the same
+/// way, so it grows once those outgrow the 108 px plate at 200% text.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -675,9 +680,9 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// modular plate and its tab's 26 px socket box, Phase Portrait's
 /// oscilloscope plate and its tab's 26 px scope box, Herbarium's botanical
 /// plate and its tab's 26 px botanical box, Breakwater's woodblock plate and
-/// its tab's 26 px canvas box or Bower's Arts and Crafts plate and its tab's
-/// 26 px flower box, which stay on the physical left in every locale
-/// (PRD §27–§53).
+/// its tab's 26 px canvas box, Bower's Arts and Crafts plate and its tab's
+/// 26 px flower box, or Fair Isle's knitted plate and its tab's 26 px canvas
+/// box, which stay on the physical left in every locale (PRD §27–§55).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -737,6 +742,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Breakwater, Density::Tab) => breakwater::tab_box(rect, metrics),
         (Style::GoldSeam, Density::Expanded) => goldseam::art_box(rect),
         (Style::GoldSeam, Density::Tab) => goldseam::tab_box(rect, metrics),
+        (Style::FairIsle, Density::Expanded) => fairisle::art_box(rect),
+        (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
