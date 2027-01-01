@@ -192,7 +192,8 @@ pub(crate) enum Style {
     /// rules matrix, registration bar and folded tab's matrix.
     International,
     /// Treatment 18, Broadside: the Constructivist plate with its dyed disc and
-    /// ordinal, cross diagonal wedges, rotating shard group and folded square.
+    /// ordinal, ink slab, dye band, tilted ink title box, shard group and
+    /// folded shards.
     Broadside,
     /// Treatment 19, Confetti: the Memphis plate with its yellow dot rail, a
     /// tilted paper label over the field, a bobbing motif on `C`'s backing and
@@ -307,13 +308,14 @@ impl Style {
     /// Gridline draws it at 2.2903× the body (PRD §37), Truss draws it at
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Primary draws it at 2.0588× (PRD §41),
-    /// Broadside draws it at 1.8× (PRD §43), Confetti draws it at 1.9375×
-    /// (PRD §44, Atlas `31 / 16`), Afterimage draws it at 1.0× (PRD §45),
-    /// Interchange draws it
-    /// at the body size (Atlas `mono(proj, 87, 67, 14)`), Flyback draws it at
-    /// 1.8824× (PRD §47), Contact Sheet draws it at 1.875× (PRD §48), Patchbay
-    /// draws it at 2.125× (PRD §49), Phase Portrait draws it at 1.7647×
-    /// (PRD §50), and Callsign draws it at the body size.
+    /// Broadside draws its caption at the body size (the Atlas `ix = 2` branch's
+    /// 14 px caption, with the oversized host at `broadside::HOST_SCALE`),
+    /// Confetti draws it at 1.9375× (PRD §44, Atlas `31 / 16`), Afterimage
+    /// draws it at 1.0× (PRD §45), Interchange draws it at the body size (Atlas
+    /// `mono(proj, 87, 67, 14)`), Flyback draws it at 1.8824× (PRD §47),
+    /// Contact Sheet draws it at 1.875× (PRD §48), Patchbay draws it at 2.125×
+    /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), and Callsign
+    /// draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -392,8 +394,8 @@ impl Style {
     /// 145.54 px, 38% of its 383 px plate (PRD §38), Rose Window's 122.1 px,
     /// 33% of its 370 px plate (PRD §39), Cassette's 19.3 px, 5% of its
     /// 386 px plate (PRD §40), Primary's 119 px past the framed study (PRD
-    /// §41), Broadside's 67.74 px past the 52 px disc and its clearance (PRD
-    /// §43), Confetti's 68.5 px lead of its 219 px centred text column at
+    /// §41), Broadside's 243 px caption lead (the Atlas `mono(cap, 243, 100, 14,
+    /// F)`), Confetti's 68.5 px lead of its 219 px centred text column at
     /// x = 178 (PRD §44), Afterimage's 37 px lead of its 190 px centred text
     /// column at x = 132 (PRD §45), Interchange's 85 px, the Atlas's host
     /// origin on the 399 px plate (`type(host, 85, 47, 41, …)`), Flyback's
@@ -437,11 +439,11 @@ impl Style {
     /// zone (PRD §35), Ex Libris's hairline-frame margin (PRD §36) or
     /// Gridline's 12 px trailing margin (PRD §37), Truss's 12 px (PRD §38),
     /// Rose Window's 12 px (PRD §39), Cassette's 154.4 px window strip (PRD
-    /// §40), Primary's 12 px (PRD §41), Broadside's 92.37 px kept clear of the
-    /// shard group and the tilted title's rise (PRD §43), Confetti's 78.5 px
-    /// trailing margin beside its centred text column (PRD §44), Afterimage's
-    /// 152 px trailing margin beside its centred text column (PRD §45),
-    /// Interchange's 86 px, the ordinal's own box at x = 313
+    /// §40), Primary's 12 px (PRD §41), Broadside's 12 px trailing margin past
+    /// the caption room, Confetti's 78.5 px trailing margin beside its centred
+    /// text column (PRD §44), Afterimage's 152 px trailing margin beside its
+    /// centred text column (PRD §45), Interchange's 86 px, the ordinal's own box
+    /// at x = 313
     /// (`type('#' + num, 313, 54, 24, …)`), Flyback's 32 px past the rule's end
     /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49)
     /// or Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
