@@ -410,10 +410,7 @@ pub(super) fn mask_at(bounds: Bounds<Pixels>, mask: Rect) -> Rect {
 /// the code quieter than the ordinal and the initials, both at AX-02's text
 /// contrast over the plate they sit on.
 pub(super) fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
-    let colour = match role {
-        Role::Code | Role::Host => reading.muted,
-        Role::Initials | Role::Ordinal | Role::Project => reading.text,
-    };
+    let colour = role_colour(role, reading);
     div()
         .debug_selector(move || selector(role).into())
         .flex_none()
@@ -426,6 +423,17 @@ pub(super) fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(content))
         .into_any_element()
+}
+
+/// The ink `role` takes in `reading`: the host and code quieter than the
+/// ordinal, the initials and the project line, both at AX-02's text contrast
+/// over the plate they sit on. Every painter that draws a part of a display list
+/// reads its colour here, so the roles keep one map.
+pub(super) fn role_colour(role: Role, reading: Reading) -> u32 {
+    match role {
+        Role::Code | Role::Host => reading.muted,
+        Role::Initials | Role::Ordinal | Role::Project => reading.text,
+    }
 }
 
 /// The project line the expanded plate draws above its host, semibold in the
@@ -470,7 +478,7 @@ pub(crate) fn focus_ring(theme: &Theme, ground: u32) -> Vec<BoxShadow> {
 }
 
 /// The debug selector one part of a display list is read back by.
-fn selector(role: Role) -> &'static str {
+pub(super) fn selector(role: Role) -> &'static str {
     match role {
         Role::Code => "identity-code",
         Role::Host => "identity-host",

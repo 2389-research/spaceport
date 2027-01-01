@@ -18,12 +18,14 @@
 //! plate: the corridor wedges never cross their bands, so the inks the reading
 //! derives against `reading.ground` hold AX-02's floor, and the ordinal takes
 //! [`super::ordinal_ink`] so an exhausted plate inks it against the ground it
-//! actually stands on. The moving white wedge is the only thing that reads a
-//! clock, through [`super::phase`], which stands at phase zero where the plate
-//! may not animate; the identifying shards stay fixed and the folded tab reads
-//! no clock. GPUI 0.3 cannot rotate shaped glyphs, so the title's `-0.172`
-//! radian tilt is carried by the glyphs' baseline anchors, as Gridline carries
-//! its `-0.23` shear.
+//! actually stands on. The moving white wedge paints above both corridor
+//! wedges, and its white ink is held to the graphic floor over both the dye
+//! and the second ink it crosses ([`super::wedge_ink`]); it is the only thing
+//! that reads a clock, through [`super::phase`], which stands at phase zero
+//! where the plate may not animate. The identifying shards stay fixed and the
+//! folded tab reads no clock. GPUI 0.3 cannot rotate shaped glyphs, so the
+//! title's `-0.172` radian tilt is carried by the glyphs' baseline anchors, as
+//! Gridline carries its `-0.23` shear.
 
 use gpui::{
     AnyElement, Bounds, Font, FontWeight, Hsla, PathBuilder, Pixels, ShapedLine, SharedString,
@@ -251,22 +253,15 @@ fn disc_ordinal(part: &Part, disc: Rect, rect: Rect, colour: u32, ink: &Ink<'_>)
         .into_any_element()
 }
 
-/// One part of the expanded plate's head line: the same monospaced face and
-/// ink [`paint::part_of`](super::super::paint::part_of) gives a host or code,
-/// at the body's own line height so the head band [`head_band`](super::head_band)
-/// bounds the drawn line exactly and the corridor stays clear of it (AX-02).
+/// One part of the expanded plate's head line: the same monospaced face,
+/// colour ([`paint::role_colour`](super::super::paint::role_colour)) and
+/// selector ([`paint::selector`](super::super::paint::selector)) the shared
+/// painter gives a host or code, at the body's own line height so the head band
+/// [`head_band`](super::head_band) bounds the drawn line exactly and the
+/// corridor stays clear of it (AX-02).
 fn head_part(part: &Part, reading: Reading, ink: &Ink<'_>) -> AnyElement {
-    let colour = match part.role {
-        Role::Code | Role::Host => reading.muted,
-        Role::Initials | Role::Ordinal | Role::Project => reading.text,
-    };
-    let selector = match part.role {
-        Role::Code => "identity-code",
-        Role::Host => "identity-host",
-        Role::Initials => "identity-initials",
-        Role::Ordinal => "identity-ordinal",
-        Role::Project => "identity-project",
-    };
+    let colour = super::super::paint::role_colour(part.role, reading);
+    let selector = super::super::paint::selector(part.role);
     let content = part.shaped();
     div()
         .debug_selector(move || selector.into())
@@ -464,17 +459,18 @@ fn paint(
     }
 }
 
-/// The expanded plate: the main diagonal in the dye, the separate white wedge
-/// through it, the cross diagonal in the second ink, the dyed disc and `1 + F`
-/// shards in the dark ink (PRD §43). The white wedge paints before the cross
-/// band so it never carries over the second ink.
+/// The expanded plate: the main diagonal in the dye, the descending cross
+/// diagonal in the second ink, the separate white wedge through them, the dyed
+/// disc and `1 + F` shards in the dark ink (PRD §43). The white wedge paints
+/// above both corridor wedges and its ink is held to the graphic floor over
+/// both surfaces it crosses ([`super::wedge_ink`]).
 fn paint_expanded(window: &mut Window, plate: Rect, frame: Frame, scene: &Scene, reading: Reading) {
     let main = main_diagonal(plate, scene.text_size);
     fill_points(window, &main, reading.mark);
-    let moving = wedge(plate, scene.text_size, scene.phase);
-    fill_points(window, &moving, wedge_ink(reading));
     let cross = cross_diagonal(plate, scene.text_size);
     fill_points(window, &cross, reading.contour);
+    let moving = wedge(plate, scene.text_size, scene.phase);
+    fill_points(window, &moving, wedge_ink(reading));
     let disc_points: Vec<(f32, f32)> = disc().iter().map(|&(x, y)| frame.point(x, y)).collect();
     fill_points(window, &disc_points, reading.mark);
     let dark = deep(reading);

@@ -87,9 +87,10 @@ fn the_stock_and_inks_take_the_broadside_inks() {
 
 /// The contrast floors one reading must clear on its pale printed plate: the
 /// words, the dye, the second ink and the dark ink over the plate, the ordinal
-/// over the dyed disc or the bare stock, the moving white wedge over the dyed
-/// diagonal, the edge against both the plate and the page, the pale polarity,
-/// and — in Mono — that every ink the dye derives is a neutral value.
+/// over the dyed disc or the bare stock, the moving white wedge over both the
+/// dyed diagonal and the second-ink band, the edge against both the plate and
+/// the page, the pale polarity, and — in Mono — that every ink the dye derives
+/// is a neutral value.
 fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) {
     let deep = broadside::deep(reading);
     assert!(
@@ -134,6 +135,12 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         "{label}: the white wedge ({wedge:06x}) on the dyed diagonal ({:06x}, {:.2})",
         reading.mark,
         ratio(wedge, reading.mark)
+    );
+    assert!(
+        ratio(wedge, reading.contour) >= palette::GRAPHIC_CONTRAST,
+        "{label}: the white wedge ({wedge:06x}) on the second-ink band ({:06x}, {:.2})",
+        reading.contour,
+        ratio(wedge, reading.contour)
     );
     // The ordinal takes the held ink over the drawn disc, and the reading's own
     // text over the plain stock where an exhausted workspace draws no disc.

@@ -377,7 +377,9 @@ fn the_corridor_pins_the_wedges_and_the_title_tilt() {
         "the title's band overlaps the head band"
     );
     // The cross diagonal's four corners are convex combinations of the
-    // corridor's, so it stays inside the corridor and crosses the main wedge.
+    // corridor's, so it stays inside the corridor and crosses the main wedge:
+    // the main rises to the right (-0.18 rad) while the cross descends (+0.4
+    // rad), keeping the X of the sheet's cross diagonal wedges.
     let cross = broadside::cross_diagonal(rect, TEXT_SIZE);
     assert!(area(&cross) > 1.);
     assert!(broadside::overlaps_convex(
@@ -388,6 +390,25 @@ fn the_corridor_pins_the_wedges_and_the_title_tilt() {
     assert!((area(&kept) - area(&cross)).abs() < 1e-2);
     assert!(!broadside::overlaps_convex(&cross, &head_poly));
     assert!(!broadside::overlaps_convex(&cross, &title_poly));
+    let upper = (
+        (cross[0].0 + cross[1].0) / 2.,
+        (cross[0].1 + cross[1].1) / 2.,
+    );
+    let lower = (
+        (cross[2].0 + cross[3].0) / 2.,
+        (cross[2].1 + cross[3].1) / 2.,
+    );
+    assert!(lower.0 > upper.0, "the cross band descends to the right");
+    assert!(lower.1 > upper.1, "the cross band descends to the right");
+    let cross_slope = (lower.1 - upper.1) / (lower.0 - upper.0);
+    assert!(
+        cross_slope > 0.2,
+        "the cross band {cross_slope} does not descend against the main wedge"
+    );
+    assert!(
+        slope < -0.1,
+        "the main wedge {slope} does not rise to the right"
+    );
     // At 200% text the plate reserves the tilted title's rise below the head
     // line, so the corridor reaches the full room at the title's own tilt.
     let big = TEXT_SIZE * 2.;

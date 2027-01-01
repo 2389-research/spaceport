@@ -11,8 +11,9 @@
 //! foot, rotated `-0.172` radians (`TITLE_TILT`); two crossing diagonal wedges
 //! in the clear corridor above the head line and below the title's
 //! `-0.172` radian top edge — the main diagonal, a tapered wedge in the dye
-//! whose lower edge follows the title's axis, and the cross diagonal, a
-//! second-ink band crossing it; and `1 + F` parallel wedge shards on the
+//! whose lower edge runs at the title's tilt (or more steeply where the room
+//! ends first), and the cross diagonal, a second-ink band descending across
+//! it; and `1 + F` parallel wedge shards on the
 //! right, centred at (362, 46), rotated by `[0, -0.8, 0.7, -0.36, 1.43][F] +
 //! 0.73C` (PRD §43). The shards take the dark ink `mix(dye, black, .68)`,
 //! while the disc and the main diagonal take the dye.
@@ -34,8 +35,9 @@
 //! words to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over `reading.ground`
 //! without one ink having to clear a dark dye and the pale stock at once. The
 //! white wedge is held to
-//! [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the dye it crosses
-//! ([`wedge_ink`]), and the ordinal inside the disc takes an ink held to the
+//! [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over both the dye and the
+//! second ink it crosses ([`wedge_ink`]), and the ordinal inside the disc takes
+//! an ink held to the
 //! text floor over the dye ([`disc_ink`]) — or the reading's text over the
 //! stock where an exhausted workspace draws no disc at all ([`ordinal_ink`]).
 //!
@@ -55,11 +57,11 @@
 //! stay visible after rotation (at least [`TAB_GAP_MIN`] units for two or more
 //! shards), and the large background wedges are suppressed.
 //!
-//! Motion: a separate white wedge travels through the main diagonal from its
+//! Motion: a separate white wedge travels through the corridor from its
 //! leading end to its trailing end on a ping-pong sweep at `WEDGE_RATE` radians
-//! a second, clipped to the corridor and drawn before the cross band so it
-//! never carries over the second ink; the identifying shards never rotate and
-//! never move. A plate that may not animate (ID-05, MT-02) stands at phase
+//! a second, clipped to the corridor and painted above both corridor wedges
+//! with its ink held to the graphic floor over both; the identifying shards
+//! never rotate and never move. A plate that may not animate (ID-05, MT-02) stands at phase
 //! zero, where the wedge rests at the diagonal's leading end, and the folded
 //! tab reads no clock.
 //!
@@ -137,12 +139,13 @@ pub(crate) const ORDINAL_HEIGHT_SHARE: f32 = 0.5;
 pub(crate) const WEDGE_CLEARANCE: f32 = 2.;
 
 /// The cross diagonal's points as fractions of the corridor triangle's edges:
-/// its lower edge start and end along the lower (title-parallel) edge, and its
-/// upper edge start and end along the top edge.
-pub(crate) const CROSS_LOWER_START: f32 = 0.10;
-pub(crate) const CROSS_LOWER_END: f32 = 0.30;
-pub(crate) const CROSS_TOP_START: f32 = 0.50;
-pub(crate) const CROSS_TOP_END: f32 = 0.66;
+/// its upper end starts and ends along the top edge, and its lower end starts
+/// and ends along the corridor's lower (title-adjacent) edge, so the band
+/// descends across the main wedge.
+pub(crate) const CROSS_TOP_START: f32 = 0.30;
+pub(crate) const CROSS_TOP_END: f32 = 0.44;
+pub(crate) const CROSS_LOWER_START: f32 = 0.50;
+pub(crate) const CROSS_LOWER_END: f32 = 0.64;
 
 /// The share of the corridor the moving white wedge's sweep starts and ends
 /// at: the wedge stays inside the corridor's tapering end.
@@ -420,15 +423,17 @@ fn lerp(from: (f32, f32), to: (f32, f32), share: f32) -> (f32, f32) {
 }
 
 /// The cross diagonal wedge, in the second ink (PRD §43: "Cross diagonal
-/// wedges"): a band of the corridor's convex combinations, so its four corners
-/// stay inside the plain ground and it crosses the main diagonal.
+/// wedges"): a band of the corridor's convex combinations descending from its
+/// upper end on the top edge to its lower end on the corridor's lower edge, so
+/// its four corners stay inside the plain ground and it crosses the main
+/// diagonal in the opposite direction.
 pub(crate) fn cross_diagonal(rect: Rect, text_size: f32) -> [(f32, f32); 4] {
     let [top_left, top_right, lower_left] = corridor(rect, text_size);
     [
-        lerp(lower_left, top_right, CROSS_LOWER_START),
         lerp(top_left, top_right, CROSS_TOP_START),
         lerp(top_left, top_right, CROSS_TOP_END),
         lerp(lower_left, top_right, CROSS_LOWER_END),
+        lerp(lower_left, top_right, CROSS_LOWER_START),
     ]
 }
 
@@ -632,9 +637,9 @@ pub(crate) fn wedge_progress(phase: f32) -> f32 {
 /// The moving white wedge at `phase`, in `rect`'s own coordinates: a wedge
 /// pointing along the `-0.172` radian axis at [`wedge_progress`] of the
 /// corridor's sweep, scaled to the corridor's height there and clipped inside
-/// the corridor, so it travels through the main diagonal and never leaves the
-/// plain ground to reach the words. It is separate from the identifying shards
-/// and never rotates them.
+/// the corridor, so it travels through the corridor's wedges and never leaves
+/// the plain ground to reach the words. It is separate from the identifying
+/// shards and never rotates them.
 pub(crate) fn wedge(rect: Rect, text_size: f32, phase: f32) -> Vec<(f32, f32)> {
     let [top_left, top_right, lower_left] = corridor(rect, text_size);
     let drop = lower_left.1 - top_left.1;
@@ -716,11 +721,15 @@ pub(crate) fn ordinal_ink(drawn: bool, reading: Reading) -> u32 {
 }
 
 /// The ink the moving white wedge takes: the literal white held to
-/// [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the dye it crosses (and
-/// never over the second ink, which paints above it), so a bright dye still
-/// shows the separate wedge (AX-02).
+/// [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over both the dye and the
+/// second ink its corridor sweep crosses, so it stays visible on either wedge
+/// in every mode and theme (AX-02).
 pub(crate) fn wedge_ink(reading: Reading) -> u32 {
-    ink_on_chrome(WHITE, [reading.mark; 3], palette::GRAPHIC_CONTRAST)
+    ink_on_chrome(
+        WHITE,
+        [reading.mark, reading.contour, reading.contour],
+        palette::GRAPHIC_CONTRAST,
+    )
 }
 
 /// The plate's stock for a session's wash, before AX-02's contrast pass: the
