@@ -1,0 +1,153 @@
+// ABOUTME: WindowShade's inks (Atlas vintageArt i = 0): the dye-remapped enamel, the VS-06 mode ramps, the pale field and the held outlines.
+// ABOUTME: Pure colour arithmetic over the shared Reading: no window, palette owner or clock.
+
+use spaceport_settings::contrast::ink_on_chrome;
+use spaceport_settings::{ColorMode, Theme, Tint};
+
+use super::super::palette::{self, Reading, Wash};
+use super::*;
+
+/// The tint hue a wash means: the custom colour, or the theme's accent for
+/// [`Tint::Theme`], as the palette reads it.
+pub(crate) fn hue(tint: Tint, theme: &Theme) -> u32 {
+    match tint {
+        Tint::Custom(colour) => colour,
+        Tint::Theme => theme.primary(),
+    }
+}
+
+/// A raw sRGB colour's three channels.
+fn channels(colour: u32) -> [u32; 3] {
+    [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255]
+}
+
+/// The Atlas `enamel(x)` for `i = 0` in Full colour: `#ffffff` becomes the
+/// dyed white `mix(dye, white, .83)`, every other colour is mixed
+/// `strength > 38 ? .84 : .42` toward the tone body
+/// `v < .5 ? mix(black, dye, 2v) : mix(dye, white, 2v − 1)`, where
+/// `v = (.28R + .55G + .17B) / 255`.
+pub(crate) fn enamel(colour: u32, dye: u32) -> u32 {
+    if colour == WHITE {
+        return palette::blend(dye, WHITE, WHITE_DYE_SHARE);
+    }
+    let [r, g, b] = channels(colour);
+    let v = palette::tone(colour);
+    let strength = r.max(g).max(b) - r.min(g).min(b);
+    let body = if v < 0.5 {
+        palette::blend(BLACK, dye, v * 2.)
+    } else {
+        palette::blend(dye, WHITE, v * 2. - 1.)
+    };
+    let share = if strength > STRONG_STRENGTH {
+        STRONG_SHARE
+    } else {
+        WEAK_SHARE
+    };
+    palette::blend(colour, body, share)
+}
+
+/// The Atlas colour prelude's `C(x)` for Mono and Tinted: the fixed colour's
+/// tonal value on the shared VS-06 ramp — neutral in Monochrome and the tint's
+/// ramp in Tinted — rather than the Atlas's own tint pivot.
+pub(crate) fn mode_stop(colour: u32, mode: ColorMode, hue: u32) -> u32 {
+    match mode {
+        ColorMode::Full => colour,
+        ColorMode::Monochrome => palette::neutral(colour),
+        ColorMode::Tinted => palette::tinted(colour, hue),
+    }
+}
+
+/// A raw branch colour mapped into `mode`: the dyed enamel in Full colour and
+/// the shared VS-06 ramp in Mono and Tinted, where the dye is not read.
+pub(crate) fn paint_raw(raw: u32, dye: u32, mode: ColorMode, hue: u32) -> u32 {
+    match mode {
+        ColorMode::Full => enamel(raw, dye),
+        ColorMode::Monochrome | ColorMode::Tinted => mode_stop(raw, mode, hue),
+    }
+}
+
+/// The plate's raw field before `Reading`'s contrast pass: the Atlas
+/// `#cecece` enamel-mapped (Full) or on the mode's ramp (Mono/Tinted).
+pub(crate) fn field_ink(dye: u32, mode: ColorMode, hue: u32) -> u32 {
+    paint_raw(PLATINUM, dye, mode, hue)
+}
+
+/// The plate's stock for a session's wash, before AX-02's contrast pass: the
+/// Atlas `#cecece` field enamel-mapped in Full colour, and the mapped dye
+/// mixed 86% toward white in Mono and Tinted as the shared pale stock does.
+/// [`Reading`] then applies its backdrop-first floors to the ground.
+pub(crate) fn stock(wash: Wash, mode: ColorMode, hue: u32) -> Wash {
+    let ground = match mode {
+        ColorMode::Full => field_ink(wash.mark, mode, hue),
+        ColorMode::Monochrome | ColorMode::Tinted => {
+            palette::blend(wash.mark, 0xffffff, MODE_STOCK_SHARE)
+        }
+    };
+    Wash {
+        ground,
+        stock: ground,
+        ..wash
+    }
+}
+
+/// `colour` held to [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the
+/// plate `reading` paints: AX-02 moves a stop only as far as the floor needs.
+pub(crate) fn held(colour: u32, reading: Reading, target: f32) -> u32 {
+    ink_on_chrome(colour, [reading.ground; 3], target)
+}
+
+/// The Atlas `K` ink: the window controls' shade bar, the sheet's inner
+/// upper/left edge, the folder and device outlines, held to the graphic floor
+/// over the field so a high-contrast device outline survives every mode and
+/// tint.
+pub(crate) fn outline_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    held(
+        paint_raw(INK, reading.mark, mode, hue),
+        reading,
+        palette::GRAPHIC_CONTRAST,
+    )
+}
+
+/// The Atlas `Z` ink: the control bevels' shadow and the computer frames'
+/// outlines, held to the graphic floor over the field.
+pub(crate) fn shadow_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    held(
+        paint_raw(BLACK, reading.mark, mode, hue),
+        reading,
+        palette::GRAPHIC_CONTRAST,
+    )
+}
+
+/// The Atlas `#444444` ink: the title squares' inner edges, held to the
+/// graphic floor over the field.
+pub(crate) fn control_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    held(
+        paint_raw(CONTROL, reading.mark, mode, hue),
+        reading,
+        palette::GRAPHIC_CONTRAST,
+    )
+}
+
+/// The final painted colour of one branch raw stop: the plate field resolves to
+/// the reading's own ground, the three dark outline inks take their held
+/// values, and every other colour takes the branch's `enamel` or mode mapping
+/// over the reading's dye.
+pub(crate) fn paint_ink(raw: u32, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    if raw == PLATINUM {
+        return reading.ground;
+    }
+    match raw {
+        INK => outline_ink(reading, mode, hue),
+        BLACK => shadow_ink(reading, mode, hue),
+        CONTROL => control_ink(reading, mode, hue),
+        _ => paint_raw(raw, reading.mark, mode, hue),
+    }
+}
+
+/// The activity light's painted ink: the held-nowhere leaf green when lit and
+/// the dark green when unlit, both mapped through the branch (so they stay
+/// distinguishable on the raised sheet).
+#[cfg(test)]
+pub(crate) fn light_ink(lit: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    paint_ink(if lit { LEAF } else { LEAF_OFF }, reading, mode, hue)
+}

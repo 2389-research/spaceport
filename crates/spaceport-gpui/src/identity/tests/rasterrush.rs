@@ -522,7 +522,7 @@ fn the_host_and_project_are_fitted_to_the_atlas_strip_and_max() {
 
 #[test]
 fn rasterrush_is_style_thirty_five_and_pins_the_sibling_fallbacks() {
-    // Treatment 35 is Raster Rush; 36 keeps Callsign until D4 and 34 is not
+    // Treatment 35 is Raster Rush; 36 is WindowShade, 37 keeps Callsign and 34 is not
     // Raster Rush (no off-by-one: the Atlas table puts Raster Rush at
     // volume[19], treatment 35, and Herbarium at 26). The issue's "26 → Raster
     // Rush" is a template slip; 26 stays Herbarium.
@@ -530,7 +530,8 @@ fn rasterrush_is_style_thirty_five_and_pins_the_sibling_fallbacks() {
     assert_ne!(Style::of(Treatment::new(34).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
-    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
+    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);

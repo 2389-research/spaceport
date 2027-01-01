@@ -483,8 +483,8 @@ fn the_project_is_fitted_to_the_atlas_188_column() {
 #[test]
 fn fairisle_is_style_thirty_and_pins_the_sibling_fallbacks() {
     // Treatment 30 is Fair Isle, 29 is Gold Seam, 28 is Bower, 27 is
-    // Breakwater, 26 is Herbarium, 25 stays Phase Portrait and 36 keeps
-    // Callsign until D4. (The card's `ix = 15` is the same template off-by-one
+    // Breakwater, 26 is Herbarium, 25 stays Phase Portrait, 36 is WindowShade
+    // and 37 keeps Callsign. (The card's `ix = 15` is the same template off-by-one
     // as Breakwater's; the Atlas table and `Style::of` are the source of
     // truth.)
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);
@@ -494,7 +494,8 @@ fn fairisle_is_style_thirty_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
-    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
+    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
     assert_eq!(
         Style::FairIsle.metrics(Density::Expanded),

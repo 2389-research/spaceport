@@ -220,6 +220,14 @@
 //!   47-unit sun, 55 seeded stars, a paper ridge, a perspective grid below
 //!   y = 83, a chrome host sheared by −0.19 and its scrolling lines and glint,
 //!   and the folded tab's striped 13-unit sun.
+//! - [`windowshade`] is treatment 36's drawing (D3.36, Atlas `vintageArt`
+//!   `i = 0`): a 342 × 102 px Mac OS 9 platinum window with six paired title
+//!   rules interrupted by the centred project, two 15-unit title squares and
+//!   the trailing shade bar, a raised sheet holding the desktop icon, the
+//!   oversized host, the ordinal and the folder panel, and a 5 × 5 activity
+//!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
+//!   with a leading icon, a centred title capped at 107 units and a trailing
+//!   shade square.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -409,3 +417,7 @@ pub(crate) mod waterfall;
 /// Treatment 02's ticket: its geometry, die-cut atlas, deterministic barcode
 /// and painted body (#1380).
 pub(crate) mod waybill;
+/// Treatment 36's WindowShade: the striped platinum window, title controls,
+/// raised sheet, desktop icon, folder panel and blinking activity light
+/// (#2019).
+pub(crate) mod windowshade;

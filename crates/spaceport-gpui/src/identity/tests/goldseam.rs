@@ -572,14 +572,15 @@ fn the_host_and_project_are_fitted_to_the_atlas_column() {
 #[test]
 fn goldseam_is_style_twenty_nine_and_pins_the_sibling_fallbacks() {
     // Treatment 29 is Gold Seam, 27 stays Breakwater, 26 stays Herbarium, 25
-    // stays Phase Portrait and 36 keeps Callsign until D4. (The issue's
+    // stays Phase Portrait, 36 is WindowShade and 37 keeps Callsign. (The issue's
     // `26 → Gold Seam` and its `ix = 14` are the same template off-by-one; the
     // Atlas table and `Style::of` are the source of truth.)
     assert_eq!(Style::of(Treatment::new(29).unwrap()), Style::GoldSeam);
     assert_eq!(Style::of(Treatment::new(27).unwrap()), Style::Breakwater);
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
-    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
+    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
     assert_eq!(
         Style::GoldSeam.metrics(Density::Expanded),
