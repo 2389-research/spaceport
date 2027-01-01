@@ -14,8 +14,9 @@
 //! Confetti,
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
 //! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace,
-//! Raster Rush, WindowShade, Tracker, Pinstripe, Workplace and Inspector differ in
-//! geometry and art (PRD §26–§55, §57–§58, §60–§61, §64–§65, D4.42) and
+//! Raster Rush, WindowShade, Workbench, Tracker, Pinstripe, Workplace, Photon
+//! and Inspector differ in geometry and art (PRD §26–§55, §57–§58, §60–§61,
+//! §64–§65, §68, D4.42) and
 //! state the same facts in the same order, so the list a painter draws is
 //! composed here once.
 //!
@@ -55,6 +56,7 @@ use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
+use super::photon;
 use super::pinstripe;
 use super::primary;
 use super::punchcard;
@@ -165,7 +167,7 @@ impl Density {
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
 /// 35 Raster Rush, 36 WindowShade, 38 Workbench, 39 Tracker, 40 Pinstripe,
-/// 42 Workplace, 44 Inspector, and Callsign for 01 or any
+/// 42 Workplace, 43 Photon, 44 Inspector, and Callsign for 01 or any
 /// treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
@@ -313,6 +315,12 @@ pub(crate) enum Style {
     /// bar, raised system button, index tabs, binding, desktop icon and bobbing
     /// pointer, and the folded tab's raised system button and title button.
     Workplace,
+    /// Treatment 43, Photon: the 374 × 106 QNX Neutrino console with its
+    /// three-stop gradient header, round title controls and shade bar,
+    /// recessed host field, nine-cell Workplace map under its World View
+    /// header, eight independent activity bars, and the folded tab's 20 px
+    /// wired grid and shared line.
+    Photon,
     /// Treatment 44, Inspector: the black NeXTSTEP inspector with its
     /// application tile, desktop icon, close box, right recess, white host
     /// plate, stepping status light and folded tile strip.
@@ -329,8 +337,8 @@ impl Style {
     /// Portrait for 25, Herbarium for 26, Breakwater for 27, Bower for 28,
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
     /// Raster Rush for 35, WindowShade for 36, Workbench for 38, Tracker for 39,
-    /// Pinstripe for 40, Workplace for 42, Inspector for 44, and Callsign
-    /// for every other treatment (PRD EN-03).
+    /// Pinstripe for 40, Workplace for 42, Photon for 43, Inspector for 44, and
+    /// Callsign
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -373,6 +381,7 @@ impl Style {
             tracker::TREATMENT => Self::Tracker,
             pinstripe::TREATMENT => Self::Pinstripe,
             workplace::TREATMENT => Self::Workplace,
+            photon::TREATMENT => Self::Photon,
             inspector::TREATMENT => Self::Inspector,
             _ => Self::Callsign,
         }
@@ -433,6 +442,7 @@ impl Style {
             Self::Tracker => Self::pick(density, tracker::EXPANDED, tracker::TAB),
             Self::Pinstripe => Self::pick(density, pinstripe::EXPANDED, pinstripe::TAB),
             Self::Workplace => Self::pick(density, workplace::EXPANDED, workplace::TAB),
+            Self::Photon => Self::pick(density, photon::EXPANDED, photon::TAB),
             Self::Inspector => Self::pick(density, inspector::EXPANDED, inspector::TAB),
         }
     }
@@ -472,9 +482,11 @@ impl Style {
     /// the body (Atlas
     /// `ctr(project, W / 2, 20, 15, 'UI', 186)` against its 14 px ordinal line),
     /// Workplace draws it at 15/14 the body (Atlas `txt(project + '  –  Settings',
-    /// 32, 20, 15, …)` against its 14 px ordinal line), Inspector draws it at
-    /// 1.1538× the body (Atlas `ctr(project, …, 15, 'UI', …)` against its 13 px
-    /// folded line), and Callsign draws it at the body size.
+    /// 32, 20, 15, …)` against its 14 px ordinal line), Photon draws it at
+    /// 1.0769× the body (Atlas `txt(project, 14, 17, 14, L, 'UI', 700, 260)`
+    /// against its 13 px console line), Inspector draws it at 1.1538× the body
+    /// (Atlas `ctr(project, …, 15, 'UI', …)` against its 13 px folded line), and
+    /// Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -518,6 +530,7 @@ impl Style {
             Self::Tracker => text_size * tracker::PROJECT_SCALE,
             Self::Pinstripe => text_size * pinstripe::PROJECT_SCALE,
             Self::Workplace => text_size * workplace::PROJECT_SCALE,
+            Self::Photon => text_size * photon::PROJECT_SCALE,
             Self::Inspector => text_size * inspector::PROJECT_SCALE,
         }
     }
@@ -573,6 +586,7 @@ impl Style {
             | Self::Tracker
             | Self::Pinstripe
             | Self::Workplace
+            | Self::Photon
             | Self::Inspector => 0.,
             Self::Waybill => waybill::STUB,
         }
@@ -610,7 +624,8 @@ impl Style {
     /// Workbench's 30 px project lead on its pale title rail, Tracker's 81 px
     /// lead of its 165-unit project column on the document, Pinstripe's 92 px
     /// lead of its 186-unit centred title column at x = 185, Workplace's 32 px
-    /// title lead of its 250-unit project column or Inspector's 130 px lead of
+    /// title lead of its 250-unit project column, Photon's 14 px project lead
+    /// (Atlas `txt(project, 14, 17, …)`) or Inspector's 130 px lead of
     /// its 180-unit centred project column at x = 220.
     pub(crate) fn lead(self) -> f32 {
         match self {
@@ -654,6 +669,7 @@ impl Style {
             Self::Tracker => tracker::TEXT_LEAD,
             Self::Pinstripe => pinstripe::TEXT_LEAD,
             Self::Workplace => workplace::TEXT_LEAD,
+            Self::Photon => photon::TEXT_LEAD,
             Self::Inspector => inspector::TEXT_LEAD,
         }
     }
@@ -680,13 +696,14 @@ impl Style {
     /// its 182-unit project column, Fair Isle's 170 px past its 188-unit
     /// project column, Cut & Paste's 59 px trailing margin past its 306-unit
     /// host band, Palace's 86 px trailing margin beside its 218 px centred
-    /// text column or Raster Rush's 188 px past its 199-unit plain-strip
+    /// text column, Raster Rush's 188 px past its 199-unit plain-strip
     /// project column, WindowShade's 109.5 px trailing margin beside its
     /// centred 123-unit title column, Workbench's 53 px trailing margin past its
     /// 295-unit project column, Tracker's 80 px trailing margin beside its
     /// 165-unit project column, Pinstripe's 92 px trailing margin beside its
     /// centred 186-unit title column, Workplace's 88 px trailing margin beside
-    /// its 250-unit project column or Inspector's 35 px trailing margin beside
+    /// its 250-unit project column, Photon's 100 px trailing margin past its
+    /// 260-unit project column or Inspector's 35 px trailing margin beside
     /// its centred 180-unit project column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
@@ -732,6 +749,7 @@ impl Style {
             Self::Tracker => tracker::TEXT_TRAIL,
             Self::Pinstripe => pinstripe::TEXT_TRAIL,
             Self::Workplace => workplace::TEXT_TRAIL,
+            Self::Photon => photon::TEXT_TRAIL,
             Self::Inspector => inspector::TEXT_TRAIL,
         }
     }
@@ -745,8 +763,9 @@ impl Style {
     /// Isle's, Cut & Paste's, Palace's and Raster Rush's 12 px, WindowShade's
     /// 10 px sheet pad, Pinstripe's 16 px host pad, Workbench's 17 px lead
     /// above its host column, Tracker's 17 px document pad, Workplace's 10 px
-    /// paper pad and Inspector's 8 px host pad, whose insets are their text
-    /// leads (PRD §28–§55, §57–§58, §60–§61, §63–§65, D4.42).
+    /// paper pad, Photon's 10 px host-field pad and Inspector's 8 px host pad,
+    /// whose insets are their text leads (PRD §28–§55, §57–§58, §60–§61,
+    /// §63–§65, §68, D4.42).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -789,6 +808,7 @@ impl Style {
             Self::Tracker => tracker::V_PAD,
             Self::Pinstripe => pinstripe::V_PAD,
             Self::Workplace => workplace::V_PAD,
+            Self::Photon => photon::V_PAD,
             Self::Inspector => inspector::HOST_PAD,
         }
     }

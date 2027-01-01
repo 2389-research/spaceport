@@ -26,7 +26,12 @@ impl<R: FnMut(Update)> Session<R> {
     /// The moment the session next needs to look at its own clock, or `None`
     /// when nothing is waited for with a deadline. A running turn never is.
     pub(crate) fn wake_at(&self) -> Option<u64> {
-        self.startup.as_ref().map(|startup| startup.deadline_ms)
+        self.startup
+            .as_ref()
+            .map(|startup| startup.deadline_ms)
+            .into_iter()
+            .chain(self.pictures.deadline())
+            .min()
     }
 
     /// Waits for the answer to the startup request `request` just sent, for
@@ -57,6 +62,7 @@ impl<R: FnMut(Update)> Session<R> {
         if waited {
             self.stalled();
         }
+        self.poll_pictures(now_ms);
     }
 
     /// The agent never answered a startup request: not a turn that is slow, but

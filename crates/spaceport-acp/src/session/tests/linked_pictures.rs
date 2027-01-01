@@ -74,3 +74,60 @@ fn a_finished_tool_call_shows_the_picture_it_wrote() {
     );
     assert_eq!(images(&harness), 1, "read once");
 }
+
+#[test]
+fn a_message_nobody_prompted_shows_its_pictures_once_quiet() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.png"), PNG).unwrap();
+    let mut harness = ready();
+    harness.session.config.cwd = dir.path().to_owned();
+    let id = prompt(&mut harness, 0, "build it");
+    harness.respond(id, json!({"stopReason": "end_turn"}));
+    let quiet = pictures::QUIET_MS;
+
+    // A background task woke the agent: no turn entry follows its message.
+    harness.agent_says("Drawing");
+    harness.input(Input::Deadline {
+        now_ms: now_ms() + quiet + 10,
+    });
+    harness.agent_says(" done: ![A](a.png)");
+    harness.input(Input::Deadline { now_ms: now_ms() });
+    assert_eq!(
+        kinds(&harness),
+        ["user", "turn", "agent"],
+        "still streaming"
+    );
+    assert!(harness.session.wake_at().is_some());
+
+    harness.input(Input::Deadline {
+        now_ms: now_ms() + quiet + 10,
+    });
+    assert_eq!(kinds(&harness), ["user", "turn", "agent", "image"]);
+
+    // Neither a later tick nor the next prompt shows it again.
+    harness.input(Input::Deadline {
+        now_ms: now_ms() + quiet * 2,
+    });
+    prompt(&mut harness, 1, "thanks");
+    assert_eq!(kinds(&harness), ["user", "turn", "agent", "image", "user"]);
+}
+
+#[test]
+fn a_quiet_message_in_a_turn_stays_open() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.png"), PNG).unwrap();
+    let mut harness = ready();
+    harness.session.config.cwd = dir.path().to_owned();
+    let id = prompt(&mut harness, 0, "draw it");
+    harness.agent_says("![A](a.png)");
+    harness.input(Input::Deadline {
+        now_ms: now_ms() + pictures::QUIET_MS + 10,
+    });
+    assert_eq!(
+        kinds(&harness),
+        ["user", "agent"],
+        "a message in a turn waits for the turn to end"
+    );
+    harness.respond(id, json!({"stopReason": "end_turn"}));
+    assert_eq!(kinds(&harness), ["user", "agent", "image", "turn"]);
+}

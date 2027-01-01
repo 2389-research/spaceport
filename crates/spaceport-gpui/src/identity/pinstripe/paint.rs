@@ -5,10 +5,10 @@
 //! [`super`]'s constants and in the Atlas branch's painting order: the
 //! pinstriped sheet and its rules, the title ramp and its white rules, the
 //! three conventional lamps, the glass tab button, the separator, the session
-//! beads in `C`'s housing and `F`'s arrangement, the barber pole's housing, and
-//! the pole's moving bars under their gloss in a layer clipped to the pole's
-//! rounded box; and the folded tab's strip with its little bead canvas and the
-//! shared word line.
+//! beads in `C`'s housing and `F`'s arrangement, the ordinal's glass capsule,
+//! the barber pole's housing, and the pole's moving bars under their gloss in a
+//! layer clipped to the pole's rounded box; and the folded tab's strip with its
+//! little bead canvas and the shared word line.
 //!
 //! Every colour comes from [`palette`](super::super::palette) through the
 //! [`Reading`](super::super::palette::Reading) and [`super::inks`]'s branch
@@ -17,7 +17,8 @@
 //! pole reads a clock, through [`super::clock`], which stands at zero where the
 //! plate may not animate and which the folded tab never reads. GPUI 0.3 paints a
 //! two-stop linear gradient, so each of the Atlas's longer ramps is painted as
-//! consecutive two-stop bands, one per share between its stops.
+//! consecutive two-stop bands, one per share between its stops; on a rounded
+//! shape each band is cut to the rounded outline so no stop paints its corners.
 
 use gpui::{
     AnyElement, Background, Bounds, FontWeight, PathBuilder, Pixels, Window, canvas, div, fill,
@@ -31,9 +32,8 @@ use super::super::measure::{Placement, Rect};
 use super::super::paint::{Ink, part_of, role_colour, selector};
 use super::super::palette::Reading;
 use super::{
-    BORDER, CAPSULE_HEIGHT, CAPSULE_LEAD, CAPSULE_RADIUS, CAPSULE_TOP, CAPSULE_WIDTH, Fill, Frame,
-    HOST_LEAD, HOST_MAX_WIDTH, ORDINAL_LEAD, ORDINAL_WIDTH, POLE_INNER_HEIGHT, POLE_INNER_RADIUS,
-    POLE_INNER_WIDTH, POLE_LEAD, PROJECT_MAX_WIDTH, Shape, TITLE_TOP, capsule_shapes, clock,
+    BORDER, Fill, Frame, HOST_LEAD, HOST_MAX_WIDTH, ORDINAL_LEAD, ORDINAL_WIDTH, POLE_INNER_HEIGHT,
+    POLE_INNER_RADIUS, POLE_INNER_WIDTH, POLE_LEAD, PROJECT_MAX_WIDTH, Shape, TITLE_TOP, clock,
     expanded_shapes, host_size, host_top, ordinal_top, pole_phase, pole_shapes, pole_top,
     project_size, tab_beads, tab_shapes, tab_title_box, title_height,
 };
@@ -153,40 +153,10 @@ fn expanded(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect)
                 ))
                 .into_any_element(),
         );
-        layers.push(capsule_layer(placement, plate, strokes));
         layers.push(pole_layer(placement, plate, ink, scene, strokes));
     }
     layers.push(expanded_words(placement, reading, ink, plate));
     div().children(layers).into_any_element()
-}
-
-/// The ordinal's glass capsule, clipped to its own 14-radius rounded rect: a
-/// square four-stop ramp under its outline, so the pause disc's arcs are the
-/// clip's rather than a banded quad's.
-fn capsule_layer(placement: &Placement, plate: Rect, strokes: Strokes) -> AnyElement {
-    let rect = placement.rect;
-    let ox = rect.left - plate.left - BORDER;
-    let oy = rect.top - plate.top - BORDER;
-    let shapes = capsule_shapes();
-    let frame = Frame::expanded(rect);
-    div()
-        .debug_selector(|| "identity-pinstripe-capsule".into())
-        .absolute()
-        .left(px(CAPSULE_LEAD - BORDER + ox))
-        .top(px(CAPSULE_TOP - BORDER + oy))
-        .w(px(CAPSULE_WIDTH))
-        .h(px(CAPSULE_HEIGHT))
-        .rounded(px(CAPSULE_RADIUS))
-        .overflow_hidden()
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |_, _, window, _| paint_shapes(window, &frame, &shapes, strokes),
-            )
-            .absolute()
-            .size_full(),
-        )
-        .into_any_element()
 }
 
 /// The barber pole's moving layer: the bars and their gloss, drawn in a child
@@ -200,8 +170,8 @@ fn pole_layer(
     strokes: Strokes,
 ) -> AnyElement {
     let rect = placement.rect;
-    let ox = rect.left - plate.left - BORDER;
-    let oy = rect.top - plate.top - BORDER;
+    let ox = rect.left - plate.left;
+    let oy = rect.top - plate.top;
     let shapes = pole_shapes(ink.text_size, rect.width(), scene.phase);
     let frame = Frame::expanded(rect);
     let layer = div()
@@ -481,15 +451,22 @@ fn bounds_of(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Option<B
 }
 
 /// One fill painted into `bounds`: a flat colour, or a vertical two-stop
-/// gradient from its top edge to its bottom edge.
-fn fill_of(fill: Fill, strokes: Strokes) -> Background {
+/// gradient from its top edge to its bottom edge. A longer ramp
+/// ([`Fill::Bands`]) is painted one rounded slab at a time by its caller.
+fn fill_of(fill: &Fill, strokes: Strokes) -> Background {
     match fill {
-        Fill::Flat(ink) => rgba(strokes.paint(ink)).into(),
+        Fill::Flat(ink) => rgba(strokes.paint(*ink)).into(),
         Fill::Vertical(top, bottom) => linear_gradient(
             180.,
-            linear_color_stop(rgba(strokes.paint(top)), 0.),
-            linear_color_stop(rgba(strokes.paint(bottom)), 1.),
+            linear_color_stop(rgba(strokes.paint(*top)), 0.),
+            linear_color_stop(rgba(strokes.paint(*bottom)), 1.),
         ),
+        // A disc's fill is one gradient, so its caller paints only the ends;
+        // the rounded-rectangle ramp is painted by [`rounded_bands`].
+        Fill::Bands(stops) => {
+            let first = stops.first().copied().unwrap_or(0);
+            rgba(strokes.paint(first)).into()
+        }
     }
 }
 
@@ -507,7 +484,7 @@ fn paint_disc(
     let (cx, cy) = frame.point(centre.0, centre.1);
     let points = circle_points((cx, cy), radius * frame.ux);
     if let Some(face) = face {
-        fill_points(window, &points, fill_of(*face, strokes));
+        fill_points(window, &points, fill_of(face, strokes));
     }
     if let Some((ink, line)) = stroke {
         stroke_points(window, &points, strokes.paint(ink), line * frame.ux, true);
@@ -515,18 +492,22 @@ fn paint_disc(
 }
 
 /// One rounded rectangle `bounds`, `radius` rounded, filled `face` and stroked
-/// `stroke`: an n-stop ramp is painted band by band, everything else as one
-/// quad; the stroke is one rounded outline over the bands.
+/// `stroke`: a flat or two-stop fill is one rounded quad, an n-stop ramp is
+/// painted one two-stop slab per share between its stops, each clipped to the
+/// rounded outline; the stroke is one rounded outline over the fill.
 fn paint_round(
     window: &mut Window,
     bounds: Bounds<Pixels>,
     radius: f32,
-    face: Fill,
+    face: &Fill,
     stroke: Option<(u32, f32)>,
     strokes: Strokes,
 ) {
     let r = px(radius);
-    window.paint_quad(fill(bounds, fill_of(face, strokes)).corner_radii(r));
+    match face {
+        Fill::Bands(stops) if stops.len() > 1 => rounded_bands(window, bounds, r, stops, strokes),
+        _ => window.paint_quad(fill(bounds, fill_of(face, strokes)).corner_radii(r)),
+    }
     if let Some((ink, line)) = stroke {
         window.paint_quad(
             fill(bounds, transparent_black())
@@ -536,6 +517,118 @@ fn paint_round(
         );
     }
 }
+
+/// A rounded rectangle filled with the n-stop vertical ramp `stops`: one
+/// two-stop slab per share between the stops, each cut from the rounded
+/// outline so no stop paints outside the pill's arcs. GPUI 0.3 clips overflow
+/// to a rectangle and a band quad's corner radii clamp to the band's own
+/// height, so the silhouette is geometry here rather than a clip or a band.
+fn rounded_bands(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    radius: Pixels,
+    stops: &[u32],
+    strokes: Strokes,
+) {
+    let spans = stops.len().saturating_sub(1);
+    if spans == 0 {
+        return;
+    }
+    let outline = round_rect_points(bounds, radius);
+    let top = f32::from(bounds.origin.y);
+    let band = f32::from(bounds.size.height) / spans as f32;
+    for (index, pair) in stops.windows(2).enumerate() {
+        let low = top + band * index as f32;
+        let high = top + band * (index + 1) as f32;
+        fill_points(
+            window,
+            &clip_slab(&outline, low, high),
+            linear_gradient(
+                180.,
+                linear_color_stop(rgba(strokes.paint(pair[0])), 0.),
+                linear_color_stop(rgba(strokes.paint(pair[1])), 1.),
+            ),
+        );
+    }
+}
+
+/// The outline of a rounded rectangle `bounds` with corner `radius` clamped to
+/// half its shorter side, in the window's own pixels: each corner sampled into
+/// [`CORNER_SAMPLES`] segments and joined by the straight edges, so the pill
+/// silhouette can be clipped to horizontal gradient slabs.
+fn round_rect_points(bounds: Bounds<Pixels>, radius: Pixels) -> Vec<(f32, f32)> {
+    let left = f32::from(bounds.origin.x);
+    let top = f32::from(bounds.origin.y);
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let r = f32::from(radius).min(width / 2.).min(height / 2.);
+    if r <= 0. {
+        return vec![
+            (left, top),
+            (left + width, top),
+            (left + width, top + height),
+            (left, top + height),
+        ];
+    }
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let corners = [
+        (left + r, top + r, std::f32::consts::PI),
+        (left + width - r, top + r, 1.5 * std::f32::consts::PI),
+        (left + width - r, top + height - r, 0.),
+        (left + r, top + height - r, 0.5 * std::f32::consts::PI),
+    ];
+    let mut points = Vec::with_capacity(4 * (CORNER_SAMPLES + 1));
+    for (cx, cy, start) in corners {
+        for sample in 0..=CORNER_SAMPLES {
+            let turn = start + quarter * sample as f32 / CORNER_SAMPLES as f32;
+            points.push((cx + r * turn.cos(), cy + r * turn.sin()));
+        }
+    }
+    points
+}
+
+/// `points` kept on the `keep_greater` side of the horizontal line at `bound`
+/// with the edge crossings interpolated.
+fn clip_horizontal(points: &[(f32, f32)], bound: f32, keep_greater: bool) -> Vec<(f32, f32)> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let inside = |p: (f32, f32)| {
+        if keep_greater {
+            p.1 >= bound
+        } else {
+            p.1 <= bound
+        }
+    };
+    let mut out = Vec::with_capacity(points.len() + 2);
+    for index in 0..points.len() {
+        let p = points[index];
+        let q = points[(index + 1) % points.len()];
+        let (p_in, q_in) = (inside(p), inside(q));
+        if p_in {
+            out.push(p);
+        }
+        if p_in != q_in {
+            let span = q.1 - p.1;
+            let t = if span.abs() < f32::EPSILON {
+                0.
+            } else {
+                (bound - p.1) / span
+            };
+            out.push((p.0 + (q.0 - p.0) * t, bound));
+        }
+    }
+    out
+}
+
+/// `points` kept between the horizontal lines `low` and `high`.
+fn clip_slab(points: &[(f32, f32)], low: f32, high: f32) -> Vec<(f32, f32)> {
+    let kept = clip_horizontal(points, low, true);
+    clip_horizontal(&kept, high, false)
+}
+
+/// How many segments each rounded corner is sampled into.
+const CORNER_SAMPLES: usize = 8;
 
 /// Paints `shapes` through `frame` in the window's own coordinates.
 fn paint_shapes(window: &mut Window, frame: &Frame, shapes: &[Shape], strokes: Strokes) {
@@ -593,25 +686,7 @@ fn paint_shapes(window: &mut Window, frame: &Frame, shapes: &[Shape], strokes: S
                 stroke,
             } => {
                 if let Some(bounds) = bounds_of(frame, *x, *y, *width, *height) {
-                    paint_round(window, bounds, *radius * frame.ux, *face, *stroke, strokes);
-                }
-            }
-            Shape::Outline {
-                x,
-                y,
-                width,
-                height,
-                radius,
-                ink,
-                line,
-            } => {
-                if let Some(bounds) = bounds_of(frame, *x, *y, *width, *height) {
-                    window.paint_quad(
-                        fill(bounds, transparent_black())
-                            .corner_radii(px(radius * frame.ux))
-                            .border_widths(px(line * frame.ux))
-                            .border_color(rgba(strokes.paint(*ink))),
-                    );
+                    paint_round(window, bounds, *radius * frame.ux, face, *stroke, strokes);
                 }
             }
             Shape::Disc {

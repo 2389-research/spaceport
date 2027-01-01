@@ -165,6 +165,7 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             tracker::host_size(inputs.text_size),
             tracker::HOST_MAX_WIDTH,
         )),
+        Style::Photon => Some((photon::host_size(inputs.text_size), photon::HOST_MAX_WIDTH)),
         Style::Pinstripe => Some((
             pinstripe::host_size(inputs.text_size),
             pinstripe::HOST_MAX_WIDTH,
@@ -186,39 +187,33 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// square (17 px plus a 5 px gap) and caps its centred title at the Atlas 107
 /// units, Workbench reserves its trailing 22 × 24 gadget (20 px past the
 /// reserved right inset), Tracker reserves its trailing depth gadget (23 units)
-/// and caps its centred line at the Atlas 121 units, Pinstripe reserves its
-/// 7-unit Atlas right margin and caps the title at the Atlas 119 units,
-/// Workplace reserves its right title button (21 px) and caps its centred title
-/// at the Atlas 115 units, and Inspector reserves its 16 px close box and caps
-/// its centred title at the Atlas 123 units, so no line touches either control
-/// or margin; every other style keeps the full room and no extra reservation.
+/// and caps its centred line at the Atlas 121 units, Photon reserves its
+/// trailing control (14 px) and caps its centred title at the Atlas 112 units,
+/// Pinstripe reserves its 7-unit Atlas right margin and caps the title at the
+/// Atlas 119 units, Workplace reserves its right title button (21 px) and caps
+/// its centred title at the Atlas 115 units, and Inspector reserves its 16 px
+/// close box and caps its centred title at the Atlas 123 units, so no line
+/// touches either control or margin; every other style keeps the full room and
+/// no extra reservation.
+///
+/// The room is what the painter's `tab_title_box` actually draws: the base
+/// minus the reservation, capped at the title maximum. Subtracting it only
+/// afterwards would fit text into the margin the painter never draws in.
+/// Workbench's Atlas mini sets no title maximum, so its cap is infinite.
 pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
-    match style {
-        Style::WindowShade => (
-            base.clamp(0., windowshade::TAB_TITLE_MAX),
-            windowshade::TAB_TRAIL,
-        ),
-        Style::NetworkNeighbor => (
-            (base - networkneighbor::TAB_TRAIL).clamp(0., networkneighbor::TAB_TITLE_MAX),
-            networkneighbor::TAB_TRAIL,
-        ),
-        Style::Workbench => ((base - workbench::TAB_TRAIL).max(0.), workbench::TAB_TRAIL),
-        Style::Tracker => (base.clamp(0., tracker::TAB_TITLE_MAX), tracker::TAB_TRAIL),
-        Style::Pinstripe => (
-            base.clamp(0., pinstripe::TAB_TITLE_MAX),
-            pinstripe::TAB_TRAIL,
-        ),
-        Style::Workplace => (
-            base.clamp(0., workplace::TAB_TITLE_MAX),
-            workplace::TAB_TRAIL,
-        ),
-        Style::Inspector => (
-            base.clamp(0., inspector::TAB_TITLE_MAX),
-            inspector::TAB_TRAIL,
-        ),
-        _ => (base, 0.),
-    }
+    let (max_title, trail) = match style {
+        Style::WindowShade => (windowshade::TAB_TITLE_MAX, windowshade::TAB_TRAIL),
+        Style::NetworkNeighbor => (networkneighbor::TAB_TITLE_MAX, networkneighbor::TAB_TRAIL),
+        Style::Workbench => (f32::INFINITY, workbench::TAB_TRAIL),
+        Style::Tracker => (tracker::TAB_TITLE_MAX, tracker::TAB_TRAIL),
+        Style::Photon => (photon::TAB_TITLE_MAX, photon::TAB_TRAIL),
+        Style::Pinstripe => (pinstripe::TAB_TITLE_MAX, pinstripe::TAB_TRAIL),
+        Style::Workplace => (workplace::TAB_TITLE_MAX, workplace::TAB_TRAIL),
+        Style::Inspector => (inspector::TAB_TITLE_MAX, inspector::TAB_TRAIL),
+        _ => return (base, 0.),
+    };
+    ((base - trail).clamp(0., max_title), trail)
 }
 
 /// What isolating a part adds to its shaped width at `size`, measured with the
