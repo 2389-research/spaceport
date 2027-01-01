@@ -93,9 +93,10 @@ pub(crate) struct Ink<'a> {
     /// foreground sea, Bower's medallions, Gold Seam's diagonal glint, Fair
     /// Isle's bright stitch, Cut & Paste's underline, Palace's chasing bulbs
     /// Raster Rush's scrolling grid and glint, WindowShade's activity light,
-    /// Workbench's busy wheel, Tracker's three-bar meter, Pinstripe's barber
-    /// pole, Workplace's pointer, Photon's activity bars and Inspector's status
-    /// light read it; Callsign, Waybill, Ex Libris and
+    /// Workbench's busy wheel, Tracker's three-bar meter, Professional's signal
+    /// bars, Pinstripe's barber pole, Workplace's pointer, Photon's activity
+    /// bars and Inspector's status light read it; Callsign, Waybill, Ex Libris
+    /// and
     /// Gridline are frozen.
     pub(crate) animates: bool,
 }
@@ -163,6 +164,7 @@ pub(crate) fn badge(
         Style::Workbench => super::workbench::body(placement, metrics, reading, ink, plate),
         Style::Tracker => super::tracker::body(placement, metrics, reading, ink, plate),
         Style::Pinstripe => super::pinstripe::body(placement, metrics, reading, ink, plate),
+        Style::Professional => super::professional::body(placement, metrics, reading, ink, plate),
         Style::Workplace => super::workplace::body(placement, metrics, reading, ink, plate),
         Style::Photon => super::photon::body(placement, metrics, reading, ink, plate),
         Style::Inspector => super::inspector::body(placement, metrics, reading, ink, plate),
@@ -351,9 +353,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `i = 3` remaps its `#d8d8d8` through a light body in both themes); Pinstripe
 /// always draws its pale pinstriped sheet (D3.40; the Atlas
 /// `vintageArt` `i = 4` remaps its `#e7eef5` mid stop through a light body in
-/// both themes); Workplace always draws its pale dyed chassis field (D4.42;
-/// the Atlas `vintageArt` `i = 6` remaps its `#cccccc` through a light body in
-/// both themes); Photon its pale console field (D4.43; the Atlas `vintageArt`
+/// both themes); Professional always draws its pale dyed warm gray chassis
+/// (D4.41; the Atlas `vintageArt` `i = 5` remaps its `#d4d0c8` through a light
+/// body in both themes, and the branch keeps the host on a white document);
+/// Workplace always draws its pale dyed chassis field (D4.42; the Atlas
+/// `vintageArt` `i = 6` remaps its `#cccccc` through a light body in both
+/// themes); Photon its pale console field (D4.43; the Atlas `vintageArt`
 /// `i = 7` remaps its `#d6d8de` through a light body in both themes); Inspector
 /// always draws its black inspector panel (Atlas `vintageArt` `i = 8` paints
 /// `#101010` in both themes); and
@@ -397,6 +402,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::WindowShade
         | Style::Tracker
         | Style::Pinstripe
+        | Style::Professional
         | Style::Workplace
         | Style::Photon => Field::Pale,
         Style::Callsign
@@ -487,6 +493,11 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             wash,
             ink.color_mode,
             super::pinstripe::hue(ink.tint, ink.theme),
+        ),
+        Style::Professional => super::professional::stock(
+            wash,
+            ink.color_mode,
+            super::professional::hue(ink.tint, ink.theme),
         ),
         Style::Workplace => super::workplace::stock(
             wash,

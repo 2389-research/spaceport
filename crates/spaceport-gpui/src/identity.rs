@@ -249,6 +249,15 @@
 //!   in `C`'s housing and `F`'s arrangement, the oversized host and ordinal and
 //!   a barber pole scrolling at 19 units a second; its folded tab is a silent
 //!   strip with the same beads at 1.24 and a title capped at 119 units.
+//! - [`professional`] is treatment 41's drawing (PRD §66, Atlas `vintageArt`
+//!   `i = 5`): a 373 × 111 px Windows 2000 plate with a warm gray chassis, a
+//!   graduated title rail holding the primary machine in its icon well, the
+//!   title line and three window controls, a white document with a navy nav
+//!   strip, the oversized host, three separator rules, the primary and
+//!   secondary machines and eight signal bars that vary at 2 rad/s, a
+//!   three-part status rail and a corner grip; its folded tab is a rolled-up
+//!   strip with an icon well, a centred title capped at 111 units and one
+//!   control bevel.
 //! - [`workplace`] is treatment 42's drawing (D4.42, Atlas `vintageArt`
 //!   `i = 6`): a 370 × 118 px OS/2 Warp 3 notebook with a violet title bar and
 //!   system button, a sunken notebook page carrying the host and ordinal, three
@@ -419,6 +428,10 @@ pub(crate) mod photon;
 /// (#2023).
 pub(crate) mod pinstripe;
 pub(crate) mod primary;
+/// Treatment 41's Professional: the warm gray chassis, graduated title rail,
+/// primary machine, separator rules, signal bars and three-part status rail
+/// (#2024).
+pub(crate) mod professional;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
 pub(crate) mod punchcard;

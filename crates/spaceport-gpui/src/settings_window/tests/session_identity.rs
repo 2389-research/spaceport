@@ -38,6 +38,7 @@ mod phaseportrait;
 mod photon;
 mod pinstripe;
 mod primary;
+mod professional;
 mod rasterrush;
 mod rosewindow;
 mod sprite;

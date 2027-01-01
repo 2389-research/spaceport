@@ -49,6 +49,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::workbench::TREATMENT, "workbench"),
     (crate::identity::tracker::TREATMENT, "tracker"),
     (crate::identity::pinstripe::TREATMENT, "pinstripe"),
+    (crate::identity::professional::TREATMENT, "professional"),
     (crate::identity::workplace::TREATMENT, "workplace"),
     (crate::identity::photon::TREATMENT, "photon"),
     (crate::identity::inspector::TREATMENT, "inspector"),

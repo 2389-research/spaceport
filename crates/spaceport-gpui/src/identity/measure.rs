@@ -62,6 +62,7 @@ use super::phaseportrait;
 use super::photon;
 use super::pinstripe;
 use super::primary;
+use super::professional;
 use super::punchcard;
 use super::rasterrush;
 use super::relief;
@@ -554,8 +555,10 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// way, so it grows once those outgrow the 108 px plate at 200% text. Palace
 /// measures its 47/13 host above the body-size project and ordinal line the
 /// same way, so it grows once those outgrow its 117 px plate, as Raster Rush (AX-02).
-/// Inspector measures its 15/13 project, 28/13 host and 22/13 ordinal lines so
-/// its recess, white host plate and 98 px plate grow with them (AX-02).
+/// Professional grows its title rail, white document and status rail with the
+/// title, host and body lines they carry (AX-02). Inspector measures its 15/13
+/// project, 28/13 host and 22/13 ordinal lines so its recess, white host plate
+/// and 98 px plate grow with them (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -584,6 +587,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::Pinstripe {
         return pinstripe::plate_height(text_size);
+    }
+    if style == Style::Professional {
+        return professional::plate_height(text_size);
     }
     if style == Style::Workplace {
         return workplace::plate_height(text_size);
@@ -783,6 +789,8 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::Photon, Density::Tab) => photon::tab_box(rect, metrics),
         (Style::Pinstripe, Density::Expanded) => pinstripe::art_box(rect),
         (Style::Pinstripe, Density::Tab) => pinstripe::tab_box(rect, metrics),
+        (Style::Professional, Density::Expanded) => professional::art_box(rect),
+        (Style::Professional, Density::Tab) => professional::tab_box(rect, metrics),
         (Style::Workplace, Density::Expanded) => workplace::art_box(rect),
         (Style::Workplace, Density::Tab) => workplace::tab_box(rect, metrics),
         (Style::Inspector, Density::Expanded) => inspector::art_box(rect),
@@ -793,16 +801,21 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::Bower, Density::Tab) => bower::tab_box(rect, metrics),
         (Style::CutPaste, Density::Expanded) => cutpaste::art_box(rect),
         (Style::CutPaste, Density::Tab) => cutpaste::tab_box(rect, metrics),
-        _ => {
-            let lead = if display.rtl {
-                rect.right - metrics.inset - metrics.mark
-            } else {
-                rect.left + metrics.inset
-            };
-            let top = rect.top + (metrics.height - metrics.mark) / 2.;
-            Rect::new(lead, top, metrics.mark, metrics.mark)
-        }
+        _ => default_mask(display.rtl, metrics, rect),
     }
+}
+
+/// The shared mark box for every style whose art this build does not draw: the
+/// row's inset mark on the physical left, or the right under RTL, centred in
+/// the row.
+fn default_mask(rtl: bool, metrics: Metrics, rect: Rect) -> Rect {
+    let lead = if rtl {
+        rect.right - metrics.inset - metrics.mark
+    } else {
+        rect.left + metrics.inset
+    };
+    let top = rect.top + (metrics.height - metrics.mark) / 2.;
+    Rect::new(lead, top, metrics.mark, metrics.mark)
 }
 
 /// The measured width of one line of parts, gaps included.
