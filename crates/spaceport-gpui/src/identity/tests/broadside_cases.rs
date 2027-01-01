@@ -120,12 +120,15 @@ fn the_corner_band_covers_the_broadside_plate_and_its_shards() {
         broadside::EXPANDED.height,
     );
     assert_eq!(anchored.right, band.right - measure::INSET);
-    // The disc's box sits inside the plate, the shard group's centre is on the
-    // plate's right at (362, 46), and every clipped shard stays on the plate.
+    // The radius-52 disc's box overhangs the leading and top edges of the
+    // plate (35 − 52 = −17, 47 − 52 = −5) and the clip cuts it; the shard
+    // group's centre is on the plate's right at (362, 46), and every clipped
+    // shard stays on the plate.
     let frame = broadside::Frame::expanded(anchored);
     let disc = broadside::disc_box(anchored);
-    assert!(disc.left >= anchored.left && disc.right <= anchored.right);
-    assert!(disc.top >= anchored.top && disc.bottom <= anchored.bottom);
+    assert!((disc.left - (anchored.left - 17.)).abs() < 1e-3);
+    assert!((disc.top - (anchored.top - 5.)).abs() < 1e-3);
+    assert!(disc.right <= anchored.right && disc.bottom <= anchored.bottom);
     let centre = frame.point(broadside::SHARD_CENTRE.0, broadside::SHARD_CENTRE.1);
     assert!(centre.0 > anchored.left && centre.0 < anchored.right);
     assert!(centre.1 > anchored.top && centre.1 < anchored.bottom);

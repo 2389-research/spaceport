@@ -475,10 +475,20 @@ fn the_reduced_motion_frame_reads_the_same_words_as_a_running_one(cx: &mut TestA
         let ordinal = cx
             .debug_bounds("identity-ordinal")
             .unwrap_or_else(|| panic!("animates={animates}: no ordinal"));
-        for drawn in [project, code, ordinal] {
+        for drawn in [project, code] {
             assert!(drawn.left() >= px(placed.rect.left) && drawn.right() <= px(placed.rect.right));
             assert!(drawn.top() >= px(placed.rect.top) && drawn.bottom() <= px(placed.rect.bottom));
         }
+        // The ordinal's box is the radius-52 disc, which overhangs the plate's
+        // leading and top edges; its centre (the painted number's anchor) stays
+        // on the plate.
+        let disc = broadside::disc_box(placed.rect);
+        assert!((f32::from(ordinal.left()) - disc.left).abs() <= 0.5);
+        assert!((f32::from(ordinal.top()) - disc.top).abs() <= 0.5);
+        let centre_x = ordinal.left() + ordinal.size.width / 2.;
+        let centre_y = ordinal.top() + ordinal.size.height / 2.;
+        assert!(centre_x > px(placed.rect.left) && centre_x < px(placed.rect.right));
+        assert!(centre_y > px(placed.rect.top) && centre_y < px(placed.rect.bottom));
         let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(asked, 0, "animates={animates}: a canvas asks for no frame");
         seen.push((plate, art, host, project, ordinal));
@@ -589,7 +599,11 @@ fn broadside_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundr
     assert!((f32::from(ordinal.right()) - disc.right).abs() <= 0.5);
     assert!((f32::from(ordinal.top()) - disc.top).abs() <= 0.5);
     assert!((f32::from(ordinal.bottom()) - disc.bottom).abs() <= 0.5);
-    assert!(disc.top >= placed.rect.top && disc.bottom <= placed.rect.bottom);
+    // The radius-52 disc overhangs the top edge by 5 units stretched with the
+    // plate, and the clip cuts it.
+    let uy = placed.rect.height() / broadside::PLATE_HEIGHT;
+    assert!((disc.top - (placed.rect.top - 5. * uy)).abs() <= 0.5);
+    assert!(disc.bottom <= placed.rect.bottom);
     // The whole plate is the art canvas's bounds and the display words are all
     // drawn, as the shared painter contract reads.
     let canvas = cx

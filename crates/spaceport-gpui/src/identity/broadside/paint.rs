@@ -3,7 +3,7 @@
 
 //! Treatment 18's painted plate (PRD §43), inside [`super`]'s constants, in the
 //! Atlas `volumeArt` `ix = 2` branch's painting order: the clipped `.folio.t17`
-//! plate in its pale ground with a 1 px edge, the 52-unit disc at (35, 47) in
+//! plate in its pale ground with a 1 px edge, the radius-52 disc at (35, 47) in
 //! the dye, the ink slab, the dye band, the `-0.172` radian ink title box with
 //! the host in the plate's paper, `1 + F` shards at (362, 46) in the ink, the
 //! project caption at (243, 100) with the code beside it, the two-digit ordinal

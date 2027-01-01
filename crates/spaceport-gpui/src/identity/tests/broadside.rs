@@ -218,13 +218,15 @@ fn the_plate_clips_its_top_left_corner() {
 fn the_disc_slab_and_band_pin_the_atlas_art() {
     // disk(35, 47, 52, A).
     assert_eq!(broadside::DISC_CENTRE, (35., 47.));
-    assert_eq!(broadside::DISC_DIAMETER, 52.);
-    assert_eq!(broadside::DISC_RADIUS, 26.);
+    assert_eq!(broadside::DISC_RADIUS, 52.);
     assert_eq!(broadside::disc().len(), broadside::CIRCLE_SAMPLES);
     for &(x, y) in &broadside::disc() {
         let radius = ((x - 35.).powi(2) + (y - 47.).powi(2)).sqrt();
-        assert!((radius - 26.).abs() < 1e-3, "{radius}");
-        assert!((0. ..=390.).contains(&x) && (0. ..=108.).contains(&y));
+        assert!((radius - 52.).abs() < 1e-3, "{radius}");
+        // The disc overhangs the leading and top edges and the clip-path cuts
+        // it: 35 − 52 = −17 and 47 − 52 = −5.
+        assert!((-17. - 1e-3..=87. + 1e-3).contains(&x));
+        assert!((-5. - 1e-3..=99. + 1e-3).contains(&y));
     }
     // poly([[56,35],[258,4],[348,80],[57,63]], F) and
     // poly([[0,90],[380,0],[390,24],[0,102]], A).
@@ -458,20 +460,22 @@ fn the_ordinal_fits_the_disc_and_the_atlas_maximum() {
     assert!((wide - 0.5).abs() < 1e-4, "{wide}");
     // Degenerate input never divides by zero.
     assert_eq!(broadside::ordinal_scale(0., 0., 52., 52.), 1.);
-    // The disc's box on the placed plate is the Atlas's 52 units across and
-    // centred on the painted disc's frame.
+    // The disc's box on the placed plate is the Atlas's radius-52 circle (104
+    // across) centred on the painted disc's frame, overhanging the leading edge
+    // by 52 − 35 = 17 px and the top edge by 52 − 47 = 5 px before the clip.
     let identity = broadside_identity("Sidebar rewrite");
     let expanded = placed(&identity, Density::Expanded);
     let frame = broadside::Frame::expanded(expanded.rect);
     let box_ = broadside::disc_box(expanded.rect);
     assert_eq!((frame.ux, frame.uy), (1., 1.));
-    assert!((box_.width() - 52.).abs() < 1e-3);
-    assert!((box_.height() - 52.).abs() < 1e-3);
+    assert!((box_.width() - 104.).abs() < 1e-3);
+    assert!((box_.height() - 104.).abs() < 1e-3);
     let (cx, cy) = frame.point(broadside::DISC_CENTRE.0, broadside::DISC_CENTRE.1);
     assert!(((box_.left + box_.width() / 2.) - cx).abs() < 1e-4);
     assert!(((box_.top + box_.height() / 2.) - cy).abs() < 1e-4);
-    assert!(box_.left >= expanded.rect.left && box_.right <= expanded.rect.right);
-    assert!(box_.top >= expanded.rect.top && box_.bottom <= expanded.rect.bottom);
+    assert!((box_.left - (expanded.rect.left - 17.)).abs() < 1e-3);
+    assert!((box_.top - (expanded.rect.top - 5.)).abs() < 1e-3);
+    assert!(box_.right <= expanded.rect.right && box_.bottom <= expanded.rect.bottom);
 }
 
 #[test]
@@ -572,9 +576,10 @@ fn the_folded_tab_keeps_the_shard_box_and_the_mini_canvas_shard() {
     assert_eq!(tab.width, 148.);
     assert_eq!(tab.height, 32.);
     assert_eq!((tab.narrowest, tab.widest), (112., 240.));
-    assert_eq!(tab.corners_left, 6.);
-    assert_eq!(tab.corners_right, 6.);
-    assert_eq!(tab.corners_bottom_right, 6.);
+    // The Atlas `t17` folded tab has 0 px corners.
+    assert_eq!(tab.corners_left, 0.);
+    assert_eq!(tab.corners_right, 0.);
+    assert_eq!(tab.corners_bottom_right, 0.);
     assert_eq!(tab.gap, 7.);
     assert_eq!((tab.inset, tab.mark, tab.mark_gap), (8., 26., 7.));
     assert_eq!(Style::Broadside.metrics(Density::Tab), broadside::TAB);
@@ -888,8 +893,8 @@ fn the_grown_plate_stretches_the_sheet_to_hold_the_host_and_the_caption() {
     );
     // The ordinal still fits the stretched disc.
     let disc = broadside::disc_box(Rect::new(0., 0., 390., height));
-    assert!((disc.width() - 52.).abs() < 1e-3);
-    assert!((disc.height() - 52. * height / 108.).abs() < 1e-3);
+    assert!((disc.width() - 104.).abs() < 1e-3);
+    assert!((disc.height() - 104. * height / 108.).abs() < 1e-3);
     let scale = broadside::ordinal_scale(
         broadside::ordinal_size(big) * 1.2,
         broadside::ordinal_size(big),

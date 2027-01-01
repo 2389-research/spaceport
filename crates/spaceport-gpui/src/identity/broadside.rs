@@ -8,8 +8,9 @@
 //! `polygon(0 9%, 91% 0, 100% 0, 100% 100%, 0 100%)`.
 //!
 //! The expanded plate, in the Atlas's painting order:
-//! - `disk(35, 47, 52, A)`: the 52-unit disc (26-unit radius) at (35, 47) in the
-//!   dye `A`;
+//! - `disk(35, 47, 52, A)`: the disc of radius 52 at (35, 47) in the dye `A`
+//!   (the Atlas `disk(x, y, r, …)` arcs at radius `r`, so the disc overhangs
+//!   the plate's leading and top edges and the clip-path cuts it);
 //! - `poly([[56,35],[258,4],[348,80],[57,63]], F)`: the ink slab in `F`;
 //! - `poly([[0,90],[380,0],[390,24],[0,102]], A)`: the dye band across the foot;
 //! - `at(104, 84, -.172, ...)`: the ink title box `box(-6, -51, 244, 51, F)`
@@ -80,6 +81,10 @@
 //!   the trailing margin (x = 390 − 12) rather than fixed at the Atlas's x = 243:
 //!   a short caption starts further right, and an elided project plus its code
 //!   never crosses the plate's edge;
+//! - the Atlas `.folio:not(.mini)` base 4 px border-radius is not applied: the
+//!   clipped pentagon is the plate's one outline ([`plate_outline`]), so its
+//!   three unclipped corners are square; the folded tab takes the Atlas `t17`
+//!   0 px corners;
 //! - the host is `Role::Host`, which the measure step shapes and elides at the
 //!   body size while it paints at the Atlas's `50/14` scale ([`HOST_SCALE`]);
 //!   the expanded line (host, ordinal and code) is fitted to the Atlas's 219-unit
@@ -168,8 +173,10 @@ pub(crate) const CAPTION_DESCENT: f32 = 0.25;
 
 /// Broadside's expanded plate: 390 × 108 with its own clipped corners, a 6 px
 /// line gap and no mark beside the text, because the disc, slab, band, title
-/// box and shards are the plate's own canvas (PRD §43). The width is fixed, so
-/// the narrowest and widest plates are one.
+/// box and shards are the plate's own canvas (PRD §43). The Atlas
+/// `.folio:not(.mini)` base 4 px border-radius is not applied (AX-02 keeps the
+/// clipped pentagon as the plate's one outline), so the three unclipped corners
+/// are square. The width is fixed, so the narrowest and widest plates are one.
 pub(crate) const EXPANDED: Metrics = Metrics {
     corners_bottom_right: 0.,
     corners_left: 0.,
@@ -184,13 +191,14 @@ pub(crate) const EXPANDED: Metrics = Metrics {
     widest: PLATE_WIDTH,
 };
 
-/// Broadside's folded tab: 32 px tall, the app's 6 px control radius, with the
-/// sheet's 28-unit mini shard canvas drawn into the 26 px art box that leads
-/// the initials, host, ordinal and code (PRD §43).
+/// Broadside's folded tab: 32 px tall with the Atlas `t17` folded tab's 0 px
+/// corners (`.folio.mini:is(.t15,.t16,.t17,…){border-radius:0}`), the sheet's
+/// 28-unit mini shard canvas drawn into the 26 px art box that leads the
+/// initials, host, ordinal and code (PRD §43).
 pub(crate) const TAB: Metrics = Metrics {
-    corners_bottom_right: 6.,
-    corners_left: 6.,
-    corners_right: 6.,
+    corners_bottom_right: 0.,
+    corners_left: 0.,
+    corners_right: 0.,
     gap: 7.,
     height: 32.,
     inset: 8.,
@@ -217,10 +225,11 @@ pub(crate) const TAB_BOX: f32 = 28.;
 pub(crate) const LEADING_CUT: f32 = 0.09;
 pub(crate) const TOP_CUT: f32 = 0.91;
 
-/// The disc: `disk(35, 47, 52, A)`.
+/// The disc: `disk(35, 47, 52, A)`. The Atlas `disk(x, y, r, …)` calls
+/// `arc(x, y, r, …)`, so the radius is 52 (diameter 104); the plate's clip-path
+/// cuts the overhang past the leading and top edges.
 pub(crate) const DISC_CENTRE: (f32, f32) = (35., 47.);
-pub(crate) const DISC_DIAMETER: f32 = 52.;
-pub(crate) const DISC_RADIUS: f32 = DISC_DIAMETER / 2.;
+pub(crate) const DISC_RADIUS: f32 = 52.;
 /// How many points the disc is sampled into, as the neighbours sample theirs.
 pub(crate) const CIRCLE_SAMPLES: usize = 64;
 
@@ -828,8 +837,9 @@ pub(crate) fn tab_box(rect: Rect, metrics: Metrics) -> Rect {
 }
 
 /// The disc's bounding box on `rect`, in `rect`'s own coordinates: the box the
-/// ordinal is centred in, the 52-unit disc through `Frame::expanded(rect)`, so
-/// the ordinal sits exactly in the painted disc.
+/// ordinal is centred in, the radius-52 disc through `Frame::expanded(rect)`,
+/// so the ordinal sits exactly in the painted disc. The box overhangs the
+/// plate's leading (17 px) and top (5 px) edges, as the Atlas disc does.
 pub(crate) fn disc_box(rect: Rect) -> Rect {
     let frame = Frame::expanded(rect);
     let (cx, cy) = frame.point(DISC_CENTRE.0, DISC_CENTRE.1);
