@@ -14,6 +14,12 @@ pub(crate) use spaceport_motion::{
 pub(crate) use spaceport_widgets::motion::pop_in;
 use std::{cell::Cell, rc::Rc, time::Instant};
 
+mod system;
+pub(crate) use system::follow as follow_system;
+
+#[cfg(test)]
+mod tests;
+
 /// Layout and scroll tracking must agree on when a disclosure is open.
 /// Unit tests show the full content immediately.
 pub(crate) fn unfold_progress(since: Instant) -> Option<f32> {
@@ -60,7 +66,10 @@ pub(crate) fn unfold(
         .with_animation(
             id,
             gpui::Animation::new(duration(ENTER)),
-            move |element, _| match unfold_progress(since) {
+            // GPUI's own `k` reaching 1 means it asks for no more frames, so
+            // the motion has to be over by then: under Reduce Motion that is
+            // at once.
+            move |element, k| match unfold_progress(since).filter(|_| k < 1.) {
                 Some(k) => {
                     let shown = from + (1. - from) * k;
                     element.h(height.get() * shown).opacity(shown)
@@ -91,8 +100,12 @@ pub(crate) fn fold(
         .with_animation(
             id,
             gpui::Animation::new(duration(LEAVE)),
-            move |element, _| {
-                let shown = 1. - progress(since, now(), duration(LEAVE)).unwrap_or(1.);
+            move |element, k| {
+                // As in `unfold`, over once GPUI's `k` reaches 1.
+                let shown = 1.
+                    - progress(since, now(), duration(LEAVE))
+                        .filter(|_| k < 1.)
+                        .unwrap_or(1.);
                 element.h(height * shown).opacity(shown)
             },
         )

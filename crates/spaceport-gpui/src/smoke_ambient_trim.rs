@@ -45,6 +45,10 @@ const MIN_WIDTH: f32 = 160.;
 const MAX_WIDTH: f32 = 480.;
 /// The window the frame is painted in, as the ambient performance driver uses.
 const WINDOW: (f32, f32) = (1640., 1100.);
+/// The window size band, so a display too small for `WINDOW` can name one it
+/// holds while a mistyped size still fails the run.
+const MIN_WINDOW: (f32, f32) = (480., 400.);
+const MAX_WINDOW: (f32, f32) = (4096., 4096.);
 /// The hold a run gets when it names none, in milliseconds.
 const DEFAULT_HOLD_MS: u64 = 3_000;
 /// The bound on the hold, so a mistyped value cannot keep the child alive.
@@ -69,6 +73,7 @@ struct Options {
     style: Ambient,
     agents: usize,
     width: f32,
+    window: (f32, f32),
     hold: Duration,
     churn: bool,
 }
@@ -79,12 +84,14 @@ impl Options {
         let style = std::env::var("HERDR_TEST_AMBIENT_TRIM_STYLE").ok();
         let agents = std::env::var("HERDR_TEST_AMBIENT_TRIM_AGENTS").ok();
         let width = std::env::var("HERDR_TEST_AMBIENT_TRIM_WIDTH").ok();
+        let window = std::env::var("HERDR_TEST_AMBIENT_TRIM_WINDOW").ok();
         let hold = std::env::var("HERDR_TEST_AMBIENT_TRIM_HOLD_MS").ok();
         let churn = std::env::var_os("HERDR_TEST_AMBIENT_TRIM_CHURN").is_some();
         Self::parse(
             style.as_deref(),
             agents.as_deref(),
             width.as_deref(),
+            window.as_deref(),
             hold.as_deref(),
             churn,
         )
@@ -96,6 +103,7 @@ impl Options {
         style: Option<&str>,
         agents: Option<&str>,
         width: Option<&str>,
+        window: Option<&str>,
         hold: Option<&str>,
         churn: bool,
     ) -> Result<Self> {
@@ -137,6 +145,22 @@ impl Options {
             width.is_finite() && (MIN_WIDTH..=MAX_WIDTH).contains(&width),
             "HERDR_TEST_AMBIENT_TRIM_WIDTH expects {MIN_WIDTH}..={MAX_WIDTH}, not {width}"
         );
+        let window = match window {
+            Some(value) => parse_window(value)
+                .with_context(|| format!("HERDR_TEST_AMBIENT_TRIM_WINDOW is not <width>x<height>: {value}"))?,
+            None => WINDOW,
+        };
+        ensure!(
+            (MIN_WINDOW.0..=MAX_WINDOW.0).contains(&window.0)
+                && (MIN_WINDOW.1..=MAX_WINDOW.1).contains(&window.1),
+            "HERDR_TEST_AMBIENT_TRIM_WINDOW expects {}x{}..={}x{}, not {}x{}",
+            MIN_WINDOW.0,
+            MIN_WINDOW.1,
+            MAX_WINDOW.0,
+            MAX_WINDOW.1,
+            window.0,
+            window.1
+        );
         let hold_ms = match hold {
             Some(value) => value
                 .parse::<u64>()
@@ -147,10 +171,20 @@ impl Options {
             style,
             agents,
             width,
+            window,
             hold: Duration::from_millis(hold_ms.min(MAX_HOLD_MS)),
             churn,
         })
     }
+}
+
+/// The window a run names, as `<width>x<height>` in pixels, or `None` when
+/// the value names no size at all; the band is the caller's to refuse.
+fn parse_window(raw: &str) -> Option<(f32, f32)> {
+    let (width, height) = raw.split_once('x')?;
+    let width = width.trim().parse::<f32>().ok()?;
+    let height = height.trim().parse::<f32>().ok()?;
+    (width.is_finite() && height.is_finite()).then_some((width, height))
 }
 
 /// Entry: seed the window, paint the scene and hold it on screen.
@@ -184,7 +218,7 @@ async fn shoot(
 ) -> Result<()> {
     handle.update(cx, |view, window, cx| install(view, window, options, cx))??;
     let timer = cx.background_executor().clone();
-    let target = size(px(WINDOW.0), px(WINDOW.1));
+    let target = size(px(options.window.0), px(options.window.1));
     let deadline = Instant::now() + RESIZE_WAIT;
     loop {
         let viewport = handle.update(cx, |_, window, _| window.viewport_size())?;
@@ -296,7 +330,7 @@ fn install(
             .count();
         ensure!(marked > 0, "churn left no witnessed state change");
     }
-    window.resize(size(px(WINDOW.0), px(WINDOW.1)));
+    window.resize(size(px(options.window.0), px(options.window.1)));
     cx.notify();
     Ok(())
 }
