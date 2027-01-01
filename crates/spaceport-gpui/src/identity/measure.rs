@@ -292,6 +292,34 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
         && rect.top < obstacle.bottom
 }
 
+/// The room the expanded plate's project line may use: Waybill's whole main
+/// zone (the host row keeps the room the symbol and its gap leaves),
+/// Interchange's mono row clear of the ordinal's own box at x = 313 with the
+/// pane's code beside the project, or every other treatment's host column.
+fn expanded_project_room(
+    style: Style,
+    metrics: Metrics,
+    display: &Display,
+    room: f32,
+    inputs: &Inputs<'_>,
+) -> Option<f32> {
+    match style {
+        Style::Waybill => Some(metrics.width - 2. * metrics.inset - style.stub()),
+        Style::Interchange => {
+            let mono = interchange::mono_room();
+            let code = display
+                .line
+                .iter()
+                .find(|part| part.role == Role::Code)
+                .map_or(0., |part| {
+                    (inputs.advance)(Role::Code, &part.shaped(), inputs.text_size) + metrics.gap
+                });
+            (code <= mono).then_some(mono - code)
+        }
+        _ => Some(room),
+    }
+}
+
 /// The expanded plate at the anchor: Callsign's 283 × 78 with the project line
 /// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
@@ -311,8 +339,7 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px,
 /// Afterimage's 379 × 108 op-art plate whose centred 240 px nameplate's margin
 /// and 10 px pad leave 220 px, Interchange's 399 × 101 wayfinding plate whose
-/// 42 px lead past the station sign and 12 px trailing room leave 345 px, less
-/// the ordinal it stands apart at the far end, Flyback's 370 × 116 chronograph
+/// 85 px lead and 86 px ordinal box leave 228 px, Flyback's 370 × 116 chronograph
 /// plate whose 128 px text lead and 32 px trailing margin leave 210 px or
 /// Phase Portrait's 386 × 108 oscilloscope plate whose 144 px text lead and
 /// 34 px trailing margin leave 208 px (PRD §26–§43, §45–§47, §50, LY-01).
@@ -328,20 +355,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     }
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     let room = metrics.width - style.lead() - style.trail();
-    // Waybill's project row has no symbol in front of it, so it takes the whole
-    // main zone; the host row keeps the room the symbol and its gap leave.
-    // Interchange stands its ordinal apart at the far end, so its project row
-    // stops where the ordinal's own measured width and gap begin, while the
-    // host row shares the column the whole line fits in. Every other
-    // treatment's project row takes the same column as its host.
-    let project_room = match style {
-        Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
-        Style::Interchange => match far_ordinal(&display, inputs) {
-            Some(width) => room - width - metrics.gap,
-            None => room,
-        },
-        _ => room,
-    };
+    let project_room = expanded_project_room(style, metrics, &display, room, inputs)?;
     // Waybill's stub carries the authoritative tab number, so it is measured at
     // the size it is painted at: an ordinal that cannot fit the stub refuses
     // the expanded rung and lets the caller fold to the tab.
@@ -414,7 +428,11 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         };
         display.project = Some(fitted).filter(|line| !line.is_empty());
     }
-    if !fit_line(&mut display.line, room, metrics, inputs) {
+    if style == Style::Interchange {
+        if !fit_interchange(&mut display, room, inputs) {
+            return None;
+        }
+    } else if !fit_line(&mut display.line, room, metrics, inputs) {
         return None;
     }
     Some(placed(
@@ -477,13 +495,25 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// strip to the content and title height rather than letting the words cross
 /// it. Gridline's racing stripe takes the lower 10/108 of its stretched
 /// canvas, so a grown plate grows the title area above the stripe by that
-/// share. Interchange's route takes a band at the plate's foot below every
-/// detour the line and its marker reach, so a grown plate keeps the words above
-/// that band. Broadside reserves the tilted title's full-room rise below the
+/// share. Interchange sets its host at the Atlas's 41 px against the 14 px mono
+/// row, both on 1.0 line boxes, and its route takes a band at the plate's foot
+/// below every detour the line and its marker reach, so a grown plate keeps the
+/// words above that band. Broadside reserves the tilted title's full-room rise
+/// below the
 /// head line whenever the text outgrows the sheet's body, so a full-room title
 /// never reaches the head band (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
+    if style == Style::Interchange {
+        let band = interchange::ART_BAND;
+        let content =
+            interchange::host_size(text_size) + style.project_size(text_size) + metrics.gap;
+        return if content <= metrics.height - band {
+            metrics.height
+        } else {
+            content + 2. * style.pad() + band
+        };
+    }
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
     let standard = content + 2. * style.pad();
     if style == Style::Punchcard {
@@ -508,14 +538,6 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             metrics.height
         } else {
             standard * gridline::CANVAS_HEIGHT / gridline::STRIPE_TOP
-        };
-    }
-    if style == Style::Interchange {
-        let band = interchange::ART_BAND;
-        return if content <= metrics.height - band {
-            metrics.height
-        } else {
-            standard + band
         };
     }
     if style == Style::Broadside {
@@ -560,8 +582,8 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// rosette box, Cassette's tape plate and its tab's 26 px reel box, Primary's
 /// plate and its tab's 26 px study box, Broadside's Constructivist plate and
 /// its tab's 26 px shard box, Afterimage's op-art plate and its tab's 28 px
-/// checker box, Interchange's wayfinding plate and its tab's 26 px sign box,
-/// Flyback's chronograph plate and its tab's 26 px watch box, Contact Sheet's
+/// checker box, Interchange's wayfinding plate and its tab's 26 px sign box on
+/// the 28-unit mini canvas, Flyback's chronograph plate and its tab's 26 px watch box, Contact Sheet's
 /// film plate and its tab's 26 px landscape box, Patchbay's modular plate and
 /// its tab's 26 px socket box or Phase Portrait's oscilloscope plate and its
 /// tab's 26 px scope box, which stay on the physical left in every locale
@@ -634,22 +656,6 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
     }
 }
 
-/// The width the ordinal Interchange draws apart at the far end takes, in its
-/// own face at the size the line is shaped at; `None` where the plate draws no
-/// ordinal at all. The measured width is what the project row of the expanded
-/// plate stops short of (PRD §46: "a separate ordinal at the far end").
-fn far_ordinal(display: &Display, inputs: &Inputs<'_>) -> Option<f32> {
-    let part = display
-        .line
-        .iter()
-        .find(|part| part.role == Role::Ordinal)?;
-    Some((inputs.advance)(
-        part.role,
-        &part.shaped(),
-        inputs.text_size,
-    ))
-}
-
 /// The measured width of one line of parts, gaps included.
 fn line_width(line: &[Part], metrics: Metrics, inputs: &Inputs<'_>) -> f32 {
     let text: f32 = line
@@ -704,6 +710,42 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
         line[index].text = host;
     }
     line_width(line, metrics, inputs) <= room
+}
+
+/// Interchange's oversized host fitted to the Atlas's 207 px maximum width and
+/// the room the plate leaves, with the window's own shaping: its ordinal
+/// stands apart at the far end and its code on the mono row, so only the
+/// headline is elided here (Atlas `volumeArt` `ix = 5`, AX-02). A host that
+/// cannot fit even elided folds the badge to its tab rather than dropping the
+/// headline.
+fn fit_interchange(display: &mut Display, room: f32, inputs: &Inputs<'_>) -> bool {
+    let size = interchange::host_size(inputs.text_size);
+    let budget = room.min(interchange::HOST_MAX_WIDTH);
+    let Some(index) = display.line.iter().position(|part| part.role == Role::Host) else {
+        return true;
+    };
+    let shaped = |part: &Part| (inputs.advance)(Role::Host, &part.shaped(), size);
+    if shaped(&display.line[index]) <= budget {
+        return true;
+    }
+    let sample = Part {
+        role: Role::Host,
+        text: "a".to_owned(),
+    };
+    let overhead = (inputs.advance)(Role::Host, &sample.shaped(), size)
+        - (inputs.advance)(Role::Host, "a", size);
+    let fitted = elide(
+        &display.line[index].text,
+        (budget - overhead).max(0.),
+        inputs,
+        Role::Host,
+        size,
+    );
+    if fitted.is_empty() {
+        return false;
+    }
+    display.line[index].text = fitted;
+    shaped(&display.line[index]) <= budget
 }
 
 /// What isolating a part adds to its shaped width, measured with the same
