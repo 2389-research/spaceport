@@ -222,7 +222,7 @@ fn ground_painted(cx: &mut VisualTestContext, placed: &measure::Placement, groun
 fn check_selector_inside_label(
     cx: &mut VisualTestContext,
     placed: &measure::Placement,
-    selector: &str,
+    selector: &'static str,
     text_size: f32,
 ) {
     let drawn = cx

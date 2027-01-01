@@ -714,3 +714,134 @@ fn a_patchbay_plate_chases_only_expanded_with_art_under_a_working_agent(cx: &mut
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
 }
+
+/// Contact Sheet's glint sweeps the expanded plate while a working agent's
+/// badge holds an accepted dye, and stands still on the folded tab, without a
+/// dye, when covered, or when the plate may not animate (PRD §48: "Sweep a
+/// 26-unit glint across the aperture only").
+#[gpui::test]
+fn a_contactsheet_plate_sweeps_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let contactsheet = Treatment::new(23).unwrap();
+    let (view, cx) = window_with(141, 46, contactsheet, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Contact Sheet plate with a dye sweeps its glint"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its mini landscape at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no film to sweep"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            contactsheet,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the glint its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(387.));
+    assert_eq!(plate.size.height, px(109.));
+    assert!(cx.debug_bounds("identity-contactsheet").is_some());
+    // Advancing the corner's clock never moves the words or the film plate:
+    // only the glint inside the aperture moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
+/// A Phase Portrait plate moves its bright point only while it is expanded and
+/// has an accepted dye: its folded tab drops the moving point, and a covered
+/// badge or a plate with no dye asks for no frames (ID-05, MT-02, PRD §50).
+#[gpui::test]
+fn a_phaseportrait_plate_traces_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let portrait = Treatment::new(25).unwrap();
+    let (view, cx) = window_with(141, 46, portrait, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            portrait,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Phase Portrait plate with a dye moves its point"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            portrait,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab drops the moving point"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            portrait,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no scope to trace"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            portrait,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the moving point its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(386.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-phaseportrait").is_some());
+    // Advancing the corner's clock never moves the words or the scope: only
+    // the bright point inside the canvas moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}

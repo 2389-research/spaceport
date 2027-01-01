@@ -469,6 +469,7 @@ pub(crate) fn label_quad(plate_height: f32, column_height: f32) -> [(f32, f32); 
 
 /// Whether `point` — in the plate's canvas units — lies inside the paper label
 /// drawn for `plate_height` and `column_height`.
+#[cfg(test)]
 pub(crate) fn inside_label(point: (f32, f32), plate_height: f32, column_height: f32) -> bool {
     let (sin, cos) = LABEL_TILT.sin_cos();
     let dx = point.0 - (LABEL_LEFT + LABEL_RIGHT) / 2.;

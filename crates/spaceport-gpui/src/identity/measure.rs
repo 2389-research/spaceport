@@ -33,6 +33,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::cassette;
 use super::confetti;
+use super::contactsheet;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
@@ -41,6 +42,7 @@ use super::gridline;
 use super::orrery;
 use super::patchbay;
 use super::pennant;
+use super::phaseportrait;
 use super::primary;
 use super::punchcard;
 use super::relief;
@@ -304,9 +306,11 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Confetti's
-/// 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave 148 px
-/// or Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
-/// trailing margin leave 210 px (PRD §26–§40, §44, §47, LY-01).
+/// 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave 148 px,
+/// Flyback's 370 × 116 chronograph plate whose 128 px text lead and 32 px
+/// trailing margin leave 210 px or Phase Portrait's 386 × 108 oscilloscope
+/// plate whose 144 px text lead and 34 px trailing margin leave 208 px
+/// (PRD §26–§41, §44, §47, §50, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -523,10 +527,12 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// Libris's bookplate and its tab's 26 px seal box, Gridline's racing plate
 /// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
 /// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
-/// rosette box, Cassette's tape plate and its tab's 26 px reel box, Confetti's
-/// Memphis plate and its tab's 26 px motif box or Flyback's chronograph plate
-/// and its tab's 26 px watch box, which stay on the physical left in every
-/// locale (PRD §27–§40, §44, §47).
+/// rosette box, Cassette's tape plate and its tab's 26 px reel box, Primary's
+/// plate and its tab's 26 px study box, Confetti's Memphis plate and its tab's
+/// 26 px motif box, Flyback's chronograph plate and its tab's 26 px watch box,
+/// Contact Sheet's film plate and its tab's 26 px landscape box, or Phase
+/// Portrait's oscilloscope plate and its tab's 26 px scope box, which stay on
+/// the physical left in every locale (PRD §27–§41, §44, §47, §48, §50).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -568,8 +574,12 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Confetti, Density::Tab) => confetti::tab_box(rect, metrics),
         (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
         (Style::Flyback, Density::Tab) => flyback::tab_box(rect, metrics),
+        (Style::ContactSheet, Density::Expanded) => contactsheet::art_box(rect),
+        (Style::ContactSheet, Density::Tab) => contactsheet::tab_box(rect, metrics),
         (Style::Patchbay, Density::Expanded) => patchbay::art_box(rect),
         (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
+        (Style::PhasePortrait, Density::Expanded) => phaseportrait::art_box(rect),
+        (Style::PhasePortrait, Density::Tab) => phaseportrait::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

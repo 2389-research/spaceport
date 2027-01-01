@@ -16,10 +16,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod cassette;
 mod confetti;
+mod contactsheet;
 mod exlibris;
 mod flyback;
 mod gridline;
 mod patchbay;
+mod phaseportrait;
 mod primary;
 mod rosewindow;
 mod truss;
