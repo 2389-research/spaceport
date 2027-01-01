@@ -1,53 +1,74 @@
-// ABOUTME: Interchange's painter: the station sign and its arrow, the six-stop route and its marker, the folded sign.
+// ABOUTME: Interchange's painter: the stopIcon, the edge-to-edge route and stops, the marker, the words and the folded sign.
 // ABOUTME: Holds GPUI types and decides no colour, size, form or motion: its caller brings all four.
 
-//! Treatment 21's painted plate (PRD §46), inside [`super`]'s constants: the
-//! 28-unit station sign ahead of the host with `F`'s arrow in `C`'s housing and
-//! the `C` 3 inner ring, the six-stop route below them with the marker
-//! travelling it at 50 units a second, the ordinal by itself at the far end, and
-//! the folded tab's sign alone at radius 13.
+//! Treatment 21's painted plate (Atlas `volumeArt` `ix = 5`), inside
+//! [`super`]'s constants: the expanded plate's `stopIcon(43, 40, 28)` in `C`'s
+//! housing with `F`'s arrow, the edge-to-edge route with its six ringed stops
+//! and the ringed marker travelling it, the host at (85, 47), the mono row at
+//! (87, 67) and the ordinal by itself at (313, 54); and the folded tab's mini
+//! `stopIcon(14, 14, 13)` alone.
 //!
 //! Every colour comes from [`palette`](super::super::palette) through the
-//! [`Reading`](super::super::palette::Reading) — the dye for the route and the
-//! sign, [`arrow_ink`](super::arrow_ink) for the arrow and the inner ring, the
-//! plate's own ground for the marker's opening — every polygon from [`super`]'s
-//! functions and every size from the supermodule's geometry: this module chooses
-//! none of them. The marker's place on the route is the only thing that reads a
-//! clock, through [`super::marker`], which stands at the route's first stop
-//! where the plate may not animate; the arrow, the housings and the folded tab
-//! read no clock and no terminal activity.
+//! [`Reading`](super::super::palette::Reading) and the volume-ink helpers in
+//! [`super`], every polygon from [`super`]'s functions and every size from the
+//! supermodule's geometry: this module chooses none of them. The marker's place
+//! on the route is the only thing that reads a clock, through
+//! [`super::marker`], which stands at the Atlas's rest frame where the plate
+//! may not animate; the arrow, the housings and the folded tab read no clock
+//! and no terminal activity.
 
 use gpui::{
-    AnyElement, Bounds, FontWeight, PathBuilder, Pixels, Window, canvas, div, point, prelude::*,
-    px, rgb,
+    AnyElement, Bounds, Font, FontWeight, PathBuilder, Pixels, ShapedLine, SharedString, TextRun,
+    Window, canvas, div, point, prelude::*, px, rgb,
 };
 use spaceport_widgets::fonts::StyledFont;
 
-use super::super::display::{Density, Metrics, Part, Role, Style};
+use super::super::display::{Density, Metrics, Role, Style};
 use super::super::measure::{Placement, Rect};
 use super::super::paint::{Ink, part_of};
 use super::super::palette::Reading;
 use super::{
-    ARROW_REACH, ARROW_STROKE, ART_BAND, BORDER, Frame, Housing, MARKER_HOLE, MARKER_RADIUS,
-    RING_RADIUS, RING_STROKE, ROUTE_STROKE, SIGN_CENTRE, SIGN_RADIUS, STOP_RADIUS, TAB_ARROW_REACH,
-    TAB_ARROW_STROKE, TAB_CENTRE, TAB_RING_RADIUS, TAB_SIGN_RADIUS, TEXT_LEAD, TEXT_TRAIL, along,
-    arrow_ink, circle, diamond, direction, housing, marker, placed_strokes, ring, route, square,
-    stops,
+    ART_BAND, BORDER, EXPANDED, Frame, MARKER_RADIUS, MARKER_STROKE, MONO_INDENT, ORDINAL_LIFT,
+    ORDINAL_MAX_WIDTH, ORDINAL_X, RING_RADIUS, RING_STROKE, ROUTE_STROKE, SIGN_CENTRE, SIGN_RADIUS,
+    STOP_RADIUS, STOP_STROKE, TAB_CENTRE, TAB_SIGN_RADIUS, TEXT_LEAD, TEXT_TRAIL, arrow, arrow_ink,
+    circle, deep, host_size, hub, hue, marker, marker_fill, ordinal_fit, ordinal_ink, ordinal_size,
+    ring, route, route_stroke, stop_fill, stops,
+};
+
+/// The sign's own geometry: where it stands and how large it is.
+#[derive(Clone, Copy, Debug)]
+struct Sign {
+    /// The sign's centre in the canvas.
+    centre: (f32, f32),
+    /// The sign's radius: half the box its housing fits.
+    radius: f32,
+}
+
+/// The expanded plate's 28-unit sign at (43, 40).
+const SIGN: Sign = Sign {
+    centre: SIGN_CENTRE,
+    radius: SIGN_RADIUS,
+};
+
+/// The folded tab's sign at (14, 14), at radius 13 on the 28-unit mini canvas.
+const TAB_SIGN: Sign = Sign {
+    centre: TAB_CENTRE,
+    radius: TAB_SIGN_RADIUS,
 };
 
 /// Everything one plate's canvas paints, as plain data.
 #[derive(Clone, Copy, Debug)]
 struct Scene {
-    /// `C`: which housing the sign draws and whether its inner ring is drawn.
+    /// `C`: which housing the sign draws and whether its paper ring is drawn.
     cut: u8,
-    /// The plate's density: the expanded sign and route or the folded sign.
+    /// The plate's density: the expanded plate and its route or the folded
+    /// sign alone.
     density: Density,
-    /// `F`: the arrow's direction and the route's detour height.
+    /// `F`: the arrow's rotation, the route's detour height and its split.
     form: u8,
-    /// Where the marker stands in the sheet: the expanded plate's clock
-    /// position, the route's first stop at rest, and never read in the folded
-    /// tab.
-    marker: (f32, f32),
+    /// Where the marker stands in the canvas: the expanded plate's clock
+    /// position or rest frame, and never read in the folded tab.
+    marker: Option<(f32, f32)>,
 }
 
 /// The scene one plate draws from `ink`, or `None` where the workspace holds
@@ -63,47 +84,50 @@ fn scene(placement: &Placement, ink: &Ink<'_>) -> Option<Scene> {
         form,
         marker: match density {
             Density::Expanded => marker(form, ink.animates),
-            Density::Tab => along(form, 0.),
+            Density::Tab => None,
         },
     })
 }
 
-/// The sign's own geometry: where it stands, how large it is and the weight of
-/// the arrow and the inner ring inside it.
+/// The inks one plate paints its art with, decided once from the reading and
+/// the mode.
 #[derive(Clone, Copy, Debug)]
-struct Sign {
-    /// The sign's centre in the sheet's canvas.
-    centre: (f32, f32),
-    /// The sign's radius: half the box its housing fits.
-    radius: f32,
-    /// The arrow's reach either side of the centre.
-    reach: f32,
-    /// The arrow's stroke weight.
-    stroke: f32,
-    /// The `C` 3 inner ring's radius.
-    ring: f32,
+struct Strokes {
+    /// The accent `A`: the route and the sign's housing.
+    accent: u32,
+    /// The plate's paper `P`/`D`: the rings and the arrow's dark pole.
+    deep: u32,
+    /// The light ink `F`/`L`: the stops' fill and the arrow's light pole.
+    light: u32,
+    /// The third ink `Y`: the marker's fill.
+    marker: u32,
+    /// The arrow's ink: the Atlas's `lum(A) > .34 ? D : L`, held over `A`.
+    arrow: u32,
+    /// The ordinal's ink: the Atlas's `lum(A) < .36 ? L : A`, held over the
+    /// plate.
+    ordinal: u32,
 }
 
-/// The expanded plate's 28-unit sign at (18, 54).
-const SIGN: Sign = Sign {
-    centre: SIGN_CENTRE,
-    radius: SIGN_RADIUS,
-    reach: ARROW_REACH,
-    stroke: ARROW_STROKE,
-    ring: RING_RADIUS,
-};
-
-/// The folded tab's sign at (13, 13), at radius 13 in its 26 px box.
-const TAB_SIGN: Sign = Sign {
-    centre: TAB_CENTRE,
-    radius: TAB_SIGN_RADIUS,
-    reach: TAB_ARROW_REACH,
-    stroke: TAB_ARROW_STROKE,
-    ring: TAB_RING_RADIUS,
-};
+impl Strokes {
+    /// The inks for `reading` in the ink's colour mode and tint.
+    fn of(reading: Reading, ink: &Ink<'_>) -> Self {
+        let hue = hue(ink.tint, ink.theme);
+        let mode = ink.color_mode;
+        let accent = route_stroke(reading, mode, hue);
+        Self {
+            accent,
+            arrow: arrow_ink(reading, mode, hue, accent),
+            deep: deep(reading),
+            light: stop_fill(reading, mode, hue),
+            marker: marker_fill(reading, mode, hue),
+            ordinal: ordinal_ink(reading, mode, hue, accent),
+        }
+    }
+}
 
 /// The Interchange body inside `paint::badge`'s plate: the wayside canvas (or
-/// the tab's 26 px sign box) and the words the sign's lead leaves.
+/// the tab's 26 px sign box), the words the sign's lead leaves and, on the
+/// expanded plate, the ordinal by itself at the far end.
 pub(crate) fn body(
     placement: &Placement,
     metrics: Metrics,
@@ -120,6 +144,7 @@ pub(crate) fn body(
         placement.mask.width(),
         placement.mask.height(),
     );
+    let strokes = Strokes::of(reading, ink);
     let box_ = div()
         .debug_selector(|| "identity-mark".into())
         .absolute()
@@ -129,19 +154,22 @@ pub(crate) fn body(
         .h(px(mask.height()))
         .overflow_hidden();
     let box_ = match scene(placement, ink) {
-        Some(scene) => box_.child(art(scene, metrics, reading)),
+        Some(scene) => box_.child(art(scene, metrics, strokes)),
         None => box_,
     };
-    div()
-        .child(box_)
-        .child(words(placement, metrics, reading, ink, plate))
-        .into_any_element()
+    let words = match placement.display.density {
+        Density::Expanded => div()
+            .children(expanded_words(placement, reading, ink, plate, strokes))
+            .into_any_element(),
+        Density::Tab => tab_words(placement, metrics, reading, ink, plate),
+    };
+    div().child(box_).child(words).into_any_element()
 }
 
-/// The wayfinding canvas inside the mask box, under the density's own selector:
+/// The canvas inside the mask box, under the density's own selector:
 /// `identity-interchange` on the expanded plate and `identity-interchange-tab`
 /// on the folded tab, so a proof reads one canvas and never the other.
-fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
+fn art(scene: Scene, metrics: Metrics, strokes: Strokes) -> AnyElement {
     let selector = match scene.density {
         Density::Expanded => "identity-interchange",
         Density::Tab => "identity-interchange-tab",
@@ -153,7 +181,7 @@ fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
         .child(
             canvas(
                 |_, _, _| (),
-                move |bounds, _, window, _| paint(bounds, window, &scene, metrics, reading),
+                move |bounds, _, window, _| paint(bounds, window, &scene, metrics, strokes),
             )
             .absolute()
             .size_full(),
@@ -161,10 +189,124 @@ fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
         .into_any_element()
 }
 
-/// The expanded plate's words — the project above the host line, both standing
-/// above the route's band, with the ordinal apart at the far end — or the
-/// folded tab's line, in the column the sign box leaves.
-fn words(
+/// The expanded plate's words and its separate ordinal: the host in 41 px type
+/// at (85, 47), the mono row at (87, 67) and the ordinal at (313, 54) at the
+/// far end (Atlas `volumeArt` `ix = 5`).
+fn expanded_words(
+    placement: &Placement,
+    reading: Reading,
+    ink: &Ink<'_>,
+    plate: Rect,
+    strokes: Strokes,
+) -> Vec<AnyElement> {
+    let display = &placement.display;
+    let rect = placement.rect;
+    let host_size = host_size(ink.text_size);
+    let project_size = Style::Interchange.project_size(ink.text_size);
+    let mut column = div().flex().flex_col().items_start().gap(px(EXPANDED.gap));
+    if let Some(host) = display.line.iter().find(|part| part.role == Role::Host) {
+        column = column.child(
+            div()
+                .debug_selector(|| "identity-host".into())
+                .flex_none()
+                .text_size(px(host_size))
+                .line_height(px(host_size))
+                .text_font(ink.mono)
+                .font_weight(crate::config::font_for(ink.mono).weight)
+                .text_color(rgb(reading.text))
+                .whitespace_nowrap()
+                .child(crate::sidebar::label_text(&host.shaped())),
+        );
+    }
+    let mut mono: Vec<AnyElement> = Vec::with_capacity(2);
+    if let Some(project) = &display.project {
+        mono.push(project_line(project, project_size, reading, ink));
+    }
+    if let Some(code) = display.line.iter().find(|part| part.role == Role::Code) {
+        mono.push(code_line(&code.shaped(), reading, ink));
+    }
+    if !mono.is_empty() {
+        column = column.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(EXPANDED.gap))
+                .pl(px(MONO_INDENT))
+                .children(mono),
+        );
+    }
+    // The badge's 1 px border shifts absolute children inward; the Atlas
+    // measures the lead and the art box from the plate's outer edge, so the
+    // column subtracts that pixel as the art canvas does. The column stands on
+    // the foot of the words band, so the mono row's foot is the Atlas's y = 67
+    // on a standard plate and the route's band stays clear (AX-02).
+    let words = div()
+        .absolute()
+        .left(px(rect.left - plate.left - BORDER))
+        .top(px(rect.top - plate.top - BORDER))
+        .w(px(rect.width()))
+        .h(px(rect.height()))
+        .flex()
+        .items_end()
+        .pl(px(TEXT_LEAD))
+        .pr(px(TEXT_TRAIL))
+        .pb(px(ART_BAND))
+        .child(column)
+        .into_any_element();
+    let ordinal = ordinal_layer(placement, ink, plate, strokes);
+    let mut out = vec![words];
+    out.extend(ordinal);
+    out
+}
+
+/// The expanded plate's ordinal, alone at (313, 54) in its 53 px box and scaled
+/// to fit it with the window's own shaping (AX-02).
+fn ordinal_layer(
+    placement: &Placement,
+    ink: &Ink<'_>,
+    plate: Rect,
+    strokes: Strokes,
+) -> Option<AnyElement> {
+    let part = placement
+        .display
+        .line
+        .iter()
+        .find(|part| part.role == Role::Ordinal)?;
+    let text = part.shaped();
+    let font = crate::config::font_for(ink.mono);
+    let natural = ordinal_size(ink.text_size);
+    let rect = placement.rect;
+    let colour = strokes.ordinal;
+    Some(
+        div()
+            .debug_selector(|| "identity-ordinal".into())
+            .absolute()
+            .left(px(rect.left - plate.left - BORDER + ORDINAL_X))
+            .top(px(rect.bottom
+                - plate.top
+                - BORDER
+                - ART_BAND
+                - ORDINAL_LIFT
+                - natural))
+            .w(px(ORDINAL_MAX_WIDTH))
+            .h(px(natural))
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        paint_ordinal(window, bounds, &text, &font, natural, colour)
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+            .into_any_element(),
+    )
+}
+
+/// The folded tab's line, in the column the sign box leaves (Atlas mini
+/// `case 5`, PRD §46).
+fn tab_words(
     placement: &Placement,
     metrics: Metrics,
     reading: Reading,
@@ -173,44 +315,16 @@ fn words(
 ) -> AnyElement {
     let display = &placement.display;
     let rect = placement.rect;
-    let (lead, trail, band) = match display.density {
-        Density::Expanded => (TEXT_LEAD, TEXT_TRAIL, ART_BAND),
-        Density::Tab => (
-            metrics.inset + metrics.mark + metrics.mark_gap,
-            metrics.inset,
-            0.,
-        ),
-    };
-    // PRD §46: "a separate ordinal at the far end". The measure step fits the
-    // whole line into the room the lead and the trail leave, so the host and
-    // the code at the lead and the ordinal at the far end never meet.
-    let (near, far): (Vec<&Part>, Vec<&Part>) = match display.density {
-        Density::Expanded => display
+    let line = div().flex().items_center().gap(px(metrics.gap)).children(
+        display
             .line
             .iter()
-            .partition(|part| part.role != Role::Ordinal),
-        Density::Tab => (display.line.iter().collect(), Vec::new()),
-    };
-    let line = |parts: &[&Part]| {
-        div().flex().items_center().gap(px(metrics.gap)).children(
-            parts
-                .iter()
-                .map(|part| part_of(part.role, &part.shaped(), reading, ink)),
-        )
-    };
-    let column = match &display.project {
-        Some(project) => div()
-            .flex()
-            .flex_col()
-            .gap(px(metrics.gap))
-            .child(project_line(project, reading, ink))
-            .child(line(&near)),
-        None => div().flex().child(line(&near)),
-    };
-    // The badge's 1 px border shifts absolute children inward; the atlas
+            .map(|part| part_of(part.role, &part.shaped(), reading, ink)),
+    );
+    let lead = metrics.inset + metrics.mark + metrics.mark_gap;
+    // The badge's 1 px border shifts absolute children inward; the Atlas
     // measures the lead and the art box from the plate's outer edge, so the
-    // column subtracts that pixel as the art canvas does. The route's band is
-    // the bottom padding, so the words are centred above it.
+    // column subtracts that pixel as the art canvas does.
     div()
         .absolute()
         .left(px(rect.left - plate.left - BORDER))
@@ -219,21 +333,16 @@ fn words(
         .h(px(rect.height()))
         .flex()
         .items_center()
-        .justify_between()
         .pl(px(lead))
-        .pr(px(trail))
-        .pb(px(band))
-        .child(column)
-        .child(line(&far))
+        .pr(px(metrics.inset))
+        .child(line)
         .into_any_element()
 }
 
-/// The expanded plate's project line: the configured project face at
-/// [`Style::Interchange`]'s scale, at the semibold weight the measure step
-/// shapes it in, on a single line with its own 1.0 line height so a grown plate
-/// keeps its words inside (AX-02).
-fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
-    let size = Style::Interchange.project_size(ink.text_size);
+/// The expanded plate's mono row: the project in the configured project face at
+/// [`Style::Interchange`]'s scale, semibold, on a 1.0 line box (Atlas
+/// `mono(proj, 87, 67, 14)`, AX-02).
+fn project_line(project: &str, size: f32, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     div()
         .debug_selector(|| "identity-project".into())
         .flex_none()
@@ -244,6 +353,22 @@ fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
         .text_color(rgb(reading.text))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(project))
+        .into_any_element()
+}
+
+/// The pane's code beside the project on the mono row, in the mono face at the
+/// body size on a 1.0 line box.
+fn code_line(code: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+    div()
+        .debug_selector(|| "identity-code".into())
+        .flex_none()
+        .text_size(px(ink.text_size))
+        .line_height(px(ink.text_size))
+        .text_font(ink.mono)
+        .font_weight(crate::config::font_for(ink.mono).weight)
+        .text_color(rgb(reading.muted))
+        .whitespace_nowrap()
+        .child(crate::sidebar::label_text(code))
         .into_any_element()
 }
 
@@ -268,8 +393,7 @@ fn fill_points(window: &mut Window, points: &[(f32, f32)], colour: u32) {
 }
 
 /// Strokes the open polyline `points` — already in the window's pixels — in
-/// `colour` at `width`: the route, whose ends are the first and last stops, and
-/// the arrow's strokes, whose heads are open.
+/// `colour` at `width`: the route, whose ends run edge to edge.
 fn stroke_open(window: &mut Window, points: &[(f32, f32)], colour: u32, width: f32) {
     if points.len() < 2 || width <= 0. {
         return;
@@ -309,13 +433,14 @@ fn stroke_points(window: &mut Window, points: &[(f32, f32)], colour: u32, width:
     }
 }
 
-/// A sheet polygon through `frame`, filled in `colour`.
+/// A canvas polygon through `frame`, filled in `colour`.
 fn fill_sheet(window: &mut Window, frame: &Frame, points: &[(f32, f32)], colour: u32) {
     let placed: Vec<(f32, f32)> = points.iter().map(|&(x, y)| frame.point(x, y)).collect();
     fill_points(window, &placed, colour);
 }
 
-/// A sheet polyline through `frame`, left open, stroked in `colour` at `width`.
+/// A canvas polyline through `frame`, left open, stroked in `colour` at
+/// `width`.
 fn stroke_sheet(
     window: &mut Window,
     frame: &Frame,
@@ -327,14 +452,13 @@ fn stroke_sheet(
     stroke_open(window, &placed, colour, width);
 }
 
-/// A circle about `centre` in the sheet's canvas, through `frame`, filled in
-/// `colour`.
+/// A circle about `centre` in the canvas, through `frame`, filled in `colour`.
 fn fill_disc(window: &mut Window, frame: &Frame, centre: (f32, f32), radius: f32, colour: u32) {
     fill_sheet(window, frame, &circle(centre, radius), colour);
 }
 
-/// A circle about `centre` in the sheet's canvas, through `frame`, stroked
-/// closed in `colour` at `width`.
+/// A circle about `centre` in the canvas, through `frame`, stroked closed in
+/// `colour` at `width`.
 fn stroke_disc(
     window: &mut Window,
     frame: &Frame,
@@ -350,14 +474,28 @@ fn stroke_disc(
     stroke_points(window, &placed, colour, width);
 }
 
-/// Paints the plate: the expanded sign and route or the folded tab's sign alone
-/// (PRD §46).
+/// The Atlas `disk(x, y, r, fill, line, lw)`: a disc of `radius` filled in
+/// `fill` and ringed on its own edge in `ring` at `width`.
+fn ringed_disc(
+    window: &mut Window,
+    frame: &Frame,
+    centre: (f32, f32),
+    radius: f32,
+    fill: u32,
+    ring: u32,
+    width: f32,
+) {
+    fill_disc(window, frame, centre, radius, fill);
+    stroke_disc(window, frame, centre, radius, ring, width);
+}
+
+/// Paints the plate: the expanded plate or the folded tab's mini `stopIcon`.
 fn paint(
     bounds: Bounds<Pixels>,
     window: &mut Window,
     scene: &Scene,
     metrics: Metrics,
-    reading: Reading,
+    strokes: Strokes,
 ) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
@@ -369,63 +507,135 @@ fn paint(
                 width + 2. * BORDER,
                 height + 2. * BORDER,
             );
-            paint_expanded(window, Frame::expanded(plate), scene, reading);
+            paint_expanded(window, Frame::expanded(plate), scene, strokes);
         }
-        Density::Tab => paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, reading),
+        Density::Tab => paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, strokes),
     }
 }
 
-/// The expanded plate: the six-stop route in the dye, its stops and the marker
-/// that travels them, then the station sign ahead of the host (PRD §46).
-fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading) {
+/// The expanded plate, in the Atlas's painting order: the `stopIcon`, the
+/// route, the six ringed stops and the ringed marker.
+fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, strokes: Strokes) {
+    paint_sign(window, &frame, scene, SIGN, strokes);
     stroke_sheet(
         window,
         &frame,
         &route(scene.form),
-        reading.mark,
-        ROUTE_STROKE * frame.ux,
+        strokes.accent,
+        ROUTE_STROKE * frame.u,
     );
     for stop in stops(scene.form) {
-        fill_disc(window, &frame, stop, STOP_RADIUS, reading.mark);
+        ringed_disc(
+            window,
+            &frame,
+            stop,
+            STOP_RADIUS,
+            strokes.light,
+            strokes.deep,
+            STOP_STROKE * frame.u,
+        );
     }
-    // The marker: a ring of the dye with the plate's ground inside it, so it
-    // reads over the route and over a stop alike.
-    fill_disc(window, &frame, scene.marker, MARKER_RADIUS, reading.mark);
-    fill_disc(window, &frame, scene.marker, MARKER_HOLE, reading.ground);
-    paint_sign(window, &frame, scene, SIGN, reading);
+    if let Some(marker) = scene.marker {
+        ringed_disc(
+            window,
+            &frame,
+            marker,
+            MARKER_RADIUS,
+            strokes.marker,
+            strokes.deep,
+            MARKER_STROKE * frame.u,
+        );
+    }
 }
 
-/// The folded tab's directional sign alone at radius 13: `C`'s housing, the
-/// inner ring `C` = 3 preserves and `F`'s arrow, and no route and no clock (PRD
-/// §46).
-fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading) {
-    paint_sign(window, &frame, scene, TAB_SIGN, reading);
+/// The folded tab's mini `stopIcon(14, 14, 13)` alone, and no route, stops,
+/// marker or clock.
+fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, strokes: Strokes) {
+    paint_sign(window, &frame, scene, TAB_SIGN, strokes);
 }
 
-/// One station sign: `C`'s housing in the dye, the `C` 3 inner ring and `F`'s
-/// arrow in the ink contrast picks over that dye (PRD §46).
-fn paint_sign(window: &mut Window, frame: &Frame, scene: &Scene, sign: Sign, reading: Reading) {
-    let ink = arrow_ink(reading);
-    match housing(scene.cut, sign.centre, sign.radius) {
-        Housing::Disc { centre, radius } => fill_disc(window, frame, centre, radius, reading.mark),
-        Housing::Square { centre, radius } => {
-            fill_sheet(window, frame, &square(centre, radius), reading.mark);
-        }
-        Housing::Diamond { centre, radius } => {
-            fill_sheet(window, frame, &diamond(centre, radius), reading.mark);
-        }
-    }
+/// One `stopIcon`: `C`'s housing in the accent, the `C` = 3 paper ring and the
+/// `F`-turned arrow in the arrow ink.
+fn paint_sign(window: &mut Window, frame: &Frame, scene: &Scene, sign: Sign, strokes: Strokes) {
+    fill_sheet(
+        window,
+        frame,
+        &hub(scene.cut, sign.centre, sign.radius),
+        strokes.accent,
+    );
     if ring(scene.cut) {
         stroke_disc(
             window,
             frame,
             sign.centre,
-            sign.ring,
-            ink,
-            RING_STROKE * frame.ux,
+            sign.radius * RING_RADIUS,
+            strokes.deep,
+            sign.radius * RING_STROKE * frame.u,
         );
     }
-    for stroke in placed_strokes(direction(scene.form), sign.centre, sign.reach) {
-        stroke_sheet(window, frame, &stroke, ink, sign.stroke * frame.ux);
+    fill_sheet(
+        window,
+        frame,
+        &arrow(sign.centre, sign.radius, scene.form),
+        strokes.arrow,
+    );
+}
+
+/// The ordinal shaped in the app's own text system at `size`.
+fn shape(window: &Window, font: &Font, text: &str, size: f32) -> ShapedLine {
+    window.text_system().shape_line(
+        SharedString::from(text.to_owned()),
+        px(size),
+        &[TextRun {
+            len: text.len(),
+            font: font.clone(),
+            color: rgb(0xffffff).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        }],
+        None,
+    )
+}
+
+/// Paints the ordinal left-aligned in its box, scaled only as far as the
+/// Atlas's [`ORDINAL_MAX_WIDTH`](super::ORDINAL_MAX_WIDTH) needs (AX-02).
+fn paint_ordinal(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    text: &str,
+    font: &Font,
+    natural: f32,
+    colour: u32,
+) {
+    if text.is_empty() || natural <= 0. {
+        return;
+    }
+    let line = shape(&*window, font, text, natural);
+    let width = line.width().as_f32();
+    let scale = ordinal_fit(width);
+    let fitted = natural * scale;
+    if fitted <= 0. || width <= 0. {
+        return;
+    }
+    let left = f32::from(bounds.origin.x);
+    let ascent = line.ascent.as_f32() * scale;
+    let descent = line.descent.as_f32() * scale;
+    let baseline = f32::from(bounds.origin.y) + (natural - ascent - descent) / 2. + ascent;
+    let colour = rgb(colour).into();
+    for run in &line.runs {
+        for glyph in &run.glyphs {
+            if glyph.is_emoji {
+                continue;
+            }
+            let x = left + glyph.position.x.as_f32() * scale;
+            let _ = window.paint_glyph(
+                point(px(x), px(baseline)),
+                run.font_id,
+                glyph.id,
+                px(fitted),
+                colour,
+            );
+        }
     }
 }
