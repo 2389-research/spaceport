@@ -784,13 +784,13 @@ fn the_primitive_bound_covers_every_plate() {
 
 #[test]
 fn tracker_is_style_thirty_nine_and_pins_the_sibling_fallbacks() {
-    // Treatment 39 is Tracker; 36 is WindowShade, 37 and 38 fall back to
-    // Callsign, 40 is Pinstripe and 41 through 75 remain Callsign until their
-    // studies land.
+    // Treatment 39 is Tracker; 36 is WindowShade, 38 is Workbench, 37 falls
+    // back to Callsign, 40 is Pinstripe and 41 through 75 remain Callsign until
+    // their studies land.
     assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
     assert_eq!(Style::of(Treatment::new(41).unwrap()), Style::Callsign);
-    assert_eq!(Style::of(Treatment::new(38).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(38).unwrap()), Style::Workbench);
     assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);

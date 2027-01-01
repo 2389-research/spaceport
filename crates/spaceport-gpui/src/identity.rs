@@ -228,6 +228,13 @@
 //!   light that blinks at 4 rad/s; its folded tab is a rolled-up title strip
 //!   with a leading icon, a centred title capped at 107 units and a trailing
 //!   shade square.
+//! - [`workbench`] is treatment 38's drawing (D3.38, Atlas `vintageArt`
+//!   `i = 2`): a 378 × 106 px AmigaOS 1.3 blue drawer with a thick two-tone
+//!   white frame, pale title rail, left gadget well, two depth gadgets and a
+//!   right-hand vertical scroller, the primary desktop object at 2.4×, the
+//!   double-height host, the small UNIT line and an eight-segment busy wheel
+//!   turning at 2 rad/s; its folded tab is the white mini strip with a leading
+//!   26 px object box, a dark title column and the paired trailing gadget.
 //! - [`tracker`] is treatment 39's drawing (D4.39, Atlas `vintageArt` `i = 3`):
 //!   a 326 × 100 px BeOS plate whose asymmetric dyed tab carries the host, a
 //!   beveled depth square and a stepped depth gadget above a wider recessed
@@ -249,6 +256,12 @@
 //!   icon selected by `C` and `F` and a violet pointer that bobs at 2 rad/s;
 //!   its folded tab is the shared strip with the raised system button, a mini
 //!   icon, a right title button and the compact line capped at 115 units.
+//! - [`photon`] is treatment 43's drawing (D4.43, Atlas `vintageArt` `i = 7`):
+//!   a 374 × 106 px QNX Neutrino console with a three-stop gradient header, a
+//!   recessed host field, three round title controls and a shade bar, a
+//!   nine-cell World View Workplace map wired by `E = F + 5C`, eight
+//!   independent activity bars, and the folded tab's 20 px wired grid and
+//!   shared line.
 //! - [`inspector`] is treatment 44's drawing (Atlas `vintageArt` `i = 8`): a
 //!   345 × 98 px NeXTSTEP inspector with a black panel, an 80 × 80 application
 //!   tile carrying the desktop icon, a close box, a grey right recess, a white
@@ -397,6 +410,10 @@ pub(crate) mod permutation;
 /// Treatment 25's phase portrait: the scope, graticule, phase curve and moving
 /// point, and the folded tab's curve (#1953).
 pub(crate) mod phaseportrait;
+/// Treatment 43's Photon: the gradient QNX console, recessed host field,
+/// nine-cell Workplace map, controls, activity bars and folded wired grid
+/// (#2026).
+pub(crate) mod photon;
 /// Treatment 40's Pinstripe: the pinstriped sheet, the title ramp, the glass
 /// lamps, the bead housing and arrangements, and the moving barber pole
 /// (#2023).
@@ -460,6 +477,9 @@ pub(crate) mod waybill;
 /// raised sheet, desktop icon, folder panel and blinking activity light
 /// (#2019).
 pub(crate) mod windowshade;
+/// Treatment 38's Workbench: the AmigaOS 1.3 drawer, frame, rail, gadgets,
+/// scroller, primary object, host, UNIT line and busy wheel (#2021).
+pub(crate) mod workbench;
 /// Treatment 42's Workplace: the OS/2 Warp 3 notebook page, its violet title
 /// bar, index tabs, binding and desktop icon, and the folded tab's raised
 /// system button (#2025).

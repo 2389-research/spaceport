@@ -153,10 +153,15 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             windowshade::host_size(inputs.text_size),
             windowshade::HOST_MAX_WIDTH,
         )),
+        Style::Workbench => Some((
+            workbench::host_size(inputs.text_size),
+            workbench::HOST_MAX_WIDTH,
+        )),
         Style::Tracker => Some((
             tracker::host_size(inputs.text_size),
             tracker::HOST_MAX_WIDTH,
         )),
+        Style::Photon => Some((photon::host_size(inputs.text_size), photon::HOST_MAX_WIDTH)),
         Style::Pinstripe => Some((
             pinstripe::host_size(inputs.text_size),
             pinstripe::HOST_MAX_WIDTH,
@@ -176,22 +181,28 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// The room a folded tab leaves its line, and the extra trailing reservation
 /// past `2 · inset + mark + mark_gap`: WindowShade reserves its trailing shade
 /// square (17 px plus a 5 px gap) and caps its centred title at the Atlas 107
-/// units, Tracker reserves its trailing depth gadget (23 units) and caps its
-/// centred line at the Atlas 121 units, Pinstripe reserves its 7-unit Atlas
-/// right margin and caps the title at the Atlas 119 units, Workplace reserves
-/// its right title button (21 px) and caps its centred title at the Atlas 115
-/// units, and Inspector reserves its 16 px close box and caps its centred title
-/// at the Atlas 123 units, so a line never touches either control; every other
-/// style keeps the full room and no extra reservation.
+/// units, Workbench reserves its trailing 22 × 24 gadget (20 px past the
+/// reserved right inset), Tracker reserves its trailing depth gadget (23 units)
+/// and caps its centred line at the Atlas 121 units, Photon reserves its
+/// trailing control (14 px) and caps its centred title at the Atlas 112 units,
+/// Pinstripe reserves its 7-unit Atlas right margin and caps the title at the
+/// Atlas 119 units, Workplace reserves its right title button (21 px) and caps
+/// its centred title at the Atlas 115 units, and Inspector reserves its 16 px
+/// close box and caps its centred title at the Atlas 123 units, so no line
+/// touches either control or margin; every other style keeps the full room and
+/// no extra reservation.
 ///
 /// The room is what the painter's `tab_title_box` actually draws: the base
 /// minus the reservation, capped at the title maximum. Subtracting it only
 /// afterwards would fit text into the margin the painter never draws in.
+/// Workbench's Atlas mini sets no title maximum, so its cap is infinite.
 pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
     let (max_title, trail) = match style {
         Style::WindowShade => (windowshade::TAB_TITLE_MAX, windowshade::TAB_TRAIL),
+        Style::Workbench => (f32::INFINITY, workbench::TAB_TRAIL),
         Style::Tracker => (tracker::TAB_TITLE_MAX, tracker::TAB_TRAIL),
+        Style::Photon => (photon::TAB_TITLE_MAX, photon::TAB_TRAIL),
         Style::Pinstripe => (pinstripe::TAB_TITLE_MAX, pinstripe::TAB_TRAIL),
         Style::Workplace => (workplace::TAB_TITLE_MAX, workplace::TAB_TRAIL),
         Style::Inspector => (inspector::TAB_TITLE_MAX, inspector::TAB_TRAIL),

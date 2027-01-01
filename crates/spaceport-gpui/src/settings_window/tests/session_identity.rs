@@ -35,6 +35,7 @@ mod international;
 mod palace;
 mod patchbay;
 mod phaseportrait;
+mod photon;
 mod pinstripe;
 mod primary;
 mod rasterrush;
@@ -46,6 +47,7 @@ mod truss;
 mod twopass;
 mod waterfall;
 mod windowshade;
+mod workbench;
 mod workplace;
 
 pub(crate) use support::*;

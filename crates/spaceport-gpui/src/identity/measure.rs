@@ -59,6 +59,7 @@ use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
+use super::photon;
 use super::pinstripe;
 use super::primary;
 use super::punchcard;
@@ -74,6 +75,7 @@ use super::twopass;
 use super::waterfall;
 use super::waybill;
 use super::windowshade;
+use super::workbench;
 use super::workplace;
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
@@ -571,8 +573,14 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::WindowShade {
         return windowshade::plate_height(text_size);
     }
+    if style == Style::Workbench {
+        return workbench::plate_height(text_size);
+    }
     if style == Style::Tracker {
         return tracker::plate_height(text_size);
+    }
+    if style == Style::Photon {
+        return photon::plate_height(text_size);
     }
     if style == Style::Pinstripe {
         return pinstripe::plate_height(text_size);
@@ -685,8 +693,20 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// or Inspector's 345 × 98 plate and 25 × 26 tile box, which stay on the
 /// physical left in every locale (PRD §27–§55).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
+    let mask = mask_of(&display, metrics, rect, text_size);
+    Placement {
+        display,
+        mask,
+        rect,
+    }
+}
+
+/// The box the badge's art is clipped to for `display` on `rect`: the same
+/// per-treatment choices [`placed`] documents, split out so neither function
+/// grows past the line ceiling as the treatments land.
+fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> Rect {
     let style = Style::of(display.commit.art.treatment);
-    let mask = match (style, display.density) {
+    match (style, display.density) {
         (Style::Waybill, Density::Expanded) => {
             waybill::symbol_box(rect, metrics, text_size, display.rtl)
         }
@@ -755,8 +775,12 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::WindowShade, Density::Expanded) => windowshade::art_box(rect),
         (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
+        (Style::Workbench, Density::Expanded) => workbench::art_box(rect),
+        (Style::Workbench, Density::Tab) => workbench::tab_box(rect, metrics),
         (Style::Tracker, Density::Expanded) => tracker::art_box(rect),
         (Style::Tracker, Density::Tab) => tracker::tab_box(rect, metrics),
+        (Style::Photon, Density::Expanded) => photon::art_box(rect),
+        (Style::Photon, Density::Tab) => photon::tab_box(rect, metrics),
         (Style::Pinstripe, Density::Expanded) => pinstripe::art_box(rect),
         (Style::Pinstripe, Density::Tab) => pinstripe::tab_box(rect, metrics),
         (Style::Workplace, Density::Expanded) => workplace::art_box(rect),
@@ -778,11 +802,6 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
             let top = rect.top + (metrics.height - metrics.mark) / 2.;
             Rect::new(lead, top, metrics.mark, metrics.mark)
         }
-    };
-    Placement {
-        display,
-        mask,
-        rect,
     }
 }
 

@@ -423,7 +423,9 @@ fn the_host_goes_when_even_a_fragment_of_it_cannot_fit() {
 fn a_narrow_folded_tab_fits_its_line_inside_the_painted_title_column() {
     let treatments = [
         crate::identity::windowshade::TREATMENT,
+        crate::identity::workbench::TREATMENT,
         crate::identity::tracker::TREATMENT,
+        crate::identity::photon::TREATMENT,
         crate::identity::pinstripe::TREATMENT,
         crate::identity::workplace::TREATMENT,
         crate::identity::inspector::TREATMENT,
@@ -451,8 +453,14 @@ fn a_narrow_folded_tab_fits_its_line_inside_the_painted_title_column() {
                 crate::identity::windowshade::TREATMENT => {
                     crate::identity::windowshade::tab_title_box(painted)
                 }
+                crate::identity::workbench::TREATMENT => {
+                    crate::identity::workbench::tab_title_box(painted)
+                }
                 crate::identity::tracker::TREATMENT => {
                     crate::identity::tracker::tab_title_box(painted)
+                }
+                crate::identity::photon::TREATMENT => {
+                    crate::identity::photon::tab_title_box(painted)
                 }
                 crate::identity::pinstripe::TREATMENT => {
                     crate::identity::pinstripe::tab_title_box(painted)
