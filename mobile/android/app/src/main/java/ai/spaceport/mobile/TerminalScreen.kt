@@ -6,10 +6,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -18,6 +21,7 @@ import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.Toast
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import uniffi.spaceport_mobile.InputTarget
@@ -33,7 +37,11 @@ internal class TerminalScreen(
 ) : LinearLayout(activity) {
     private val executor = Executors.newFixedThreadPool(2)
     private val preferences = TerminalPreferences(activity)
-    private val surface = TerminalSurface(context, ::route, ::resize, ::claimSize, ::holdMenu, ::confirmLink, preferences.textSize)
+    private val surface = TerminalSurface(context, ::route, ::resize, ::claimSize, ::holdMenu, ::confirmLink, preferences.textSize) { images[it] }
+    private val decoder = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val images: TerminalImages<Bitmap> = TerminalImages(decoder, Executor { main.post(it) },
+        TerminalImageDecoder::decode, { it.allocationByteCount.toLong() }, { surface.postInvalidateOnAnimation() })
     private var linkDialog: AlertDialog? = null
     private val draft = TerminalDraftDialog(activity, connection, executor, ::restoreKeyboard)
     private val history = TerminalHistoryDialog(activity, connection, executor, ::restoreKeyboard)
@@ -183,6 +191,8 @@ internal class TerminalScreen(
         compose.isEnabled = target != null
         if (target != surface.target) linkDialog?.dismiss()
         surface.update(view?.terminal, target)
+        val session = view?.let(connection::sessionFor)
+        images.receive(view?.terminal?.images.orEmpty(), session?.let { it::terminalImage })
         history.update(target)
         draft.update(target)
         resize()
@@ -245,6 +255,8 @@ internal class TerminalScreen(
         linkDialog?.dismiss()
         draft.dispose()
         surface.update(null, null)
+        images.receive(emptyList(), null)
+        decoder.shutdownNow()
         executor.shutdownNow()
     }
 }

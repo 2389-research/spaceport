@@ -1,8 +1,9 @@
-// ABOUTME: Draws Herdr cells and routes gestures and hardware keys to the selected terminal.
+// ABOUTME: Draws Herdr cells and images, and routes gestures and hardware keys to the selected terminal.
 // ABOUTME: Shares one geometry for drawing, wheel coordinates and viewport negotiation.
 package ai.spaceport.mobile
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -34,6 +35,7 @@ internal class TerminalSurface(
     private val onHold: (row: Int) -> Unit,
     private val onLink: (String) -> Unit,
     fontSize: Int,
+    private val picture: (serial: ULong) -> Bitmap?,
 ) : View(context) {
     var target: InputTarget? = null
         private set
@@ -44,6 +46,7 @@ internal class TerminalSurface(
         private set
     var onModifierUsed: () -> Unit = {}
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val pointSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSize.toFloat(), resources.displayMetrics)
     private val cellWidth = ceil(paint.apply { textSize = pointSize }.measureText("M"))
     private val cellHeight = ceil(paint.fontSpacing)
@@ -284,6 +287,8 @@ internal class TerminalSurface(
             paint.color = terminalColor(if (reversed) cell.fg else cell.bg, reversed)
             canvas.drawRect(x, y, x + w, y + h, paint)
         }
+        // Kitty puts a negative layer behind text and any other in front.
+        drawImages(canvas, grid, w, h) { it < 0 }
         for (i in 0 until limit) {
             val cell = grid.cells[i]
             val mod = cell.modifier.toInt()
@@ -300,6 +305,7 @@ internal class TerminalSurface(
             if (mod and 8 != 0) canvas.drawRect(x, y + h - 1, x + w, y + h, paint)
             if (mod and 256 != 0) canvas.drawRect(x, y + h / 2, x + w, y + h / 2 + 1, paint)
         }
+        drawImages(canvas, grid, w, h) { it >= 0 }
         val col = grid.cursorX?.toInt() ?: return
         val row = grid.cursorY?.toInt() ?: return
         if (col >= cols || row >= rows) return
@@ -316,6 +322,19 @@ internal class TerminalSurface(
             paint.isUnderlineText = true
             canvas.drawText(marked, col * w, row * h + baseline, paint)
             paint.isUnderlineText = false
+        }
+    }
+
+    private inline fun drawImages(canvas: Canvas, grid: MobileTerminal, w: Float, h: Float, layer: (Int) -> Boolean) {
+        for (placement in grid.images) {
+            if (!layer(placement.z)) continue
+            val bitmap = picture(placement.serial) ?: continue
+            val frame = placement.frame(w, h)
+            canvas.save()
+            canvas.clipRect(0f, 0f, grid.width.toInt() * w, grid.height.toInt() * h)
+            canvas.clipRect(frame.visible)
+            canvas.drawBitmap(bitmap, null, frame.whole, picturePaint)
+            canvas.restore()
         }
     }
 

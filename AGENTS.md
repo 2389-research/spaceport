@@ -37,9 +37,11 @@ Only explicit disposable test fixtures may launch a test server.
   `.github/workflows/ios-pr-tests.yml` and failure locations in `scripts/ios-failure-lines.py`.
   Run VibesAgentStatusTests for the idle age bands in `mobile/apple/Sources/HomeAgent.swift`.
 - For mobile toolbar keys and links, run `./mobile/android/gradlew -p mobile/android :app:testDebugUnitTest`.
-  This covers `TerminalKeys.kt` and `TerminalLink.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
+  This covers `TerminalKeys.kt`, `TerminalLink.kt` and the loading, retry and memory rules in `TerminalImages.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
   LiveTerminalTest fixture in `mobile/README.md` for `TerminalScreen.kt` and `TerminalSurface.kt`.
   The JVM suite also checks Briefing retries in `BriefingVisit.kt` and `BriefingRosterScreen.kt` through BriefingShortcutTest.
+  On a device or emulator, run TerminalImageDrawingTest for decoding in `TerminalImages.kt` and layers in `TerminalSurface.kt`.
+  With the disposable SSH fixture, run LiveTerminalImageTest for images in a pane, and again with `herdrImagePopup=true` in a popup.
   On a fresh emulator, run RetainedDraftSceneTest with `disposableDraftScene=true` to check Cancel in `DraftLossAsk.kt`.
   On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
   Run TerminalImagesTests for image decoding limits and placement in `TerminalImages.swift`.

@@ -155,6 +155,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             workbench::host_size(inputs.text_size),
             workbench::HOST_MAX_WIDTH,
         )),
+        Style::Pinstripe => Some((
+            pinstripe::host_size(inputs.text_size),
+            pinstripe::HOST_MAX_WIDTH,
+        )),
         _ => None,
     }
 }
@@ -163,8 +167,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// past `2 · inset + mark + mark_gap`: WindowShade reserves its trailing shade
 /// square (17 px plus a 5 px gap) and caps its centred title at the Atlas 107
 /// units, Workbench reserves its trailing 22 × 24 gadget (20 px past the
-/// reserved right inset), so neither line touches the controls; every other
-/// style keeps the full room and no extra reservation.
+/// reserved right inset) and Pinstripe reserves its 7-unit Atlas right margin
+/// and caps the title at the Atlas 119 units, so no line touches either
+/// control or margin; every other style keeps the full room and no extra
+/// reservation.
 pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
     match style {
@@ -173,6 +179,10 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
             windowshade::TAB_TRAIL,
         ),
         Style::Workbench => ((base - workbench::TAB_TRAIL).max(0.), workbench::TAB_TRAIL),
+        Style::Pinstripe => (
+            base.clamp(0., pinstripe::TAB_TITLE_MAX),
+            pinstripe::TAB_TRAIL,
+        ),
         _ => (base, 0.),
     }
 }

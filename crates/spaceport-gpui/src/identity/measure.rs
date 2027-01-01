@@ -58,6 +58,7 @@ use super::palace;
 use super::patchbay;
 use super::pennant;
 use super::phaseportrait;
+use super::pinstripe;
 use super::primary;
 use super::punchcard;
 use super::rasterrush;
@@ -569,6 +570,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::Workbench {
         return workbench::plate_height(text_size);
     }
+    if style == Style::Pinstripe {
+        return pinstripe::plate_height(text_size);
+    }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
     }
@@ -742,6 +746,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
         (Style::Workbench, Density::Expanded) => workbench::art_box(rect),
         (Style::Workbench, Density::Tab) => workbench::tab_box(rect, metrics),
+        (Style::Pinstripe, Density::Expanded) => pinstripe::art_box(rect),
+        (Style::Pinstripe, Density::Tab) => pinstripe::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),

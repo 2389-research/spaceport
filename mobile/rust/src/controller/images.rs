@@ -47,6 +47,7 @@ impl MobileSession {
 
     /// The bytes behind a placement's serial while it is still on screen.
     pub fn terminal_image(&self, serial: u64) -> Option<MobileImage> {
-        lock(&self.projection).image(serial)
+        let copy = lock(&self.projection).image(serial)?;
+        Some(copy())
     }
 }
