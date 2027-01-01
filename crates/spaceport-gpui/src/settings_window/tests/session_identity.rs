@@ -42,10 +42,12 @@ mod rasterrush;
 mod rosewindow;
 mod sprite;
 mod support;
+mod tracker;
 mod truss;
 mod twopass;
 mod waterfall;
 mod windowshade;
+mod workbench;
 mod workplace;
 
 pub(crate) use support::*;
