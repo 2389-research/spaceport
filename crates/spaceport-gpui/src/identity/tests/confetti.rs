@@ -275,49 +275,6 @@ fn the_volume_ink_row_pins_the_study_stops() {
 }
 
 #[test]
-fn the_confetti_lead_and_trail_pin_the_centred_text_column() {
-    // One column: the Atlas project maximum 219 px centred at x = 178, leaving
-    // 68.5 px lead and 78.5 px trail on the 366 px plate.
-    assert_eq!(confetti::TEXT_CENTRE_X, 178.);
-    assert_eq!(confetti::TEXT_COLUMN_WIDTH, 219.);
-    assert_eq!(confetti::TEXT_LEAD, 68.5);
-    assert_eq!(confetti::TEXT_TRAIL, 78.5);
-    assert_eq!(
-        confetti::TEXT_LEAD + confetti::TEXT_COLUMN_WIDTH + confetti::TEXT_TRAIL,
-        confetti::PLATE_WIDTH
-    );
-    // The 219 px column sits 4.5 px inside the 228-unit label face each side.
-    assert_eq!(confetti::LABEL_FACE_WIDTH, 228.);
-    assert_eq!(
-        (confetti::LABEL_FACE_WIDTH - confetti::TEXT_COLUMN_WIDTH) / 2.,
-        4.5
-    );
-    // The word column is the 1.9375× project line, the gap and the 12 px body.
-    let column = confetti::column_height(TEXT_SIZE);
-    assert!((column - 41.25).abs() < 1e-4, "{column}");
-    // The standard 105 px plate holds it inside the tilted face's band, with
-    // 2 px spare; the plate grows only when the face no longer holds the
-    // column and the tilt's rise (AX-02).
-    assert_eq!(confetti::expanded_height(column), 105.);
-    assert!(
-        confetti::label_band(105.) >= column + 2. * confetti::LABEL_V_PAD - 1e-3,
-        "{}",
-        confetti::label_band(105.)
-    );
-    let big = TEXT_SIZE * 2.;
-    let grown_column = confetti::column_height(big);
-    let grown = confetti::expanded_height(grown_column);
-    assert!(grown > 105., "{grown}");
-    assert!(
-        (confetti::label_band(grown) - grown_column).abs() < 1e-3,
-        "{} against {grown_column}",
-        confetti::label_band(grown)
-    );
-    // The tilt's rise is 219 · .035 across the column.
-    assert!((confetti::LABEL_TILT_RISE - 219. * 0.035).abs() < 1e-4);
-}
-
-#[test]
 fn the_folded_tab_keeps_the_atlas_mini_box_and_square_corners() {
     let tab = confetti::TAB;
     assert_eq!(tab.width, 148.);

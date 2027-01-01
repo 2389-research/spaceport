@@ -32,8 +32,8 @@
 //! mini does): `case 3: confetti(14, 14, 11)`, with the Atlas mini's square
 //! corners (`.folio.mini:is(.t15,.t16,.t17,.t18,.t22,.t31,.t33) {
 //! border-radius: 0 }`) and the app's 8 px leading inset and 32 px tall,
-//! 148..240 wide tab. No rail, dots, disc, lines, label or zigzag are drawn
-//! there.
+//! 112..240 wide (148 by default) tab. No rail, dots, disc, lines, label or
+//! zigzag are drawn there.
 //!
 //! `confetti(x, y, r)` is the same for both densities: `C = 1` draws the
 //! `2r × 2r` square in `B`; `C = 2` three 3-unit ink lines `2r` long at
@@ -48,9 +48,10 @@
 //!
 //! Inks follow the Atlas `volumeInk` for `k = 18`: the row is `#ffb5cf
 //! #161426 #16c9ba #7346db #ffe63b` (paper, ink, a, b, y) and `dark =
-//! lum(#ffb5cf) < .32` is false, so the study is light and `light = D =
-//! P`, `deep = D = F`. In Full colour `P = mix(#ffb5cf, dye, .18)`, `F =
-//! mix(#161426, dye, .11)`, `A = mix(soft, #16c9ba, .14)`, `B = mix(soft,
+//! lum(#ffb5cf) < .32` is false, so the study is light: `light = L = P`
+//! and `deep = D = F`. In Full colour `P = mix(#ffb5cf, dye, .18)`, `F =
+//! mix(#161426, dye, .11)`, `A = mix(dye, #16c9ba, .14)` (the Atlas
+//! `dark ? soft : dye` takes the dye on a light study), `B = mix(soft,
 //! #7346db, .22)` and `Y = mix(contour, #ffe63b, .45)`, where `soft = mix(dye,
 //! white, .52)` and `contour` is the reading's second ink (as Flyback's
 //! `accent_ink`). Each study stop is mapped through `mode_stop` into Mono's
@@ -73,10 +74,11 @@
 //!   ([`rim_width`] units, clipped to `C = 2`'s bars) where the Atlas pair
 //!   genuinely fails [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST). The
 //!   other forms keep their accent fill inside the ink contour; the pastel
-//!   stops `A` and `B` are painted as the branch draws them, and `Y` is held
-//!   to clear `F` where a tint ramp collapses the two (the dots and inner
-//!   square). The reading's edge answers the paper or the page, as a pastel
-//!   paper on a dark page cannot take one pole clearing both;
+//!   stops `A` and `B` are painted as the branch draws them, and `Y` takes
+//!   the graphic floor against the ink `F` whose dots and inner square stand
+//!   on it (the floor only moves a `Y` that fails, as a tint ramp can leave
+//!   it). The reading's edge answers at least one side at the graphic floor,
+//!   as a pastel paper on a dark page leaves no grey clearing both;
 //! - the Atlas's `name` is the model's `display.project`; its `detail` is
 //!   the model's own host line parts (host, ordinal and code) rather than
 //!   `host + '  #' + num`. One 219 px column — the Atlas project maximum —
@@ -250,10 +252,6 @@ pub(crate) const LABEL_SLABS: [(f32, f32, f32, f32); 3] = [
 ];
 pub(crate) const LABEL_FACE_WIDTH: f32 = 228.;
 pub(crate) const LABEL_FACE_HEIGHT: f32 = 70.;
-
-/// The label tilt's vertical rise across the 219 px column: `219 ·
-/// sin(.035)`, which the scaled face must hold as well as the column (AX-02).
-pub(crate) const LABEL_TILT_RISE: f32 = TEXT_COLUMN_WIDTH * 0.035;
 
 /// The far end's zigzag: seven explicit Atlas points, stroked 5 units wide in
 /// `Y`.
@@ -733,9 +731,10 @@ pub(crate) fn ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
     palette::blend(mode_stop(STUDY_INK, mode, hue), reading.mark, INK_DYE_SHARE)
 }
 
-/// The Atlas accent `A`: `mix(soft, mode_stop(#16c9ba), .14)`.
+/// The Atlas accent `A`: `mix(dark ? soft : dye, mode_stop(#16c9ba), .14)`,
+/// which is `mix(dye, …)` on this light study (`dark = false`).
 pub(crate) fn accent(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
-    palette::blend(soft(reading), mode_stop(STUDY_A, mode, hue), A_SHARE)
+    palette::blend(reading.mark, mode_stop(STUDY_A, mode, hue), A_SHARE)
 }
 
 /// The Atlas companion `B`: `mix(soft, mode_stop(#7346db), .22)`, the `C = 1`
@@ -746,9 +745,9 @@ pub(crate) fn companion(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
 
 /// The Atlas yellow `Y`: `mix(contour, mode_stop(#ffe63b), .45)`, the rail,
 /// the zigzag and the nested squares' inner face, held to the graphic floor
-/// against the ink `F` whose dots and inner square stand on it (AX-02). A
-/// tint ramp that collapses `Y` near `F` would otherwise merge the dot field;
-/// a `Y` that already clears is left at the Atlas mix.
+/// against the ink `F` whose dots and inner square stand on it (AX-02). The
+/// floor is applied to the Atlas mix and only moves a colour that fails it,
+/// which a tint ramp can leave near `F`.
 pub(crate) fn third(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
     let atlas = palette::blend(reading.contour, mode_stop(STUDY_Y, mode, hue), Y_SHARE);
     ink_on_chrome(
@@ -839,19 +838,28 @@ pub(crate) fn column_height(text_size: f32) -> f32 {
     PROJECT_SCALE * text_size + text_size + EXPANDED.gap
 }
 
-/// The printed room of the label's paper face at `plate_height`: its 70-unit
-/// height after the expanded frame's y-scale, less the tilt's rise across the
-/// column, less [`LABEL_V_PAD`] above and below (AX-02).
+/// The vertical band the tilted label face leaves an axis-aligned column
+/// [`TEXT_COLUMN_WIDTH`] wide, in the canvas's own units: the face's 70-unit
+/// height less the tilt's rise across the column (`219 · sin|tilt|`), divided
+/// by `cos|tilt|`, so the whole column stays inside the rotated face at any
+/// y-scale.
+pub(crate) fn label_band_canvas() -> f32 {
+    let (sin, cos) = LABEL_TILT.abs().sin_cos();
+    (LABEL_FACE_HEIGHT - TEXT_COLUMN_WIDTH * sin) / cos
+}
+
+/// The printed room of the label's paper face at `plate_height`: the tilted
+/// band after the expanded frame's y-scale, less [`LABEL_V_PAD`] above and
+/// below in plate pixels (AX-02).
 pub(crate) fn label_band(plate_height: f32) -> f32 {
-    LABEL_FACE_HEIGHT * plate_height / CANVAS_HEIGHT - LABEL_TILT_RISE - 2. * LABEL_V_PAD
+    label_band_canvas() * plate_height / CANVAS_HEIGHT - 2. * LABEL_V_PAD
 }
 
 /// The expanded plate's height for a word column `column_height` tall: the
-/// standard 105 unless the scaled paper face cannot hold the column and the
-/// tilt's rise with [`LABEL_V_PAD`] to spare (AX-02).
+/// standard 105 unless the scaled paper face cannot hold the column with
+/// [`LABEL_V_PAD`] to spare (AX-02).
 pub(crate) fn expanded_height(column_height: f32) -> f32 {
-    let needed =
-        (column_height + LABEL_TILT_RISE + 2. * LABEL_V_PAD) * CANVAS_HEIGHT / LABEL_FACE_HEIGHT;
+    let needed = (column_height + 2. * LABEL_V_PAD) * CANVAS_HEIGHT / label_band_canvas();
     PLATE_HEIGHT.max(needed)
 }
 

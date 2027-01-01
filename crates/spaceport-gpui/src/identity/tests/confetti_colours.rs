@@ -98,7 +98,7 @@ fn the_inks_take_the_volume_ink_and_follow_the_colour_mode() {
             assert_eq!(
                 confetti::accent(reading, mode, hue),
                 palette::blend(
-                    soft,
+                    reading.mark,
                     confetti::mode_stop(confetti::STUDY_A, mode, hue),
                     0.14
                 )
@@ -291,12 +291,13 @@ fn check_reading(reading: Reading, mode: ColorMode, hue: u32, theme: &Theme, lab
     }
     // The plate's edge is the boundary between the light study paper and the
     // page behind it. A pastel paper around 0.42–0.54 luminance on a dark page
-    // cannot take one pole that clears both sides (Contact Sheet's exception in
+    // leaves no grey that clears both sides (Contact Sheet's exception in
     // reverse), so the edge answers at least one side at the graphic floor.
     assert!(
         ratio(reading.edge, reading.ground) >= palette::GRAPHIC_CONTRAST
             || ratio(reading.edge, theme.background) >= palette::GRAPHIC_CONTRAST,
-        "{label}: the edge lines neither the paper ({:06x}) nor the page ({:06x})",
+        "{label}: the edge ({:06x}) lines neither the paper ({:06x}) nor the page ({:06x})",
+        reading.edge,
         reading.ground,
         theme.background
     );

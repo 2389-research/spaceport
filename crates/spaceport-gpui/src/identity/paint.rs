@@ -286,7 +286,8 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// pale stock (PRD §40; the Atlas `newInk` `dark` is false for `k = 14` in
 /// both themes); Primary always draws its pale study (PRD §41); Broadside
 /// always draws its pale printed stock (PRD §43); Confetti draws its light
-/// paper field and Full-colour parity pastel in both themes (PRD §44); Afterimage always draws its lightly
+/// paper field and Full-colour parity pastel in both themes (PRD §44);
+/// Afterimage always draws its lightly
 /// dyed paper (PRD §45); Patchbay always draws its pale plate (PRD §49); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of
 /// the interface (PRD §36: Ex Libris draws on book paper in a light theme and

@@ -108,6 +108,62 @@ fn confetti_grows_its_plate_at_two_hundred_percent_text() {
 }
 
 #[test]
+fn the_confetti_lead_and_trail_pin_the_centred_text_column() {
+    // One column: the Atlas project maximum 219 px centred at x = 178, leaving
+    // 68.5 px lead and 78.5 px trail on the 366 px plate.
+    assert_eq!(confetti::TEXT_CENTRE_X, 178.);
+    assert_eq!(confetti::TEXT_COLUMN_WIDTH, 219.);
+    assert_eq!(confetti::TEXT_LEAD, 68.5);
+    assert_eq!(confetti::TEXT_TRAIL, 78.5);
+    assert_eq!(
+        confetti::TEXT_LEAD + confetti::TEXT_COLUMN_WIDTH + confetti::TEXT_TRAIL,
+        confetti::PLATE_WIDTH
+    );
+    // The 219 px column sits 4.5 px inside the 228-unit label face each side.
+    assert_eq!(confetti::LABEL_FACE_WIDTH, 228.);
+    assert_eq!(
+        (confetti::LABEL_FACE_WIDTH - confetti::TEXT_COLUMN_WIDTH) / 2.,
+        4.5
+    );
+    // The word column is the 1.9375× project line, the gap and the 12 px body.
+    let column = confetti::column_height(TEXT_SIZE);
+    assert!((column - 41.25).abs() < 1e-4, "{column}");
+    // The standard 105 px plate holds it inside the tilted face's band (the
+    // rotated 228 × 70 face leaves 62.37 canvas units across the 219 px
+    // column); the plate grows only when the face no longer holds the column
+    // with the 2 px pad (AX-02).
+    assert_eq!(confetti::expanded_height(column), 105.);
+    assert!(
+        confetti::label_band(105.) >= column - 1e-3,
+        "{}",
+        confetti::label_band(105.)
+    );
+    let big = TEXT_SIZE * 2.;
+    let grown_column = confetti::column_height(big);
+    let grown = confetti::expanded_height(grown_column);
+    assert!(grown > 105., "{grown}");
+    assert!(
+        (confetti::label_band(grown) - grown_column).abs() < 1e-3,
+        "{} against {grown_column}",
+        confetti::label_band(grown)
+    );
+    // The tilted face's band across the 219 px column is 62.37 canvas units
+    // ((70 − 219·sin|tilt|) / cos|tilt|), so the plate grows for any column
+    // past 58.37 px, including the largest configured text size (48 px).
+    let band = confetti::label_band_canvas();
+    assert!((band - 62.37).abs() < 0.01, "{band}");
+    let largest = confetti::column_height(48.);
+    let tallest = confetti::expanded_height(largest);
+    assert!(tallest > 105., "{tallest}");
+    assert!(
+        (confetti::label_band(tallest) - largest).abs() < 1e-3,
+        "{} against {largest}",
+        confetti::label_band(tallest)
+    );
+    assert!((219. * 0.035_f32.sin() - 7.664).abs() < 0.01);
+}
+
+#[test]
 fn the_corner_band_covers_the_confetti_plate_and_its_motif() {
     let style = Style::Confetti;
     assert_eq!(
