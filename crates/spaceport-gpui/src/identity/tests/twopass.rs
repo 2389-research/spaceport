@@ -539,13 +539,14 @@ fn the_project_is_fitted_to_the_atlas_190_column() {
 fn twopass_is_style_thirty_four_and_pins_the_sibling_fallbacks() {
     // Treatment 34 is Two Pass; 33 is Palace, 35 is Raster Rush, 36 is
     // WindowShade, 32 is Cut & Paste, 30 is Fair Isle, 31 is Float and 29 is
-    // Gold Seam; 37 keeps the fallback.
+    // Gold Seam; 37 and 38 keep the fallback and 39 is Tracker.
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
     assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
     assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
     assert_eq!(Style::of(Treatment::new(31).unwrap()), Style::Float);
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::FairIsle);

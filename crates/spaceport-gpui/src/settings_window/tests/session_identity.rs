@@ -40,6 +40,7 @@ mod rasterrush;
 mod rosewindow;
 mod sprite;
 mod support;
+mod tracker;
 mod truss;
 mod twopass;
 mod waterfall;
