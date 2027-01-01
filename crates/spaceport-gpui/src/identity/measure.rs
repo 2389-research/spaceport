@@ -353,7 +353,8 @@ fn expanded_project_room(
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
 /// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
 /// whose 5% lead and 154.4 px window strip leave 212.3 px, Broadside's 390 ×
-/// 108 plate whose disc clearance and 92.37 px trailing margin leave 229.89 px,
+/// 108 plate whose 243 px caption lead and 12 px trailing margin leave 135 px
+/// for the caption and whose 219 px title-box maximum is the line's room,
 /// Confetti's 366 × 105 Memphis plate whose 142 px lead and 76 px far end leave
 /// 148 px, Afterimage's 379 × 108 op-art plate whose 190 px centred text
 /// column at x = 132 leaves 37 px lead and 152 px trail, with the 188 px host
@@ -459,6 +460,15 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         }
     }
     fit_project(&mut display, style, project_room, inputs);
+    // Broadside draws its oversized host in the tilted 244-unit title box,
+    // whose Atlas maximum width is 219 units, rather than in the caption column
+    // the project and the code share: the line (host, ordinal and code) is
+    // fitted to the title box's room, so the host is elided to the box instead
+    // of vanishing inside the 135 px caption room (PRD §43, AX-02).
+    let line_room = match style {
+        Style::Broadside => broadside::TITLE_MAX_WIDTH,
+        _ => room,
+    };
     if style == Style::Afterimage {
         if !fit_afterimage(&mut display, inputs) {
             return None;
@@ -471,7 +481,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         if !fit_international(&mut display, room, inputs) {
             return None;
         }
-    } else if !fit_line(&mut display.line, room, metrics, inputs) {
+    } else if !fit_line(&mut display.line, line_room, metrics, inputs) {
         return None;
     }
     Some(placed(

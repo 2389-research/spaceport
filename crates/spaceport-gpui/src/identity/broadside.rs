@@ -1,88 +1,124 @@
-// ABOUTME: Broadside's art (PRD §43): the 390 × 108 Constructivist plate, its disc, corridor wedges, shards and folded square.
-// ABOUTME: Data and plain geometry: constants, the corridor wedges, the shard transforms, the title tilt and the folded shards.
+// ABOUTME: Broadside's art (PRD §43): the 390 × 108 Atlas volume plate, its disc, slab, dye band, tilted title box, shards and wedge.
+// ABOUTME: Data and plain geometry: constants, the Atlas volumeInk, the shard quads, the title tilt and the moving wedge.
 
-//! Treatment 18, Broadside (PRD §43): a 390 × 108 px Constructivist plate with
-//! square corners, drawn in the sheet's 380 × 108 canvas stretched over the
-//! plate (Atlas `device()`: `k = 17`).
+//! Treatment 18, Broadside (PRD §43): a 390 × 108 px plate following the Atlas
+//! `volumeArt` prototype's `ix = 2` branch (`volume[2]`, `k = 17`), drawn in the
+//! canvas at the plate's own size (390 × 108, one unit per logical pixel), with
+//! the CSS clip-path `.folio.t17:not(.mini)` cutting the top-left corner:
+//! `polygon(0 9%, 91% 0, 100% 0, 100% 100%, 0 100%)`.
 //!
-//! The sheet's construction: a 52-unit disc (26-unit radius) anchored off the
-//! left edge at (30, 54) in the dye, with the ordinal printed inside it; the
-//! host-and-code line along the plate's head; the project title along the
-//! foot, rotated `-0.172` radians (`TITLE_TILT`); two crossing diagonal wedges
-//! in the clear corridor above the head line and below the title's
-//! `-0.172` radian top edge — the main diagonal, a tapered wedge in the dye
-//! whose lower edge runs at the title's tilt (or more steeply where the room
-//! ends first), and the cross diagonal, a second-ink band descending across
-//! it; and `1 + F` parallel wedge shards on the
-//! right, centred at (362, 46), rotated by `[0, -0.8, 0.7, -0.36, 1.43][F] +
-//! 0.73C` (PRD §43). The shards take the dark ink `mix(dye, black, .68)`,
-//! while the disc and the main diagonal take the dye.
+//! The expanded plate, in the Atlas's painting order:
+//! - `disk(35, 47, 52, A)`: the disc of radius 52 at (35, 47) in the dye `A`
+//!   (the Atlas `disk(x, y, r, …)` arcs at radius `r`, so the disc overhangs
+//!   the plate's leading and top edges and the clip-path cuts it);
+//! - `poly([[56,35],[258,4],[348,80],[57,63]], F)`: the ink slab in `F`;
+//! - `poly([[0,90],[380,0],[390,24],[0,102]], A)`: the dye band across the foot;
+//! - `at(104, 84, -.172, ...)`: the ink title box `box(-6, -51, 244, 51, F)`
+//!   with the host `h` in the paper `P` at 50 px along a `-0.172` radian
+//!   baseline from the local (0, -6), maximum 219 units wide;
+//! - `shard(362, 46, 18, F)`: `1 + F` parallel cut-paper shards at (362, 46),
+//!   radius 18, in `F`, each group rotated `[0, -0.8, 0.7, -0.36, 1.43][F] +
+//!   0.73·C` radians;
+//! - `mono(cap, 243, 100, 14, F)`: the project caption in the ink `F` at
+//!   (243, 100), 14 px;
+//! - `type(num2, 7, 66, 47, 'Ticket', safe(A), 70)`: the two-digit ordinal in
+//!   the reversed ink over the disc;
+//! - `animate`: the paper wedge `poly([[53,34],[168,y-17],[140,y]], P)` with
+//!   `y = 12 + 7·sin(1.2·t)`.
 //!
-//! `F` selects the base rotation and, with `1 + F`, the number of parallel
-//! shards; `C` rotates the whole shard group a further `0.73` radians each cut.
-//! `D` is not read: the sheet draws this treatment from `F`, `C` and the clock
-//! alone, as its hash line states.
+//! `F` (`id`) picks `1 + F` shards and the base rotation of the shard group and
+//! the folded tab's shards; `C` (`cut`) turns the group a further `0.73`
+//! radians each cut. `D` is not read: the Atlas branch draws the plate from `F`,
+//! `C` and the clock alone.
 //!
-//! The plate is always pale. A printed broadside needs the dark shards to read
-//! against its paper, so the ground is the `#f9fbfc` stock with 16% of the
-//! session's dye mixed in on a light or a dark theme in Full colour, and the
-//! mapped dye mixed 86% to white in Mono and Tinted, as Cassette's, Punchcard's
-//! and Gridline's paper is. The reading's contrasted dye carries the disc and
-//! the main diagonal, its second ink the cross diagonal, and the deep ink the
-//! shards. The wedges live in the corridor [`corridor`] between the head line
-//! and the title's own `-0.172` radian top edge, so the title and the head line
-//! always stand on the plate's plain stock: AX-02's backing rule holds the
-//! words to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over `reading.ground`
-//! without one ink having to clear a dark dye and the pale stock at once. The
-//! white wedge is held to
-//! [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over both the dye and the
-//! second ink it crosses ([`wedge_ink`]), and the ordinal inside the disc takes
-//! an ink held to the
-//! text floor over the dye ([`disc_ink`]) — or the reading's text over the
-//! stock where an exhausted workspace draws no disc at all ([`ordinal_ink`]).
+//! Inks follow the Atlas `volumeInk` for `k = 17`: the volume's tokens are paper
+//! `#f3e8c8`, ink `#1a1916`, `a` `#cd2a17`, `b` `#193777` and `y` `#ffb945`, and
+//! its paper has luminance 0.63, so `dark = lum(paper) < .32` is false and the
+//! plate is pale in both themes. `k = 17` is not in the Atlas's dark-theme nudge
+//! list `[15,16,20,24,30]`, so there is no theme nudge. In Full colour the
+//! paper is `mix(#f3e8c8, dye, .18)`, the ink `F` is `mix(#1a1916, dye, .11)`
+//! and the dye `A` is `mix(dye, #cd2a17, .14)`; `b` (`mix(soft, #193777, .22)`)
+//! and `y` (`mix(other, #ffb945, .45)`) exist in the palette but the `ix = 2`
+//! branch paints neither. Mono and Tinted keep the shared VS-06 model: the
+//! plate's stock is the mapped dye mixed 86% to white, and each fixed Atlas stop
+//! is mapped into the mode's ramp (neutral in Mono, the tint's ramp in Tinted)
+//! before it is mixed, as Primary's and International's stops are.
 //!
-//! The corridor and the offsets scale with the plate: the head line sits at
-//! [`head_top`] and the title's baseline at [`title_anchor`], both proportional
-//! to the plate's height, and a plate whose text outgrows the sheet's body
-//! reserves the tilted title's full-room rise below the head line
-//! ([`tilted_height`]), so at 200% text a full-room title still clears the
-//! head band. The leading room is 66 sheet units past the disc; the trailing
-//! room is 90 sheet units, both clear of the shard group and wide enough for
-//! the tilted title to fit under its own cleared corridor.
+//! The plate is the reading's own ground: the Atlas `P` is the paper the sheet
+//! stands on, so the app paints the plate and the host's paper ink with
+//! `reading.ground` (the AX-02-adjusted stock), and the plate's 1 px edge with
+//! `reading.edge`. The art's two inks are the Atlas's own mixes, un-nudged as
+//! the Atlas draws them; every text ink is held to AX-02's text floor over the
+//! surface it stands on, and each choice is stated here:
+//! - the host is paper over the ink title box while the art is drawn, held to
+//!   the text floor over that box ([`host_ink`]); an exhausted workspace (H-06)
+//!   draws no box, so the host takes the reading's own text over the plate;
+//! - the caption is the Atlas ink `F` over the plate, held to the text floor
+//!   ([`caption_ink`]);
+//! - the code beside the caption takes the reading's muted ink;
+//! - the ordinal is the Atlas `safe(A)` pole (dark `#121317` above 0.32
+//!   luminance, white at or below it) held to the text floor over the disc dye
+//!   ([`ordinal_ink`]), because the Atlas's binary switch can pick white at as
+//!   little as 3:1 on a mid-luminance dye; with no disc drawn it takes the
+//!   reading's own text.
 //!
-//! The folded tab keeps the shards alone, fitted into a 20-unit square centred
-//! in the tab's 26-unit art box: the same `1 + F` cut paper shards at the same
-//! rotation, scaled so the rotated group's bounding square is 20 units. The
-//! gaps between shards stay proportional (`SHARD_GAP` at the scaled pitch) and
-//! stay visible after rotation (at least [`TAB_GAP_MIN`] units for two or more
-//! shards), and the large background wedges are suppressed.
+//! Deliberate AX-02 additions and deviations from the Atlas branch, each with
+//! its reason:
+//! - the tilted title box's `-0.172` radians are carried on the glyphs' baseline
+//!   anchors, as Gridline carries its shear and International its baselines:
+//!   GPUI 0.3 cannot rotate shaped glyphs, and the configured project face
+//!   stands in for the condensed display face `'Os'`. The host is fitted to the
+//!   Atlas's 219-unit maximum width with the window's shaping ([`host_fit`]), so
+//!   a wide glyph or a long host scales rather than leaving the box;
+//! - the model's ordinal is `Display`'s `Role::Ordinal` (`#1`), where the Atlas
+//!   prints `num2` (`01`) at (7, 66); the app prints the model's ordinal in the
+//!   mono face, standing in for `'Ticket'`, centred inside the disc and fitted
+//!   into it and to the Atlas's 70-unit maximum width ([`ordinal_scale`]), so
+//!   the reversed ink never leaves the circle at any text scale;
+//! - the caption is the fitted project uppercased, followed by the pane's code;
+//!   the measure step fits the project and the display line separately to the
+//!   caption's 135 px room, so the pair is right-anchored inside that room at
+//!   the trailing margin (x = 390 − 12) rather than fixed at the Atlas's x = 243:
+//!   a short caption starts further right, and an elided project plus its code
+//!   never crosses the plate's edge;
+//! - the Atlas `.folio:not(.mini)` base 4 px border-radius is not applied: the
+//!   clipped pentagon is the plate's one outline ([`plate_outline`]), so its
+//!   three unclipped corners are square; the folded tab takes the Atlas `t17`
+//!   0 px corners;
+//! - the host is `Role::Host`, which the measure step shapes and elides at the
+//!   body size while it paints at the Atlas's `50/14` scale ([`HOST_SCALE`]);
+//!   the expanded line (host, ordinal and code) is fitted to the Atlas's 219-unit
+//!   title-box maximum ([`TITLE_MAX_WIDTH`]), not to the 135 px caption column,
+//!   so the oversized host is elided to the box rather than vanishing;
+//! - a plate grown for larger text (AX-02) stretches the 390 × 108 sheet with
+//!   the plate, as Gridline's and the old Broadside's did, so the ink box grows
+//!   with the host: [`tilted_height`] reserves the height where the stretched
+//!   box holds the host's capitals and the caption stays on the plate below the
+//!   slab.
 //!
-//! Motion: a separate white wedge travels through the corridor from its
-//! leading end to its trailing end on a ping-pong sweep at `WEDGE_RATE` radians
-//! a second, clipped to the corridor and painted above both corridor wedges
-//! with its ink held to the graphic floor over both; the identifying shards
-//! never rotate and never move. A plate that may not animate (ID-05, MT-02) stands at phase
-//! zero, where the wedge rests at the diagonal's leading end, and the folded
-//! tab reads no clock.
+//! The folded tab is the Atlas's 28 × 28 mini canvas (`W = mini ? 28 : …`),
+//! drawn into the tab's 26 px art box: `shard(14, 14, 10, A)` alone, the same
+//! `1 + F` shards at the same rotation in the dye `A`, clipped to the mini
+//! canvas. The tab reads no clock.
 //!
-//! GPUI 0.3 cannot rotate or condense shaped glyphs, so the `-0.172` radian
-//! title carries its tilt on the glyphs' baseline anchors, as Gridline carries
-//! its `-0.23` shear, and the configured project face stands in for the
-//! condensed face the sheet names.
+//! Motion: only the paper wedge `poly([[53,34],[168,y-17],[140,y]], P)` moves,
+//! with `y = 12 + 7·sin(1.2·t)`; it is drawn after the title box, over the
+//! paper, ink and dye it crosses. A plate that may not animate (ID-05, MT-02)
+//! stands at phase zero, `y = 12`, and the folded tab draws no wedge.
 //!
 //! Nothing here reads a clock, a title or a palette to decide a form: every
-//! constant is PRD §43's or the plate's own, and the pure functions that read
-//! them are pinned by `tests/broadside.rs` without a window. The painter is
+//! constant is the Atlas `ix = 2` branch's, and the pure functions that read
+//! them are pinned by `tests/broadside*.rs` without a window. The painter is
 //! `broadside/paint.rs`.
 
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use spaceport_settings::ColorMode;
-use spaceport_settings::contrast::ink_on_chrome;
+use spaceport_settings::contrast::{ink_on_chrome, luminance};
+use spaceport_settings::{ColorMode, Theme, Tint};
 
 use super::display::Metrics;
-use super::measure::{self, Rect};
+use super::measure::Rect;
 use super::palette::{self, Reading, Wash};
 
 mod paint;
@@ -92,70 +128,55 @@ pub(crate) use paint::body;
 /// The treatment ID Broadside draws (PRD §43).
 pub(crate) const TREATMENT: u8 = 18;
 
-/// The size the condensed project title is shaped at, against the body's
-/// `text_size`: PRD §43's sheet gives no type ratio, so the 390 px plate sets
-/// its title 1.8 times the body.
-pub(crate) const PROJECT_SCALE: f32 = 1.8;
+/// The size the caption is shaped at, against the body's `text_size`: the
+/// Atlas's smallest text in the `ix = 2` branch is
+/// `mono(cap, 243, 100, 14, F)` at 14 px, which is the body itself.
+pub(crate) const PROJECT_SCALE: f32 = 1.0;
 
-/// The room the text column takes from the plate's leading edge: the disc's
-/// 4-unit margin, 52-unit diameter and 10-unit clearance, 66 sheet units across
-/// the canvas.
-const TEXT_LEAD_UNITS: f32 = 66.;
-pub(crate) const TEXT_LEAD: f32 = TEXT_LEAD_UNITS * PLATE_WIDTH / CANVAS_WIDTH;
+/// The size the oversized host is shaped at, against the body's `text_size`:
+/// the Atlas draws `type(h, 0, -6, 50, 'Os', P, 219)` at 50 px against its
+/// 14 px caption, `50 / 14`.
+pub(crate) const HOST_SCALE: f32 = 50. / 14.;
 
-/// The room the expanded plate keeps clear at its trailing edge: 90 sheet
-/// units from the right (92.37 px), which clears the shard group's 34.5-unit
-/// reach and bounds the tilted title's full-room rise below its corridor at
-/// the sheet's body size.
-const TEXT_TRAIL_UNITS: f32 = 90.;
-pub(crate) const TEXT_TRAIL: f32 = TEXT_TRAIL_UNITS * PLATE_WIDTH / CANVAS_WIDTH;
+/// The share of the host's size its capitals rise above the baseline, which
+/// [`tilted_height`] reserves inside the stretched ink box.
+pub(crate) const HOST_CAP: f32 = 0.75;
 
-/// The padding the expanded plate keeps above and below its two lines when it
+/// The size the ordinal is shaped at, against the body's `text_size`: the
+/// Atlas draws `type(num2, 7, 66, 47, 'Ticket', safe(A), 70)` at 47 px against
+/// its 14 px caption, `47 / 14`.
+pub(crate) const ORDINAL_SCALE: f32 = 47. / 14.;
+
+/// The room the caption column takes from the plate's leading edge: the Atlas
+/// sets the mono caption at x = 243 on the 390 px plate.
+pub(crate) const TEXT_LEAD: f32 = 243.;
+
+/// The room the expanded plate keeps clear at its trailing edge: the Atlas's
+/// caption ends inside the plate's 12 px margin.
+pub(crate) const TEXT_TRAIL: f32 = 12.;
+
+/// The padding the expanded plate keeps above and below its lines when it
 /// grows, so a plate grown for larger text never clips them (AX-02).
 pub(crate) const V_PAD: f32 = 12.;
 
-/// The plate's 1 px border, which insets the art canvas.
+/// The plate's 1 px outline, which the plate layer strokes instead of the
+/// badge's own border: the clipped plate is the badge's shape.
 pub(crate) const BORDER: f32 = 1.;
 
-/// The top of the host-and-code line along the plate's head at the 108 px
-/// plate, scaled with the plate's height by [`head_top`].
-pub(crate) const HEAD_TOP: f32 = 8.;
+/// The caption's baseline on the 108 px plate: `mono(cap, 243, 100, 14, F)`.
+pub(crate) const CAPTION_BASELINE: f32 = 100.;
 
-/// How far above the plate's foot the tilted title's baseline runs at the
-/// 108 px plate (PRD §43: "Keep the project along the foot"), scaled with the
-/// plate's height by [`title_foot`].
-pub(crate) const TITLE_FOOT: f32 = 16.;
+/// The share of the caption's size above and below its baseline, which the
+/// caption's line box and [`tilted_height`] read.
+pub(crate) const CAPTION_ASCENT: f32 = 0.8;
+pub(crate) const CAPTION_DESCENT: f32 = 0.25;
 
-/// The share of the title's size its box keeps below the tilted baseline.
-pub(crate) const TITLE_DESCENT: f32 = 0.3;
-
-/// The share of the disc's box the ordinal's run may use across and down, so
-/// the printed number stays inside the circle at any text scale (AX-02).
-pub(crate) const ORDINAL_WIDTH_SHARE: f32 = 0.72;
-pub(crate) const ORDINAL_HEIGHT_SHARE: f32 = 0.5;
-
-/// The clearance between the corridor's wedges and the head line and title's
-/// top edge, so no wedge ever reaches a word's line box (AX-02).
-pub(crate) const WEDGE_CLEARANCE: f32 = 2.;
-
-/// The cross diagonal's points as fractions of the corridor triangle's edges:
-/// its upper end starts and ends along the top edge, and its lower end starts
-/// and ends along the corridor's lower (title-adjacent) edge, so the band
-/// descends across the main wedge.
-pub(crate) const CROSS_TOP_START: f32 = 0.30;
-pub(crate) const CROSS_TOP_END: f32 = 0.44;
-pub(crate) const CROSS_LOWER_START: f32 = 0.50;
-pub(crate) const CROSS_LOWER_END: f32 = 0.64;
-
-/// The share of the corridor the moving white wedge's sweep starts and ends
-/// at: the wedge stays inside the corridor's tapering end.
-pub(crate) const WEDGE_START: f32 = 0.12;
-pub(crate) const WEDGE_END: f32 = 0.78;
-
-/// Broadside's expanded plate: 390 × 108, square corners, a 6 px line gap and
-/// no mark beside the text, because the disc, wedges and shards are the plate's
-/// own canvas (PRD §43). The width is fixed, so the narrowest and widest plates
-/// are one.
+/// Broadside's expanded plate: 390 × 108 with its own clipped corners, a 6 px
+/// line gap and no mark beside the text, because the disc, slab, band, title
+/// box and shards are the plate's own canvas (PRD §43). The Atlas
+/// `.folio:not(.mini)` base 4 px border-radius is not applied (AX-02 keeps the
+/// clipped pentagon as the plate's one outline), so the three unclipped corners
+/// are square. The width is fixed, so the narrowest and widest plates are one.
 pub(crate) const EXPANDED: Metrics = Metrics {
     corners_bottom_right: 0.,
     corners_left: 0.,
@@ -170,13 +191,14 @@ pub(crate) const EXPANDED: Metrics = Metrics {
     widest: PLATE_WIDTH,
 };
 
-/// Broadside's folded tab: 32 px tall, the app's 6 px control radius, with the
-/// sheet's 26 px shard box leading the initials, host, ordinal and code (PRD
-/// §43: "Fit the same cut paper shards into a 20-unit square").
+/// Broadside's folded tab: 32 px tall with the Atlas `t17` folded tab's 0 px
+/// corners (`.folio.mini:is(.t15,.t16,.t17,…){border-radius:0}`), the sheet's
+/// 28-unit mini shard canvas drawn into the 26 px art box that leads the
+/// initials, host, ordinal and code (PRD §43).
 pub(crate) const TAB: Metrics = Metrics {
-    corners_bottom_right: 6.,
-    corners_left: 6.,
-    corners_right: 6.,
+    corners_bottom_right: 0.,
+    corners_left: 0.,
+    corners_right: 0.,
     gap: 7.,
     height: 32.,
     inset: 8.,
@@ -187,107 +209,148 @@ pub(crate) const TAB: Metrics = Metrics {
     widest: 240.,
 };
 
-/// The sheet's canvas, which `device()` draws in for every treatment (PRD
-/// §43): 380 × 108, stretched over the 390 × 108 plate.
-pub(crate) const CANVAS_WIDTH: f32 = 380.;
-pub(crate) const CANVAS_HEIGHT: f32 = 108.;
-/// The plate the sheet canvas lands on (PRD §43).
+/// The plate and the Atlas `volumeArt` canvas for `k = 17`: 390 × 108, one
+/// unit per logical pixel.
 pub(crate) const PLATE_WIDTH: f32 = 390.;
 pub(crate) const PLATE_HEIGHT: f32 = 108.;
-/// The folded tab's 26 × 26 art box: the sheet's mini canvas drawn at one unit
-/// per logical pixel, matching Rose Window's, Cassette's and Gridline's boxes.
-pub(crate) const TAB_BOX: f32 = 26.;
-/// The square the folded shards are fitted into, centred in the tab's art box
-/// (PRD §43: "Fit the same cut paper shards into a 20-unit square").
-pub(crate) const TAB_SQUARE: f32 = 20.;
+pub(crate) const CANVAS_WIDTH: f32 = PLATE_WIDTH;
+pub(crate) const CANVAS_HEIGHT: f32 = PLATE_HEIGHT;
 
-/// The disc's centre in the sheet's canvas and its 26-unit radius: "Anchor a
-/// 52 px disc off the left edge and print the ordinal inside it" (PRD §43).
-pub(crate) const DISC_CENTRE: (f32, f32) = (30., 54.);
-pub(crate) const DISC_RADIUS: f32 = 26.;
+/// The folded tab's 28 × 28 mini canvas (`W = mini ? 28 : …`), drawn into the
+/// tab's 26 px art box, as Rose Window's and Gridline's boxes are.
+pub(crate) const TAB_BOX: f32 = 28.;
+
+/// The `.folio.t17:not(.mini)` clip-path: the plate's top-left corner cut from
+/// 9% of its height down its leading edge to 91% of its width along its top.
+pub(crate) const LEADING_CUT: f32 = 0.09;
+pub(crate) const TOP_CUT: f32 = 0.91;
+
+/// The disc: `disk(35, 47, 52, A)`. The Atlas `disk(x, y, r, …)` calls
+/// `arc(x, y, r, …)`, so the radius is 52 (diameter 104); the plate's clip-path
+/// cuts the overhang past the leading and top edges.
+pub(crate) const DISC_CENTRE: (f32, f32) = (35., 47.);
+pub(crate) const DISC_RADIUS: f32 = 52.;
 /// How many points the disc is sampled into, as the neighbours sample theirs.
 pub(crate) const CIRCLE_SAMPLES: usize = 64;
 
-/// The title's tilt in radians (PRD §43: "a −0.172 radian condensed title").
-pub(crate) const TITLE_TILT: f32 = -0.172;
-/// The title's baseline anchor on the standard 380 × 108 sheet canvas: 66
-/// units in from the leading edge and 16 units up from the foot.
-#[cfg(test)]
-pub(crate) const TITLE_ANCHOR: (f32, f32) = (TEXT_LEAD_UNITS, CANVAS_HEIGHT - TITLE_FOOT);
+/// The ink slab: `poly([[56,35],[258,4],[348,80],[57,63]], F)`. Its lowest
+/// point is [`SLAB_FOOT`], which [`tilted_height`] keeps the caption clear of.
+pub(crate) const SLAB: [(f32, f32); 4] = [(56., 35.), (258., 4.), (348., 80.), (57., 63.)];
+pub(crate) const SLAB_FOOT: f32 = 80.;
 
-/// The shard group's centre in the sheet's canvas (PRD §43: "centered at
-/// (362,46)").
+/// The dye band across the foot: `poly([[0,90],[380,0],[390,24],[0,102]], A)`.
+pub(crate) const BAND: [(f32, f32); 4] = [(0., 90.), (380., 0.), (390., 24.), (0., 102.)];
+
+/// The tilted title box and its host: `at(104, 84, -.172, () => { box(-6, -51,
+/// 244, 51, F); type(h, 0, -6, 50, 'Os', P, 219) })`. `TITLE_BOX` is the box's
+/// local rectangle (x, y, width, height) and [`HOST_BASELINE`] the host's
+/// baseline anchor in the same local frame.
+pub(crate) const TITLE_ORIGIN: (f32, f32) = (104., 84.);
+pub(crate) const TITLE_TILT: f32 = -0.172;
+pub(crate) const TITLE_BOX: (f32, f32, f32, f32) = (-6., -51., 244., 51.);
+pub(crate) const HOST_BASELINE: (f32, f32) = (0., -6.);
+/// The Atlas's 219-unit maximum width for the host's text in the title box
+/// (`type(h, 0, -6, 50, 'Os', P, 219)`): the room the measure step fits the
+/// expanded line to, so the oversized host is elided to the title box rather
+/// than to the caption column.
+pub(crate) const TITLE_MAX_WIDTH: f32 = 219.;
+/// The local room above the host's baseline inside the title box (`-6 − -51`),
+/// which [`tilted_height`] stretches to hold the host's capitals.
+pub(crate) const TITLE_HEADROOM: f32 = 45.;
+
+/// The shard group: `shard(362, 46, 18, F)`.
 pub(crate) const SHARD_CENTRE: (f32, f32) = (362., 46.);
-/// `F`'s five base rotations in radians (PRD §43: `[0, −0.8, 0.7, −0.36,
-/// 1.43][F]`).
+pub(crate) const SHARD_RADIUS: f32 = 18.;
+/// `F`'s five base rotations in radians (`[0, −0.8, 0.7, −0.36, 1.43][id]`).
 pub(crate) const SHARD_ANGLES: [f32; 5] = [0., -0.8, 0.7, -0.36, 1.43];
-/// The rotation `C` adds to the shard group, `0.73C` (PRD §43).
+/// The rotation `C` adds to the shard group, `0.73·C`.
 pub(crate) const SHARD_CUT_ROTATION: f32 = 0.73;
-/// One shard before rotation: a wedge 34 units long, 8 units across its outer
-/// edge, with a 5-unit gap to its parallel neighbour.
-pub(crate) const SHARD_LENGTH: f32 = 34.;
-pub(crate) const SHARD_WIDTH: f32 = 8.;
-pub(crate) const SHARD_GAP: f32 = 5.;
-pub(crate) const SHARD_PITCH: f32 = SHARD_WIDTH + SHARD_GAP;
-/// The most shards `F` creates: `1 + F` for the sheet's five forms.
+/// One shard in the Atlas's `shard()`: a quadrilateral `[-r, off]` to
+/// `[r, off − .35r]` across its top, `[r, off + 1.22r/(id+1)]` and
+/// `[-r, off + 1.12r/(id+1)]` along its foot, at `off = i·2r/(id+1) − r`.
+pub(crate) const SHARD_TOP: f32 = 0.35;
+pub(crate) const SHARD_FOOT_RIGHT: f32 = 1.22;
+pub(crate) const SHARD_FOOT_LEFT: f32 = 1.12;
+/// The most shards `F` creates: `1 + F` for the Atlas's five forms.
 #[cfg(test)]
 pub(crate) const SHARDS: usize = 5;
-/// The least gap between two folded shards, in the tab's art-box units, that a
-/// proof counts as visible after rotation (PRD §43: "Keep gaps visible after
-/// rotation").
-#[cfg(test)]
-pub(crate) const TAB_GAP_MIN: f32 = 1.;
 
-/// The moving white wedge: a wedge 16 units along the diagonal and 6 units
-/// across, travelling the corridor's main wedge on a ping-pong sweep at
-/// `WEDGE_RATE` radians a second (PRD §43: "Move a separate white wedge through
-/// the diagonal").
-pub(crate) const WEDGE_LENGTH: f32 = 16.;
-pub(crate) const WEDGE_HALF: f32 = 6.;
-pub(crate) const WEDGE_RATE: f64 = 0.85;
+/// The folded tab's shard: `shard(14, 14, 10, A)` on the 28 × 28 mini canvas.
+pub(crate) const TAB_SHARD_CENTRE: (f32, f32) = (14., 14.);
+pub(crate) const TAB_SHARD_RADIUS: f32 = 10.;
 
-/// The off-white paper stock the plate stands on in Full colour.
-pub(crate) const STOCK: u32 = 0xF9FBFC;
-/// The dye's share into the stock in Full colour.
-pub(crate) const STOCK_SHARE: f32 = 0.16;
-/// How much white the mapped dye mixes toward in Mono and Tinted.
+/// The moving paper wedge: `animate = t => { let y = 12 + 7·sin(t·1.2);
+/// poly([[53,34],[168,y-17],[140,y]], P) }`.
+pub(crate) const WEDGE_LEAD: (f32, f32) = (53., 34.);
+pub(crate) const WEDGE_APEX_X: f32 = 168.;
+pub(crate) const WEDGE_APEX_DROP: f32 = 17.;
+pub(crate) const WEDGE_TRAIL_X: f32 = 140.;
+pub(crate) const WEDGE_MID: f32 = 12.;
+pub(crate) const WEDGE_SWING: f32 = 7.;
+/// The wedge's angular rate in radians a second (`t·1.2`).
+pub(crate) const WEDGE_RATE: f64 = 1.2;
+
+/// The share of the disc's box the ordinal's run may use across and down, so
+/// the reversed number stays inside the circle at any text scale (AX-02).
+pub(crate) const ORDINAL_WIDTH_SHARE: f32 = 0.72;
+pub(crate) const ORDINAL_HEIGHT_SHARE: f32 = 0.5;
+/// The Atlas ordinal's maximum width (`type(num2, 7, 66, 47, …, 70)`).
+pub(crate) const ORDINAL_MAX_WIDTH: f32 = 70.;
+
+/// The Atlas `volumeInk` tokens for `k = 17`: paper, ink and the `a` dye stop.
+/// The `b` (`#193777`) and `y` (`#ffb945`) tokens exist in the volume palette
+/// but the `ix = 2` branch paints neither.
+pub(crate) const PAPER: u32 = 0xF3E8C8;
+pub(crate) const INK: u32 = 0x1A1916;
+pub(crate) const A_STOP: u32 = 0xCD2A17;
+/// How far the session's dye mixes into the paper, the ink and the dye stop
+/// (Atlas `volumeInk`: paper `mix(paper, dye, .18)`, ink `mix(ink, dye, .11)`,
+/// `a = mix(dye, a, .14)` with `dark` false for this light study).
+pub(crate) const PAPER_DYE_SHARE: f32 = 0.18;
+pub(crate) const INK_DYE_SHARE: f32 = 0.11;
+pub(crate) const A_SHARE: f32 = 0.14;
+/// How much white the mapped dye mixes toward on the pale stock in Mono and
+/// Tinted, as Gridline's, Cassette's and Primary's pale stocks do.
 pub(crate) const MODE_STOCK_SHARE: f32 = 0.86;
-/// How far the dark ink mixes the dye toward black: the Atlas `deep`.
-pub(crate) const DEEP_SHARE: f32 = 0.68;
-/// The literal white the moving wedge is drawn from before it is held to the
-/// graphic floor over the dye.
+
+/// The luminance above which the Atlas's `safe(v)` picks the dark reversed ink,
+/// and the two inks it picks between.
+pub(crate) const SAFE_LIGHT_ABOVE: f32 = 0.32;
+pub(crate) const DARK_INK: u32 = 0x121317;
 pub(crate) const WHITE: u32 = 0xFFFFFF;
 
-/// The drawing operations one plate paints, at most: the disc, the two corridor
-/// wedges and the moving white wedge, plus `1 + F` shards. An explicit bounded
-/// proxy, not a frame time: glyph rasterisation is the text system's cache and
-/// the native frame and GPU cost stays owed on #1384.
+/// The drawing operations one plate paints, at most: the plate's own fill and
+/// edge (2), the disc, the ink slab, the dye band and the title box (4), the
+/// host's shaped line, the shards (`1 + F`), the wedge, the ordinal's shaped
+/// line and the caption's project and code (2). An explicit bounded proxy, not
+/// a frame time: glyph rasterisation is the text system's cache and the native
+/// frame and GPU cost stays owed on #1384.
 #[cfg(test)]
-pub(crate) const MAX_PRIMITIVES: usize = 4 + SHARDS;
+pub(crate) const MAX_PRIMITIVES: usize = 11 + SHARDS;
 
-/// The form index `F` draws: zero outside the sheet's five forms.
+/// The form index `F` reads: zero outside the sheet's five forms.
 pub(crate) fn clamped_form(form: u8) -> u8 {
     if form < 5 { form } else { 0 }
 }
 
-/// The cut index `C` draws: zero outside the sheet's four cuts.
+/// The cut index `C` reads: zero outside the sheet's four cuts.
 pub(crate) fn clamped_cut(cut: u8) -> u8 {
     if cut < 4 { cut } else { 0 }
 }
 
-/// How many parallel shards `F` creates: `1 + F` (PRD §43).
+/// How many parallel shards `F` creates: `1 + F`.
 pub(crate) fn shard_count(form: u8) -> usize {
     1 + usize::from(clamped_form(form))
 }
 
-/// The rotation `F` and `C` give the whole shard group:
-/// `[0, −0.8, 0.7, −0.36, 1.43][F] + 0.73C` radians (PRD §43).
+/// The rotation `F` and `C` give the shard group:
+/// `[0, −0.8, 0.7, −0.36, 1.43][F] + 0.73·C` radians.
 pub(crate) fn shard_angle(form: u8, cut: u8) -> f32 {
     SHARD_ANGLES[usize::from(clamped_form(form))] + SHARD_CUT_ROTATION * f32::from(clamped_cut(cut))
 }
 
-/// A point of the sheet's canvas at `radius` from `centre` in direction
-/// `angle` (screen coordinates, y down).
+/// A point at `radius` from `centre` in direction `angle` (screen coordinates,
+/// y down).
 pub(crate) fn polar(centre: (f32, f32), radius: f32, angle: f32) -> (f32, f32) {
     (
         centre.0 + radius * angle.cos(),
@@ -306,193 +369,78 @@ pub(crate) fn disc() -> Vec<(f32, f32)> {
         .collect()
 }
 
-/// The unit vector at `angle` and its perpendicular, clockwise in screen
-/// coordinates.
-fn axis(angle: f32) -> ((f32, f32), (f32, f32)) {
-    let (sin, cos) = angle.sin_cos();
-    ((cos, sin), (-sin, cos))
-}
-
 /// `point` rotated about `centre` by `angle` radians (positive clockwise on
 /// screen).
 pub(crate) fn rotate(point: (f32, f32), centre: (f32, f32), angle: f32) -> (f32, f32) {
-    let (p, _) = axis(angle);
+    let (sin, cos) = angle.sin_cos();
     let (dx, dy) = (point.0 - centre.0, point.1 - centre.1);
     (
-        centre.0 + dx * p.0 - dy * p.1,
-        centre.1 + dx * p.1 + dy * p.0,
+        centre.0 + dx * cos - dy * sin,
+        centre.1 + dx * sin + dy * cos,
     )
 }
 
-/// The room the expanded plate leaves its words between the lead and the
-/// trailing margin.
-pub(crate) fn text_room(rect: Rect) -> f32 {
-    (rect.width() - TEXT_LEAD - TEXT_TRAIL).max(0.)
-}
-
-/// The top of the head line on `rect`: [`HEAD_TOP`] at the 108 px plate scaled
-/// with the plate's height (AX-02).
-pub(crate) fn head_top(rect: Rect) -> f32 {
-    rect.top + HEAD_TOP * rect.height() / PLATE_HEIGHT
-}
-
-/// The titled baseline's height on `rect`: [`TITLE_FOOT`] up from the plate's
-/// foot, scaled with the plate's height (AX-02).
-pub(crate) fn title_foot(rect: Rect) -> f32 {
-    rect.bottom - TITLE_FOOT * rect.height() / PLATE_HEIGHT
-}
-
-/// The head line's band on `rect`: the fitted line from the lead across
-/// [`text_room`], at the body's own line height. The words stand on the plain
-/// plate, and the corridor keeps every wedge clear of this band (AX-02).
-pub(crate) fn head_band(rect: Rect, text_size: f32) -> Rect {
-    Rect::new(
-        rect.left + TEXT_LEAD,
-        head_top(rect),
-        text_room(rect),
-        measure::body_height(text_size),
+/// A point of the tilted title frame, `local` from the frame's origin, in the
+/// sheet's canvas: `at(104, 84, -.172, …)`.
+pub(crate) fn title_point(local: (f32, f32)) -> (f32, f32) {
+    rotate(
+        (TITLE_ORIGIN.0 + local.0, TITLE_ORIGIN.1 + local.1),
+        TITLE_ORIGIN,
+        TITLE_TILT,
     )
 }
 
-/// The title's baseline anchor on `rect`, in `rect`'s own coordinates: the
-/// text lead across and [`title_foot`] up from the plate's foot.
-pub(crate) fn title_anchor(rect: Rect) -> (f32, f32) {
-    (rect.left + TEXT_LEAD, title_foot(rect))
-}
-
-/// How far the tilted title's baseline rises across `run`: `run` times the
-/// tangent of [`TITLE_TILT`].
-pub(crate) fn title_rise(run: f32) -> f32 {
-    run * TITLE_TILT.tan().abs()
-}
-
-/// The tilted title's full-room band on `rect`: the parallelogram the fitted
-/// run can ink, from the `-0.172` radian baseline's ascent to its descent.
-/// Words stand on the plain plate, so no wedge may intersect it (AX-02).
-#[cfg(test)]
-pub(crate) fn title_band(rect: Rect, text_size: f32) -> [(f32, f32); 4] {
-    let origin = title_anchor(rect);
-    let run = text_room(rect);
-    let size = text_size * PROJECT_SCALE;
-    let (sin, cos) = TITLE_TILT.sin_cos();
-    let up = (sin, -cos);
-    let down = (-sin, cos);
-    let desc = size * TITLE_DESCENT;
-    let top_left = (origin.0 + up.0 * size, origin.1 + up.1 * size);
-    let top_right = (top_left.0 + cos * run, top_left.1 + sin * run);
-    let bottom_right = (
-        origin.0 + cos * run + down.0 * desc,
-        origin.1 + sin * run + down.1 * desc,
-    );
-    let bottom_left = (origin.0 + down.0 * desc, origin.1 + down.1 * desc);
-    [top_left, top_right, bottom_right, bottom_left]
-}
-
-/// The clear corridor above the title and below the head line, in `rect`'s own
-/// coordinates: `A` the top-left corner, `B` the top-right and `C` the
-/// bottom-left. Its top edge sits [`WEDGE_CLEARANCE`] below the head band, and
-/// its lower edge runs at [`TITLE_TILT`] (or steeper, when the room ends first)
-/// from [`WEDGE_CLEARANCE`] above the title's top edge, so the main diagonal
-/// wedge fits only the plain ground.
-pub(crate) fn corridor(rect: Rect, text_size: f32) -> [(f32, f32); 3] {
-    let lead = rect.left + TEXT_LEAD;
-    let top = head_band(rect, text_size).bottom + WEDGE_CLEARANCE;
-    let lower = title_anchor(rect).1 - text_size * PROJECT_SCALE - WEDGE_CLEARANCE;
-    let drop = lower - top;
-    let reach = if drop > 0. {
-        (drop / TITLE_TILT.tan().abs()).min(text_room(rect))
-    } else {
-        0.
-    };
-    let bottom = if drop > 0. { lower } else { top };
-    [(lead, top), (lead + reach, top), (lead, bottom)]
-}
-
-/// The main diagonal wedge along the title's axis, in the dye (PRD §43: "Use
-/// the dye on the disc and main diagonal"): the corridor above the title.
-pub(crate) fn main_diagonal(rect: Rect, text_size: f32) -> [(f32, f32); 3] {
-    corridor(rect, text_size)
-}
-
-/// A point `share` of the way from `from` to `to`.
-fn lerp(from: (f32, f32), to: (f32, f32), share: f32) -> (f32, f32) {
-    (
-        from.0 + (to.0 - from.0) * share,
-        from.1 + (to.1 - from.1) * share,
-    )
-}
-
-/// The cross diagonal wedge, in the second ink (PRD §43: "Cross diagonal
-/// wedges"): a band of the corridor's convex combinations descending from its
-/// upper end on the top edge to its lower end on the corridor's lower edge, so
-/// its four corners stay inside the plain ground and it crosses the main
-/// diagonal in the opposite direction.
-pub(crate) fn cross_diagonal(rect: Rect, text_size: f32) -> [(f32, f32); 4] {
-    let [top_left, top_right, lower_left] = corridor(rect, text_size);
+/// The title box's four corners in the sheet's canvas, clockwise from its local
+/// upper left: `box(-6, -51, 244, 51, F)` turned `-.172` about (104, 84).
+pub(crate) fn title_box() -> [(f32, f32); 4] {
+    let (x, y, width, height) = TITLE_BOX;
     [
-        lerp(top_left, top_right, CROSS_TOP_START),
-        lerp(top_left, top_right, CROSS_TOP_END),
-        lerp(lower_left, top_right, CROSS_LOWER_END),
-        lerp(lower_left, top_right, CROSS_LOWER_START),
+        title_point((x, y)),
+        title_point((x + width, y)),
+        title_point((x + width, y + height)),
+        title_point((x, y + height)),
     ]
 }
 
-/// The fitted plate height when the text outgrows the sheet's body: the head
-/// line, the tilted title's full-room rise beneath its corridor and the
-/// foot's inset, with [`HEAD_TOP`] and [`TITLE_FOOT`] scaled with the plate's
-/// height, so a full-room title at 200% text still clears the head band
-/// (AX-02).
-pub(crate) fn tilted_height(text_size: f32) -> f32 {
-    let share = (HEAD_TOP + TITLE_FOOT) / PLATE_HEIGHT;
-    let needed = text_size * PROJECT_SCALE
-        + title_rise(text_room(Rect::new(0., 0., PLATE_WIDTH, PLATE_HEIGHT)))
-        + measure::body_height(text_size)
-        + 2. * WEDGE_CLEARANCE;
-    needed / (1. - share)
+/// The host's baseline origin in the sheet's canvas: `type(h, 0, -6, …)` in the
+/// tilted title frame.
+pub(crate) fn host_origin() -> (f32, f32) {
+    title_point(HOST_BASELINE)
 }
 
-/// The point `advance` along the tilted title's baseline from `origin`, in the
-/// same coordinates `origin` gives.
-pub(crate) fn title_point(origin: (f32, f32), advance: f32) -> (f32, f32) {
+/// The point `advance` along the host's `-.172` radian baseline from
+/// [`host_origin`], in the sheet's canvas.
+pub(crate) fn host_point(advance: f32) -> (f32, f32) {
     let (sin, cos) = TITLE_TILT.sin_cos();
-    (origin.0 + advance * cos, origin.1 + advance * sin)
+    let (x, y) = host_origin();
+    (x + advance * cos, y + advance * sin)
 }
 
-/// The perpendicular offsets of `form`'s parallel shards: `1 + F` offsets
-/// centred on the group's axis and spaced one `SHARD_PITCH` apart.
-pub(crate) fn shard_offsets(form: u8) -> Vec<f32> {
+/// One shard group's unrotated quads: `1 + F` parallel cut-paper shards of
+/// `radius` centred on the origin, in the Atlas `shard()` geometry.
+pub(crate) fn shard_quads(form: u8, radius: f32) -> Vec<[(f32, f32); 4]> {
     let count = shard_count(form);
-    let span = (count as f32 - 1.) / 2.;
+    let pitch = 2. * radius / count as f32;
     (0..count)
-        .map(|shard| (shard as f32 - span) * SHARD_PITCH)
-        .collect()
-}
-
-/// `form`'s parallel shards before rotation, centred on the group's origin:
-/// each a wedge with its 8-unit outer edge on the `+x` side and its point on
-/// the `-x` side, at its perpendicular offset.
-pub(crate) fn shard_local(form: u8) -> Vec<[(f32, f32); 3]> {
-    let half = SHARD_LENGTH / 2.;
-    shard_offsets(form)
-        .into_iter()
-        .map(|offset| {
+        .map(|shard| {
+            let off = shard as f32 * pitch - radius;
             [
-                (half, offset - SHARD_WIDTH / 2.),
-                (half, offset + SHARD_WIDTH / 2.),
-                (-half, offset),
+                (-radius, off),
+                (radius, off - radius * SHARD_TOP),
+                (radius, off + radius * SHARD_FOOT_RIGHT / count as f32),
+                (-radius, off + radius * SHARD_FOOT_LEFT / count as f32),
             ]
         })
         .collect()
 }
 
-/// `form`'s shards rotated about the group's centre by `shard_angle(form, cut)`
-/// in the sheet's canvas: the identifying shards, which motion never turns.
-pub(crate) fn shards(form: u8, cut: u8) -> Vec<[(f32, f32); 3]> {
+/// `form`'s shards at `cut` in the sheet's canvas: `shard(362, 46, 18, F)`.
+pub(crate) fn shards(form: u8, cut: u8) -> Vec<[(f32, f32); 4]> {
     let angle = shard_angle(form, cut);
-    shard_local(form)
+    shard_quads(form, SHARD_RADIUS)
         .into_iter()
-        .map(|triangle| {
-            triangle.map(|point| {
+        .map(|quad| {
+            quad.map(|point| {
                 let turned = rotate(point, (0., 0.), angle);
                 (SHARD_CENTRE.0 + turned.0, SHARD_CENTRE.1 + turned.1)
             })
@@ -500,58 +448,109 @@ pub(crate) fn shards(form: u8, cut: u8) -> Vec<[(f32, f32); 3]> {
         .collect()
 }
 
-/// The scale that fits `form`'s rotated shards into the tab's 20-unit square:
-/// the rotated group's largest half-extent on either axis becomes 10 units.
-pub(crate) fn tab_scale(form: u8, cut: u8) -> f32 {
+/// `form`'s shards at `cut` in the folded tab's 28 × 28 mini canvas:
+/// `shard(14, 14, 10, A)`.
+pub(crate) fn tab_shards(form: u8, cut: u8) -> Vec<[(f32, f32); 4]> {
     let angle = shard_angle(form, cut);
-    let mut extent = 0.0_f32;
-    for triangle in shard_local(form) {
-        for point in triangle {
-            let turned = rotate(point, (0., 0.), angle);
-            extent = extent.max(turned.0.abs()).max(turned.1.abs());
-        }
-    }
-    if extent <= f32::EPSILON {
-        return 1.;
-    }
-    (TAB_SQUARE / 2.) / extent
-}
-
-/// `form`'s shards fitted into the 20-unit square centred in the tab's 26-unit
-/// art box: the same cut paper shards at the same rotation, scaled by
-/// [`tab_scale`].
-pub(crate) fn tab_shards(form: u8, cut: u8) -> Vec<[(f32, f32); 3]> {
-    let angle = shard_angle(form, cut);
-    let scale = tab_scale(form, cut);
-    let centre = (TAB_BOX / 2., TAB_BOX / 2.);
-    shard_local(form)
+    shard_quads(form, TAB_SHARD_RADIUS)
         .into_iter()
-        .map(|triangle| {
-            triangle.map(|point| {
+        .map(|quad| {
+            quad.map(|point| {
                 let turned = rotate(point, (0., 0.), angle);
-                (centre.0 + turned.0 * scale, centre.1 + turned.1 * scale)
+                (TAB_SHARD_CENTRE.0 + turned.0, TAB_SHARD_CENTRE.1 + turned.1)
             })
         })
         .collect()
 }
 
-/// The gap between two adjacent folded shards after the fit and the rotation:
-/// `SHARD_GAP` at the tab's scale.
-#[cfg(test)]
-pub(crate) fn tab_gap(form: u8, cut: u8) -> f32 {
-    SHARD_GAP * tab_scale(form, cut)
+/// The moving paper wedge at `phase`: `[[53, 34], [168, y − 17], [140, y]]`
+/// with `y = 12 + 7·sin(phase)`.
+pub(crate) fn wedge(phase: f32) -> [(f32, f32); 3] {
+    let y = WEDGE_MID + WEDGE_SWING * phase.sin();
+    [
+        WEDGE_LEAD,
+        (WEDGE_APEX_X, y - WEDGE_APEX_DROP),
+        (WEDGE_TRAIL_X, y),
+    ]
 }
 
-/// The scale that fits an ordinal `width` by `height` into the disc's
-/// `box_width` by `box_height`: at most one, never growing a short run, so the
-/// printed number stays inside the circle at any text scale (AX-02).
+/// The plate's clip-path outline in the plate's own pixels: `polygon(0 9%,
+/// 91% 0, 100% 0, 100% 100%, 0 100%)`.
+pub(crate) fn plate_outline(width: f32, height: f32) -> [(f32, f32); 5] {
+    [
+        (0., height * LEADING_CUT),
+        (width * TOP_CUT, 0.),
+        (width, 0.),
+        (width, height),
+        (0., height),
+    ]
+}
+
+/// The host's shape size at `text_size`: the Atlas's 50 px against its 14 px
+/// caption.
+pub(crate) fn host_size(text_size: f32) -> f32 {
+    text_size * HOST_SCALE
+}
+
+/// `text` uppercased, as the Atlas's `h = host.toUpperCase()` and
+/// `cap = name.toUpperCase()` set the title and the caption; the cases are the
+/// configured face's, as Departures and Gridline take the Atlas's
+/// `text-transform: uppercase`.
+pub(crate) fn upper(text: &str) -> String {
+    text.chars().flat_map(char::to_uppercase).collect()
+}
+
+/// The ordinal's shape size at `text_size`: the Atlas's 47 px against its 14 px
+/// caption.
+pub(crate) fn ordinal_size(text_size: f32) -> f32 {
+    text_size * ORDINAL_SCALE
+}
+
+/// The caption's baseline on a plate `height` tall: 100 of the 108 px sheet,
+/// scaled with the stretched sheet.
+pub(crate) fn caption_baseline(height: f32) -> f32 {
+    CAPTION_BASELINE * height / PLATE_HEIGHT
+}
+
+/// The caption's line-box top on a plate `height` tall: its baseline less the
+/// caption's ascent.
+pub(crate) fn caption_top(height: f32, text_size: f32) -> f32 {
+    caption_baseline(height) - text_size * CAPTION_ASCENT
+}
+
+/// The largest scale in `0..=1` at which the host shaped `width` wide fits the
+/// Atlas's [`TITLE_MAX_WIDTH`] maximum, as the Atlas's `fillText` maximum does
+/// (AX-02: a wide glyph or long host scales rather than leaving the box).
+pub(crate) fn host_fit(width: f32) -> f32 {
+    if width <= 0. {
+        return 1.;
+    }
+    (TITLE_MAX_WIDTH / width).min(1.)
+}
+
+/// The scale that fits an ordinal shaped `width` by `height` into the disc's
+/// `box_width` by `box_height` and the Atlas's [`ORDINAL_MAX_WIDTH`]: at most
+/// one, never growing a short run, so the reversed number never leaves the
+/// circle at any text scale (AX-02).
 pub(crate) fn ordinal_scale(width: f32, height: f32, box_width: f32, box_height: f32) -> f32 {
     if width <= 0. || height <= 0. {
         return 1.;
     }
-    (box_width * ORDINAL_WIDTH_SHARE / width)
+    (ORDINAL_MAX_WIDTH / width)
+        .min(box_width * ORDINAL_WIDTH_SHARE / width)
         .min(box_height * ORDINAL_HEIGHT_SHARE / height)
         .min(1.)
+}
+
+/// The plate height a grown plate reserves for `text_size`: the sheet stretches
+/// with the plate, so the height where the title box's 45-unit headroom holds
+/// the host's capitals, and where the caption's line stands below the ink slab
+/// and inside the foot, is the height a full-size host and caption need (AX-02).
+pub(crate) fn tilted_height(text_size: f32) -> f32 {
+    let head = host_size(text_size) * HOST_CAP * PLATE_HEIGHT / TITLE_HEADROOM;
+    let above_slab = text_size * CAPTION_ASCENT * PLATE_HEIGHT / (CAPTION_BASELINE - SLAB_FOOT);
+    let foot = text_size * CAPTION_DESCENT * PLATE_HEIGHT / (PLATE_HEIGHT - CAPTION_BASELINE);
+    PLATE_HEIGHT.max(head).max(above_slab).max(foot)
 }
 
 /// The signed area of a polygon: positive when its vertices run clockwise in
@@ -620,52 +619,6 @@ pub(crate) fn clip_convex(subject: &[(f32, f32)], clip: &[(f32, f32)]) -> Vec<(f
     output
 }
 
-/// Whether `a` and `b` share any area at all, both convex polygons in the same
-/// coordinates.
-#[cfg(test)]
-pub(crate) fn overlaps_convex(a: &[(f32, f32)], b: &[(f32, f32)]) -> bool {
-    let clipped = clip_convex(a, b);
-    clipped.len() >= 3 && signed_area(&clipped).abs() > 1e-4
-}
-
-/// How far the moving white wedge has travelled along the corridor at `phase`:
-/// zero at the sweep's start and one at its end.
-pub(crate) fn wedge_progress(phase: f32) -> f32 {
-    0.5 - 0.5 * phase.cos()
-}
-
-/// The moving white wedge at `phase`, in `rect`'s own coordinates: a wedge
-/// pointing along the `-0.172` radian axis at [`wedge_progress`] of the
-/// corridor's sweep, scaled to the corridor's height there and clipped inside
-/// the corridor, so it travels through the corridor's wedges and never leaves
-/// the plain ground to reach the words. It is separate from the identifying
-/// shards and never rotates them.
-pub(crate) fn wedge(rect: Rect, text_size: f32, phase: f32) -> Vec<(f32, f32)> {
-    let [top_left, top_right, lower_left] = corridor(rect, text_size);
-    let drop = lower_left.1 - top_left.1;
-    let reach = top_right.0 - top_left.0;
-    if drop <= 0. || reach <= 0. {
-        return Vec::new();
-    }
-    let share = WEDGE_START + (WEDGE_END - WEDGE_START) * wedge_progress(phase);
-    let height = drop * (1. - share);
-    let centre = (top_left.0 + share * reach, top_left.1 + height / 2.);
-    let half = WEDGE_HALF * (height / drop).min(1.);
-    let (sin, cos) = TITLE_TILT.sin_cos();
-    let point = |along: f32, across: f32| {
-        (
-            centre.0 + cos * along - sin * across,
-            centre.1 + sin * along + cos * across,
-        )
-    };
-    let triangle = [
-        point(-WEDGE_LENGTH / 2., -half),
-        point(-WEDGE_LENGTH / 2., half),
-        point(WEDGE_LENGTH / 2., 0.),
-    ];
-    clip_convex(&triangle, &[top_left, top_right, lower_left])
-}
-
 /// When this process first drew a Broadside plate: one clock across every
 /// window and every repaint.
 fn epoch() -> Instant {
@@ -673,16 +626,16 @@ fn epoch() -> Instant {
     *EPOCH.get_or_init(crate::motion::now)
 }
 
-/// The sweep's phase `elapsed` seconds after the plate was first drawn:
-/// [`WEDGE_RATE`] radians a second, reduced to one turn in `f64` before the
-/// cast so a window open for weeks never loses the wedge's place (PRD §43).
+/// The wedge's phase `elapsed` seconds after the plate was first drawn:
+/// `1.2` radians a second, reduced to one turn in `f64` before the cast so a
+/// window open for weeks never loses the wedge's place.
 pub(crate) fn phase_at(elapsed: f64) -> f32 {
     ((elapsed * WEDGE_RATE) % std::f64::consts::TAU) as f32
 }
 
-/// The sweep's phase now: frozen at zero, the rest frame, where the plate may
-/// not animate (ID-05, MT-02), and advancing [`WEDGE_RATE`] radians a second
-/// otherwise.
+/// The wedge's phase now: frozen at zero, the rest frame where `y = 12`, where
+/// the plate may not animate (ID-05, MT-02), and advancing `1.2` radians a
+/// second otherwise.
 pub(crate) fn phase(animates: bool) -> f32 {
     if !animates {
         return 0.;
@@ -693,55 +646,98 @@ pub(crate) fn phase(animates: bool) -> f32 {
     phase_at(elapsed)
 }
 
-/// The dark ink the shards take: the reading's dye mixed 68% toward black, the
-/// Atlas `deep` (PRD §43: "dark ink on the shards").
-pub(crate) fn deep(reading: Reading) -> u32 {
-    palette::blend(reading.mark, 0x000000, DEEP_SHARE)
+/// The tint hue a wash means: the custom colour, or the theme's accent for
+/// [`Tint::Theme`], as the palette reads it.
+pub(crate) fn hue(tint: Tint, theme: &Theme) -> u32 {
+    match tint {
+        Tint::Custom(colour) => colour,
+        Tint::Theme => theme.primary(),
+    }
 }
 
-/// The ink the ordinal inside the drawn disc takes: the stock lightened or
-/// darkened to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the dye the disc
-/// is filled with (AX-02), since the reading's own pass checks the words
-/// against the plate's ground rather than the dye.
-pub(crate) fn disc_ink(reading: Reading) -> u32 {
-    ink_on_chrome(reading.stock, [reading.mark; 3], palette::TEXT_CONTRAST)
+/// The Atlas stop `colour` mapped into `mode`'s ramp: unchanged in Full colour,
+/// the neutral value in Monochrome and `hue`'s ramp in Tinted (VS-06).
+pub(crate) fn mode_stop(colour: u32, mode: ColorMode, hue: u32) -> u32 {
+    match mode {
+        ColorMode::Full => colour,
+        ColorMode::Monochrome => palette::neutral(colour),
+        ColorMode::Tinted => palette::tinted(colour, hue),
+    }
 }
 
-/// The ink the ordinal takes when the plate draws its art (`drawn`) or when an
-/// exhausted workspace draws no disc at all: over the drawn disc the dye's held
-/// ink ([`disc_ink`]), otherwise the reading's own text against the plate's
-/// ground, so an exhausted plate never inks its ordinal against a dye that was
-/// not painted (H-06, AX-02).
-pub(crate) fn ordinal_ink(drawn: bool, reading: Reading) -> u32 {
+/// The Atlas ink `F` for the plate's dye: `mix(#1a1916, dye, .11)`, with the
+/// #1a1916 stop mapped into the colour mode first.
+pub(crate) fn ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(mode_stop(INK, mode, hue), reading.mark, INK_DYE_SHARE)
+}
+
+/// The Atlas dye `A` for the plate's dye: `mix(dye, #cd2a17, .14)`, with the
+/// #cd2a17 stop mapped into the colour mode first.
+pub(crate) fn dye(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(reading.mark, mode_stop(A_STOP, mode, hue), A_SHARE)
+}
+
+/// The Atlas `safe(v)`: `#121317` above 0.32 luminance and `#ffffff` at or
+/// below it.
+pub(crate) fn safe_ink(backing: u32) -> u32 {
+    if luminance(backing) > SAFE_LIGHT_ABOVE {
+        DARK_INK
+    } else {
+        WHITE
+    }
+}
+
+/// The ink the ordinal inside the drawn disc takes: the Atlas `safe(A)` pole
+/// mapped into the colour mode and held to
+/// [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the disc dye, so a
+/// mid-luminance dye gets an ink the Atlas's binary switch would not pick at
+/// 3:1; where an exhausted workspace draws no disc, the reading's own text over
+/// the plate (H-06, AX-02).
+pub(crate) fn ordinal_ink(drawn: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
     if drawn {
-        disc_ink(reading)
+        let backing = dye(reading, mode, hue);
+        let pole = mode_stop(safe_ink(backing), mode, hue);
+        ink_on_chrome(pole, [backing; 3], palette::TEXT_CONTRAST)
     } else {
         reading.text
     }
 }
 
-/// The ink the moving white wedge takes: the literal white held to
-/// [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over both the dye and the
-/// second ink its corridor sweep crosses, so it stays visible on either wedge
-/// in every mode and theme (AX-02).
-pub(crate) fn wedge_ink(reading: Reading) -> u32 {
+/// The ink the caption takes: the Atlas ink `F` held to
+/// [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the plate's ground (AX-02).
+pub(crate) fn caption_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
     ink_on_chrome(
-        WHITE,
-        [reading.mark, reading.contour, reading.contour],
-        palette::GRAPHIC_CONTRAST,
+        ink(reading, mode, hue),
+        [reading.ground; 3],
+        palette::TEXT_CONTRAST,
     )
 }
 
+/// The ink the host title takes: the plate's paper `P` over the Atlas's ink `F`
+/// title box, held to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over that box;
+/// where an exhausted workspace draws no box, the reading's own text over the
+/// plate (H-06, AX-02).
+pub(crate) fn host_ink(drawn: bool, reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    if drawn {
+        ink_on_chrome(
+            reading.ground,
+            [ink(reading, mode, hue); 3],
+            palette::TEXT_CONTRAST,
+        )
+    } else {
+        reading.text
+    }
+}
+
 /// The plate's stock for a session's wash, before AX-02's contrast pass: the
-/// printed broadside is pale in both themes, so the `#f9fbfc` stock with 16% of
-/// the dye in Full colour and the mapped dye mixed 86% to white in Mono and
-/// Tinted. The stock field is the ground itself: the tab's shard box carries no
-/// separate stock over the plate.
+/// Atlas `volumeInk` paper for `k = 17` — `#f3e8c8` with 18% of the dye in Full
+/// colour and the mapped dye mixed 86% to white in Mono and Tinted. The stock
+/// field is the ground itself: the folded tab carries no separate stock.
 pub(crate) fn stock(wash: Wash, mode: ColorMode) -> Wash {
     let ground = match mode {
-        ColorMode::Full => palette::blend(STOCK, wash.mark, STOCK_SHARE),
+        ColorMode::Full => palette::blend(PAPER, wash.mark, PAPER_DYE_SHARE),
         ColorMode::Monochrome | ColorMode::Tinted => {
-            palette::blend(wash.mark, 0xffffff, MODE_STOCK_SHARE)
+            palette::blend(wash.mark, WHITE, MODE_STOCK_SHARE)
         }
     };
     Wash {
@@ -752,18 +748,22 @@ pub(crate) fn stock(wash: Wash, mode: ColorMode) -> Wash {
 }
 
 /// How many drawing operations one plate paints for `form` and `cut` at
-/// `density`: a bounded proxy (at most [`MAX_PRIMITIVES`]), never a timing.
+/// `density`: a bounded proxy (at most [`MAX_PRIMITIVES`]), never a timing. The
+/// expanded plate counts its own fill and edge, the disc, the slab, the band
+/// and the title box, the host's shaped line, `1 + F` shards, the wedge, the
+/// ordinal's shaped line and the caption's project and code; the folded tab
+/// draws the fitted shards alone.
 #[cfg(test)]
 pub(crate) fn primitive_count(form: u8, cut: u8, density: super::display::Density) -> usize {
     let _ = cut;
     let count = shard_count(form);
     match density {
-        super::display::Density::Expanded => 4 + count,
+        super::display::Density::Expanded => 11 + count,
         super::display::Density::Tab => count,
     }
 }
 
-/// Where one plate's sheet stands, in the plate's own pixels: the sheet origin
+/// Where one plate's canvas stands, in the plate's own pixels: the sheet origin
 /// and one sheet unit across and down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Frame {
@@ -778,10 +778,10 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// The expanded plate's frame: the sheet's 380 × 108 canvas stretched over
-    /// the plate, as the Atlas canvas fills the badge. A plate grown for larger
-    /// text stretches the canvas with it, so the disc and shards keep their
-    /// canvas bounds (AX-02).
+    /// The expanded plate's frame: the 390 × 108 sheet stretched over the plate,
+    /// one unit per pixel at the standard plate. A plate grown for larger text
+    /// stretches the sheet with it, so the title box grows with the host
+    /// (AX-02), as Gridline's sheet grows with its plate.
     pub(crate) fn expanded(area: Rect) -> Self {
         Self {
             x: area.left,
@@ -791,8 +791,9 @@ impl Frame {
         }
     }
 
-    /// The folded tab's frame: the sheet's 26 × 26 mini canvas in the tab's
-    /// 26 px art box, one unit per logical pixel.
+    /// The folded tab's frame: the Atlas's 28 × 28 mini canvas drawn into the
+    /// tab's 26 px art box at one scale, one unit being `mark / TAB_BOX` logical
+    /// pixels.
     pub(crate) fn tab(metrics: Metrics) -> Self {
         let unit = metrics.mark / TAB_BOX;
         Self {
@@ -803,7 +804,7 @@ impl Frame {
         }
     }
 
-    /// This frame as the canvas at `(ox, oy)` draws it.
+    /// This frame moved to the canvas origin `(ox, oy)`.
     pub(crate) fn at(self, ox: f32, oy: f32) -> Self {
         Self {
             x: self.x + ox,
@@ -818,15 +819,10 @@ impl Frame {
     }
 }
 
-/// The art canvas in the expanded plate: the whole plate inside its 1 px
-/// border (PRD §43).
+/// The art canvas in the expanded plate: the whole plate, whose clipped
+/// `.folio.t17` shape the treatment draws itself.
 pub(crate) fn art_box(rect: Rect) -> Rect {
-    Rect::new(
-        rect.left + BORDER,
-        rect.top + BORDER,
-        rect.width() - 2. * BORDER,
-        rect.height() - 2. * BORDER,
-    )
+    rect
 }
 
 /// The art box in the folded tab: the 26 px shard box at the tab's leading
@@ -841,9 +837,9 @@ pub(crate) fn tab_box(rect: Rect, metrics: Metrics) -> Rect {
 }
 
 /// The disc's bounding box on `rect`, in `rect`'s own coordinates: the box the
-/// ordinal is centred in, 52 units across the canvas at the plate's scale. The
-/// painter draws the disc through `Frame::expanded(plate)`, so this box uses
-/// the same frame and the ordinal sits exactly on the painted disc.
+/// ordinal is centred in, the radius-52 disc through `Frame::expanded(rect)`,
+/// so the ordinal sits exactly in the painted disc. The box overhangs the
+/// plate's leading (17 px) and top (5 px) edges, as the Atlas disc does.
 pub(crate) fn disc_box(rect: Rect) -> Rect {
     let frame = Frame::expanded(rect);
     let (cx, cy) = frame.point(DISC_CENTRE.0, DISC_CENTRE.1);

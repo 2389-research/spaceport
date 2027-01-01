@@ -81,7 +81,7 @@ pub(crate) struct Ink<'a> {
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
     /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
-    /// Cassette's teeth, International's knockout, Broadside's white wedge,
+    /// Cassette's teeth, International's knockout, Broadside's paper wedge,
     /// Confetti's motif, Afterimage's checker field, Interchange's marker,
     /// Flyback's sweep hand, Contact Sheet's glint, Patchbay's chasing lamps,
     /// Phase Portrait's moving point and Breakwater's foreground sea read it;
@@ -142,11 +142,16 @@ pub(crate) fn badge(
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
-    // Punchcard's cut-corner card, Gridline's cut leading edge and
-    // International's square plate.
+    // Punchcard's cut-corner card, Gridline's cut leading edge, International's
+    // square plate and Broadside's clipped `.folio.t17` plate.
     let own_plate = matches!(
         style,
-        Style::Sprite | Style::Pennant | Style::Punchcard | Style::Gridline | Style::International
+        Style::Sprite
+            | Style::Pennant
+            | Style::Punchcard
+            | Style::Gridline
+            | Style::Broadside
+            | Style::International
     ) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
@@ -157,9 +162,9 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's, Pennant's, Punchcard's and Gridline's expanded plates draw
-    // their own outline in their body; every other plate is the rounded box
-    // the measure step gave it.
+    // Sprite's, Pennant's, Punchcard's, Gridline's and Broadside's expanded
+    // plates draw their own outline in their body; every other plate is the
+    // rounded box the measure step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -287,11 +292,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `dark` is false for `k = 11` in both themes); Cassette always draws its
 /// pale stock (PRD §40; the Atlas `newInk` `dark` is false for `k = 14` in
 /// both themes); Primary always draws its pale study (PRD §41); Broadside
-/// always draws its pale printed stock (PRD §43); Confetti draws its light
-/// paper field in both themes (PRD §44); Afterimage always draws its lightly
-/// dyed paper (PRD §45); Patchbay always draws its pale plate (PRD §49);
-/// Breakwater always draws its pale woodblock stock (PRD §52; the Atlas
-/// `volumeInk` `k = 26` reads `lum(#f4e9cd) > .32`); and
+/// always draws its pale printed stock (the Atlas `volumeInk` paper `#f3e8c8`
+/// for `k = 17` has luminance 0.63, so `dark` is false in both themes);
+/// Confetti draws its light paper field in both themes (PRD §44); Afterimage
+/// always draws its lightly dyed paper (PRD §45); Patchbay always draws its
+/// pale plate (PRD §49); Breakwater always draws its pale woodblock stock
+/// (PRD §52; the Atlas `volumeInk` `k = 26` reads `lum(#f4e9cd) > .32`); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of
 /// the interface (PRD §36: Ex Libris draws on book paper in a light theme and
 /// on its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for

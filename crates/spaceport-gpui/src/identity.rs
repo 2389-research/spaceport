@@ -134,10 +134,10 @@
 //!   with a narrow knockout moving through it at 12 px/s, and the folded tab's
 //!   25 × 22 matrix at rest.
 //! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
-//!   Constructivist plate with a dyed 52 px disc and the ordinal inside it,
-//!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
-//!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
-//!   square.
+//!   Constructivist plate following the Atlas `volumeArt` `ix = 2` branch, with
+//!   a 52 px dyed disc, an ink slab, a dye band, a −0.172 radian ink title box
+//!   holding the host, 1 + F shards rotated by F's angle and 0.73C, a caption
+//!   with the code, a moving paper wedge and the folded tab's shards.
 //! - [`confetti`] is treatment 19's drawing (PRD §44): a 366 × 105 px Memphis
 //!   plate with a 70-unit left rail of dots, a slightly tilted paper label over
 //!   the field, a bobbing motif on `C`'s backing between them and a zigzag and
