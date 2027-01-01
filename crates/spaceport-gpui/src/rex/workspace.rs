@@ -14,9 +14,11 @@ pub(crate) use end::message as end_message;
 #[cfg(test)]
 mod tests;
 
-/// One request this window has out for a workspace: the runtime's ticket and
-/// where the selection and the keyboard sat when the user asked.
+/// One request this window has out for a workspace: the device it asked, the
+/// runtime's ticket, and where the selection and the keyboard sat when the
+/// user asked.
 struct Request {
+    device: Option<String>,
     origin: Origin,
     ticket: Ticket,
 }
@@ -48,6 +50,24 @@ impl Monitor {
         self.operation().report()
     }
 
+    /// Settle and release a finished operation when the window that started it
+    /// closed before the background job returned.
+    pub(in crate::rex) fn settle_detached(
+        device: Option<&str>,
+        ticket: &Ticket,
+        result: &Result<Applied, Receipt>,
+        cx: &mut gpui::App,
+    ) -> bool {
+        let Some(monitor) = Self::find_mut(device, cx) else {
+            return false;
+        };
+        if !monitor.session.settle(ticket, result) {
+            return false;
+        }
+        monitor.session.release();
+        true
+    }
+
     fn reserve_workspace(
         &mut self,
         surface: gpui::WindowId,
@@ -62,7 +82,7 @@ impl Monitor {
         // so a verified observation is recorded with the intent, before the
         // request can leave.
         let intent = Intent::record(
-            target,
+            target.clone(),
             pin,
             self.observation
                 .as_ref()?
@@ -78,7 +98,11 @@ impl Monitor {
             space: self.space(surface).map(|space| space.id.clone()),
             surface,
         };
-        Some(Request { origin, ticket })
+        Some(Request {
+            device: Some(target),
+            origin,
+            ticket,
+        })
     }
 }
 
@@ -86,8 +110,8 @@ impl Origin {
     /// Whether the original session survives and the keyboard has not moved
     /// since the request. A vanished session keeps its id, so finding it in
     /// the roster is what proves the selection still means something.
-    fn held(&self, window: &Window, cx: &gpui::App) -> bool {
-        let Some(monitor) = Monitor::try_current(cx) else {
+    fn held(&self, device: Option<&str>, window: &Window, cx: &gpui::App) -> bool {
+        let Some(monitor) = Monitor::find(device, cx) else {
             return false;
         };
         let selection = monitor.space(self.surface).map(|space| &space.id) == self.space.as_ref();
@@ -107,22 +131,37 @@ impl SpaceportWindow {
     ) -> Result<(), Error> {
         let focus = window.focused(cx);
         let surface = self.window_id;
-        if Monitor::current_mut(cx).operation().ticket().is_some() {
+        let Some(monitor) = Monitor::try_current(cx) else {
+            self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
+            return Err(Error::Unverified);
+        };
+        let device = monitor
+            .device
+            .as_ref()
+            .map(|device| device.as_str().to_owned());
+        if monitor.operation().ticket().is_some() {
             // The request that is out keeps the receipt: this refusal replaces
             // nothing it will not settle itself.
             self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
             return Err(Error::Pending);
         }
-        let Some(request) = Monitor::current_mut(cx).reserve_workspace(surface, focus) else {
-            Monitor::current_mut(cx).session.refuse(Error::Unverified);
+        let Some(request) = Monitor::find_mut(device.as_deref(), cx)
+            .and_then(|monitor| monitor.reserve_workspace(surface, focus))
+        else {
+            if let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) {
+                monitor.session.refuse(Error::Unverified);
+            }
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
             return Err(Error::Unverified);
         };
         let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
-            Monitor::current_mut(cx).session.refuse(Error::Busy);
+            if let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) {
+                monitor.session.refuse(Error::Busy);
+            }
             self.show_flash(Flash::warning(Error::Busy.to_string()), cx);
             return Err(Error::Busy);
         };
+        let device = request.device.clone();
         let ticket = request.ticket.clone();
         let origin = request.origin.clone();
         let job = cx.background_spawn(async move {
@@ -135,10 +174,25 @@ impl SpaceportWindow {
             // The independent roster may arrive before or after the creation receipt.
             for attempt in 0..=50 {
                 let done = this.update_in(cx, |this, window, cx| {
-                    this.finish_rex_workspace(&ticket, &origin, &result, attempt == 50, window, cx)
+                    this.finish_rex_workspace(
+                        device.as_deref(),
+                        &ticket,
+                        &origin,
+                        &result,
+                        attempt == 50,
+                        window,
+                        cx,
+                    )
                 });
-                if !matches!(done, Ok(false)) {
-                    break;
+                match done {
+                    Ok(false) => {}
+                    Ok(true) => break,
+                    Err(_) => {
+                        gpui::AsyncApp::update(cx, |cx| {
+                            Monitor::settle_detached(device.as_deref(), &ticket, &result, cx);
+                        });
+                        break;
+                    }
                 }
                 timer.timer(Duration::from_millis(100)).await;
             }
@@ -147,8 +201,10 @@ impl SpaceportWindow {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn finish_rex_workspace(
         &mut self,
+        device: Option<&str>,
         ticket: &Ticket,
         origin: &Origin,
         result: &Result<Applied, Receipt>,
@@ -157,8 +213,11 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         // Read first: the guard looks at the same monitor this function borrows.
-        let kept = origin.held(window, cx);
-        let Some(monitor) = Monitor::try_current(cx) else {
+        let foreground =
+            Monitor::try_current(cx).is_some_and(|current| current.device.as_deref() == device);
+        let kept = foreground && origin.held(device, window, cx);
+        let visible = self.rex_visible(cx);
+        let Some(monitor) = Monitor::find_mut(device, cx) else {
             return true;
         };
         let live = monitor.session.health() == Health::Live;
@@ -166,11 +225,11 @@ impl SpaceportWindow {
         // recorded before any path below releases the reservation. Only the
         // current request's answer is this request's: an answer for an older
         // or cancelled request changes nothing, including what the record says.
-        if !Monitor::current_mut(cx).session.settle(ticket, result) {
+        if !monitor.session.settle(ticket, result) {
             return true;
         }
-        if !self.rex_visible(cx) || !live || self.menu.page.is_some() {
-            Monitor::current_mut(cx).session.release();
+        if !foreground || !visible || !live || self.menu.page.is_some() {
+            monitor.session.release();
             return true;
         }
         if let Ok(Applied::Created(key)) = result {
@@ -178,25 +237,27 @@ impl SpaceportWindow {
             // the request was in flight. The new workspace stays in the list for
             // the user to open, and nothing here tries to win the focus back.
             if !kept {
-                Monitor::current_mut(cx).session.release();
+                monitor.session.release();
                 return true;
             }
-            let ready = Monitor::try_current(cx).is_some_and(|monitor| {
-                monitor.observation.as_ref().is_some_and(|o| {
-                    o.rows
-                        .iter()
-                        .any(|row| &row.key == key && !row.detached && row.state.is_some())
-                })
+            let ready = monitor.observation.as_ref().is_some_and(|o| {
+                o.rows
+                    .iter()
+                    .any(|row| &row.key == key && !row.detached && row.state.is_some())
             });
             if ready && self.select_rex_pane(key, window, cx) {
-                Monitor::current_mut(cx).session.release();
+                if let Some(monitor) = Monitor::find_mut(device, cx) {
+                    monitor.session.release();
+                }
                 return true;
             }
             if !expired {
                 return false;
             }
         }
-        Monitor::current_mut(cx).session.release();
+        if let Some(monitor) = Monitor::find_mut(device, cx) {
+            monitor.session.release();
+        }
         let message = match result {
             Ok(_) => fl!("sidebar-rex-workspace-missing"),
             Err(Receipt::Undispatched) => fl!("sidebar-rex-workspace-reconnect"),

@@ -207,6 +207,23 @@ fn trim<T>(record: &mut Vec<T>, most: usize) {
     }
 }
 
+/// Settle and release a move whose originating window closed before Rex replied.
+fn settle_detached_move(
+    device: Option<&str>,
+    asked: &Asked,
+    ticket: &Ticket,
+    result: &Result<Applied, Receipt>,
+    cx: &mut gpui::App,
+) {
+    if Monitor::settle_detached(device, ticket, result, cx)
+        && matches!(result, Ok(Applied::Moved(_)))
+        && let Some(monitor) = Monitor::find_mut(device, cx)
+    {
+        monitor.moved_tab(asked);
+        monitor.release_moved_input();
+    }
+}
+
 impl SpaceportWindow {
     /// Send the move the picker names once, under the device's operation
     /// ledger, and report a refusal before dispatch. The answer settles on the
@@ -297,9 +314,14 @@ impl SpaceportWindow {
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            let updated = this.update_in(cx, |this, window, cx| {
                 this.finish_rex_move(device.as_deref(), id, &asked, &ticket, &result, window, cx);
             });
+            if updated.is_err() {
+                gpui::AsyncApp::update(cx, |cx| {
+                    settle_detached_move(device.as_deref(), &asked, &ticket, &result, cx);
+                });
+            }
         })
         .detach();
         Ok(())

@@ -116,6 +116,7 @@ fn a_lost_reply_that_could_not_be_settled_asks_for_review(cx: &mut gpui::TestApp
             };
             let lost: Result<Applied, Receipt> = Err(Receipt::NeedsReview);
             assert!(view.finish_rex_workspace(
+                request.device.as_deref(),
                 &request.ticket,
                 &request.origin,
                 &lost,

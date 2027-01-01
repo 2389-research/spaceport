@@ -44,3 +44,35 @@ fn an_end_flash_names_what_became_of_it(cx: &mut gpui::TestAppContext) {
         });
     });
 }
+
+#[gpui::test]
+fn closing_origin_window_mid_end_still_settles_and_releases_ticket(cx: &mut gpui::TestAppContext) {
+    let (_keeper, _) = cx.add_window_view(|window, cx| {
+        let mut monitor = rex_device();
+        monitor.publish(workspace_sample());
+        monitor.register(cx);
+        cx.set_global(RexDevices::default());
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    let (origin, origin_cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    origin_cx.update(|window, cx| {
+        origin.update(cx, |view, cx| {
+            assert_eq!(view.send_rex_end(Some("-fixture"), "s", window, cx), Ok(()));
+        });
+        assert!(
+            Monitor::find(Some("-fixture"), cx).is_some_and(|m| m.operation().ticket().is_some())
+        );
+        window.remove_window();
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let Some(monitor) = Monitor::find(Some("-fixture"), cx) else {
+            panic!("the device should stay registered while a second window is open")
+        };
+        assert!(monitor.operation().ticket().is_none());
+        assert_eq!(
+            monitor.workspace_receipt().outcome,
+            spaceport_control_protocol::protocol::rex::Outcome::Undispatched
+        );
+    });
+}

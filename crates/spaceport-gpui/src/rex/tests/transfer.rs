@@ -868,3 +868,29 @@ fn parking_input_keeps_an_in_flight_operation_ticket_alive(cx: &mut TestAppConte
         assert_eq!(record.outcome, Outcome::Applied);
     });
 }
+
+#[gpui::test]
+fn closing_origin_window_mid_move_still_settles_and_releases_ticket(cx: &mut TestAppContext) {
+    let (_keeper, _) = cx.add_window_view(rex_window);
+    let (origin, origin_cx) = cx.add_window_view(fixture_window);
+    origin_cx.update(|window, cx| {
+        origin.update(cx, |view, cx| {
+            assert_eq!(
+                view.move_rex_tab(Some("-fixture"), "s", "w1", "t", window, cx),
+                Ok(())
+            );
+        });
+        assert!(
+            Monitor::find(Some("-fixture"), cx).is_some_and(|m| m.operation().ticket().is_some())
+        );
+        window.remove_window();
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let Some(monitor) = Monitor::find(Some("-fixture"), cx) else {
+            panic!("the device should stay registered while a second window is open")
+        };
+        assert!(monitor.operation().ticket().is_none());
+        assert_eq!(monitor.workspace_receipt().outcome, Outcome::Undispatched);
+    });
+}

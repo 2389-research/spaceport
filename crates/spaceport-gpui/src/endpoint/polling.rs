@@ -38,6 +38,21 @@ fn awaiting_surface(activation: &crate::state::activation::Fence) -> bool {
     )
 }
 
+/// Whether an inbox fence is an active state that a deferred `fence_focus_change`
+/// retry (parked in `self.live` while the reader held the inbox lock) must
+/// supersede once the lock is free.
+fn allows_deferred_focus_retry(activation: &crate::state::activation::Fence) -> bool {
+    match activation {
+        crate::state::activation::Fence::Open => true,
+        crate::state::activation::Fence::Sent { request, .. }
+        | crate::state::activation::Fence::Acknowledged { request, .. }
+        | crate::state::activation::Fence::Ready { request, .. } => request.active,
+        crate::state::activation::Fence::Releasing { .. }
+        | crate::state::activation::Fence::Retry { .. }
+        | crate::state::activation::Fence::Failed { .. } => false,
+    }
+}
+
 impl Endpoint {
     /// The connection this endpoint's records name, as the log stamps them:
     /// `None` until the endpoint's first attempt, and no daemon boot until that
@@ -329,11 +344,7 @@ impl SpaceportWindow {
             // this pre-fence update lands.
             let deferred_retry = match &self.live.activation {
                 crate::state::activation::Fence::Retry { boot, focus }
-                    if matches!(
-                        &endpoint.live().activation,
-                        crate::state::activation::Fence::Open
-                            | crate::state::activation::Fence::Ready { .. }
-                    ) =>
+                    if allows_deferred_focus_retry(&endpoint.live().activation) =>
                 {
                     Some((boot.clone(), focus.clone()))
                 }
@@ -441,18 +452,15 @@ impl SpaceportWindow {
             && let Ok(mut state) = endpoint.connection.inbox.try_lock()
         {
             // A newer inbox transition can supersede this window's retry.
-            // `Open`/`Ready` here means `fence_focus_change` deferred while
-            // the reader held the inbox, so this retry is the one waiting to send.
+            // Any active inbox fence here means `fence_focus_change` deferred
+            // while the reader held the inbox, so this retry must send.
             let current_retry = retry.as_ref().is_none_or(|(boot, focus)| {
-                matches!(
-                    &state.activation,
-                    crate::state::activation::Fence::Open
-                        | crate::state::activation::Fence::Ready { .. }
-                ) || matches!(
-                    &state.activation,
-                    crate::state::activation::Fence::Retry { boot: current, focus: target, .. }
-                        if current == boot && target == focus
-                )
+                allows_deferred_focus_retry(&state.activation)
+                    || matches!(
+                        &state.activation,
+                        crate::state::activation::Fence::Retry { boot: current, focus: target, .. }
+                            if current == boot && target == focus
+                    )
             });
             if current_retry
                 && retry

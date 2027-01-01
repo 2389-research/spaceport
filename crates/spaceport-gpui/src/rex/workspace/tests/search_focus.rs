@@ -32,7 +32,15 @@ fn finish(
 ) -> bool {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.finish_rex_workspace(&request.ticket, &request.origin, result, false, window, cx)
+            view.finish_rex_workspace(
+                request.device.as_deref(),
+                &request.ticket,
+                &request.origin,
+                result,
+                false,
+                window,
+                cx,
+            )
         })
     })
 }

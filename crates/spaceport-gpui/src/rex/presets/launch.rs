@@ -115,7 +115,7 @@ impl SpaceportWindow {
         };
         let preset = preset.to_owned();
         let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
-            if let Some(monitor) = Monitor::find_mut(target, cx) {
+            if let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) {
                 monitor.session.refuse(Error::Busy);
             }
             self.show_flash(Flash::warning(Error::Busy.to_string()), cx);
@@ -128,10 +128,16 @@ impl SpaceportWindow {
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            this.update_in(cx, |this, _window, cx| {
-                this.finish_rex_preset_launch(device.as_deref(), &preset, &ticket, &result, cx);
-            })
-            .ok();
+            if this
+                .update_in(cx, |this, _window, cx| {
+                    this.finish_rex_preset_launch(device.as_deref(), &preset, &ticket, &result, cx);
+                })
+                .is_err()
+            {
+                gpui::AsyncApp::update(cx, |cx| {
+                    Monitor::settle_detached(device.as_deref(), &ticket, &result, cx);
+                });
+            }
         })
         .detach();
         self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
