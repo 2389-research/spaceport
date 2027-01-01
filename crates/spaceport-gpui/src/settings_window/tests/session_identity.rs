@@ -20,6 +20,7 @@ mod exlibris;
 mod flyback;
 mod gridline;
 mod patchbay;
+mod phaseportrait;
 mod primary;
 mod rosewindow;
 mod truss;
