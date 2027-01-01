@@ -142,6 +142,12 @@
 //!   sky, sun, three terrain bands, `1 + F` trees and 680 fixed grain
 //!   particles, a 26-unit glint sweeping the aperture at 41 units a second, and
 //!   the folded tab's mountain, sun and `C` knockout bands.
+
+//! - [`phaseportrait`] is treatment 25's drawing (PRD §50): a 386 × 108 px
+//!   analog oscilloscope with a 119 × 94 scope, a ten-by-eight graticule and
+//!   crossed axes, a 401-point phase curve of `F`'s frequency pair shaped by
+//!   `C`'s amplitudes and phase, a bright point with a fading tail moving at
+//!   0.91 rad/s, and the folded tab's 121-point curve.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -233,6 +239,9 @@ pub(crate) mod pennant;
     reason = "2026-12-21: no window reads a treatment's permutation yet; the 75 sheets are proofed by the treatment tests (#1374)"
 )]
 pub(crate) mod permutation;
+/// Treatment 25's phase portrait: the scope, graticule, phase curve and moving
+/// point, and the folded tab's curve (#1953).
+pub(crate) mod phaseportrait;
 pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).

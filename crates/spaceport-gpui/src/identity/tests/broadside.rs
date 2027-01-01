@@ -670,8 +670,8 @@ fn the_white_wedge_travels_the_diagonal_while_the_shards_stay_fixed() {
 #[test]
 fn broadside_is_style_eighteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 18 is Broadside; 15 is Cassette, 14 is Rose Window, 16 is
-    // Primary, 22 is Flyback, 23 is Contact Sheet and 24 is Patchbay; 30 and 40
-    // are past the drawings this build paints.
+    // Primary, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay and 25 is
+    // Phase Portrait; 30 and 40 are past the drawings this build paints.
     assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Broadside);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
@@ -679,6 +679,7 @@ fn broadside_is_style_eighteen_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
     assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
+    assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(30).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Callsign);
     assert_eq!(
