@@ -191,7 +191,10 @@ pub(super) fn shape(form: u8, cut: u8, density: Density) -> Vec<u32> {
             last.0.to_bits(),
             last.1.to_bits(),
         ]);
-        push_corners(&mut values, &confetti::label_quad());
+        push_corners(
+            &mut values,
+            &confetti::label_quad(confetti::PLATE_HEIGHT, confetti::column_height(TEXT_SIZE)),
+        );
         for point in confetti::zigzag() {
             values.extend([point.0.to_bits(), point.1.to_bits()]);
         }
@@ -362,11 +365,13 @@ fn the_left_rail_pins_its_dots() {
 
 #[test]
 fn the_paper_label_is_slightly_tilted_over_the_field() {
-    // The paper label is 164 × 74 at −0.035 radians about (216, 53).
+    // The paper label spans x = 134..298 at −0.035 radians about the plate's
+    // vertical centre.
     assert_eq!((confetti::LABEL_LEFT, confetti::LABEL_RIGHT), (134., 298.));
-    assert_eq!((confetti::LABEL_TOP, confetti::LABEL_BOTTOM), (16., 90.));
     assert_eq!(confetti::LABEL_TILT, -0.035);
-    let label = confetti::label_quad();
+    let column = confetti::column_height(TEXT_SIZE);
+    assert!((column - 52.2857).abs() < 1e-3, "{column}");
+    let label = confetti::label_quad(confetti::PLATE_HEIGHT, column);
     // The top edge rises to the right by 164 · sin(0.035) ≈ 5.74.
     let rise = (label[0].1 - label[1].1).abs();
     assert!((rise - 164. * 0.035_f32.sin()).abs() < 1e-3, "{rise}");
@@ -375,11 +380,72 @@ fn the_paper_label_is_slightly_tilted_over_the_field() {
         assert!((confetti::BORDER..confetti::PLATE_WIDTH - confetti::BORDER).contains(&x));
         assert!((confetti::BORDER..confetti::PLATE_HEIGHT - confetti::BORDER).contains(&y));
     }
+    // At 100% text the label is 74 units tall about the plate's centre.
+    let half = confetti::label_half_height(confetti::PLATE_HEIGHT, column);
+    assert!((half - 37.).abs() < 0.01, "{half}");
+    assert!((confetti::CANVAS_HEIGHT / 2. - half - 15.5).abs() < 0.01);
     // The label sits past the backing and before the far end.
     assert!(
         label
             .iter()
             .all(|&(x, _)| x > confetti::MOTIF_X + confetti::BACKING)
+    );
+}
+
+#[test]
+fn the_paper_label_grows_with_the_text_and_contains_both_lines() {
+    // At 100% and 200% text the rotated label contains the whole word column
+    // (x 142..290, the column's top and bottom) and its own corners stay
+    // inside the plate's 105-unit canvas.
+    for (text_size, plate_height) in [
+        (TEXT_SIZE, confetti::PLATE_HEIGHT),
+        (
+            TEXT_SIZE * 2.,
+            confetti::column_height(TEXT_SIZE * 2.) + 2. * confetti::V_PAD,
+        ),
+    ] {
+        let column = confetti::column_height(text_size);
+        let uy = plate_height / confetti::CANVAS_HEIGHT;
+        let half = confetti::label_half_height(plate_height, column);
+        let label = confetti::label_quad(plate_height, column);
+        for &(x, y) in &label {
+            assert!(
+                (0. ..=confetti::PLATE_WIDTH).contains(&x),
+                "{text_size}: {x}"
+            );
+            assert!(
+                (0. ..=confetti::CANVAS_HEIGHT).contains(&y),
+                "{text_size}: {y}"
+            );
+        }
+        let top = ((plate_height - column) / 2.) / uy;
+        let bottom = ((plate_height + column) / 2.) / uy;
+        for x in [
+            confetti::TEXT_LEAD,
+            confetti::PLATE_WIDTH - confetti::TEXT_TRAIL,
+        ] {
+            for y in [top, bottom] {
+                assert!(
+                    confetti::inside_label((x, y), plate_height, column),
+                    "text_size {text_size}: ({x}, {y}) outside the label"
+                );
+            }
+        }
+        assert!(
+            half > column / 2. / uy,
+            "the label holds the column at {text_size}"
+        );
+    }
+    // At 200% the label's padding is capped so the tilted corners stay inside
+    // the plate, yet it still covers the column.
+    let big = TEXT_SIZE * 2.;
+    let plate = confetti::column_height(big) + 2. * confetti::V_PAD;
+    let half = confetti::label_half_height(plate, confetti::column_height(big));
+    let tilt_rise =
+        (confetti::LABEL_RIGHT - confetti::LABEL_LEFT) / 2. * confetti::LABEL_TILT.abs().sin();
+    assert!(
+        half + tilt_rise + confetti::LABEL_EDGE / (plate / confetti::CANVAS_HEIGHT)
+            <= confetti::CANVAS_HEIGHT / 2. + 1e-3
     );
 }
 
@@ -629,6 +695,17 @@ fn the_motif_bounces_by_seven_units_about_y_39_and_freezes_at_the_midpoint() {
     }
     let running = confetti::bounce(true);
     assert!(running.abs() <= 7. + 1e-3, "{running}");
+    // The offset actually depends on whether the plate animates: frozen at the
+    // midpoint where it may not, and moving by the bounce where it may.
+    assert_eq!(confetti::bounce_elapsed(false, period / 4.), 0.);
+    assert!((confetti::bounce_elapsed(true, period / 4.) - 7.).abs() < 1e-3);
+    assert_ne!(
+        confetti::bounce_elapsed(true, period / 4.),
+        confetti::bounce_elapsed(false, period / 4.)
+    );
+    // The folded tab never bounces; the expanded plate follows animates.
+    assert_eq!(confetti::scene_bounce(Density::Tab, true), 0.);
+    assert_eq!(confetti::scene_bounce(Density::Expanded, false), 0.);
     // At both extremes the motif and its rim stay inside the 26-unit backing:
     // 15-unit motif + 7-unit bounce + 2-unit rim = 24 ≤ 26.
     let extremity = confetti::MOTIF_RADIUS + confetti::BOUNCE + confetti::RIM;
@@ -638,6 +715,28 @@ fn the_motif_bounces_by_seven_units_about_y_39_and_freezes_at_the_midpoint() {
         confetti::MOTIF_Y - extremity >= 39. - confetti::BACKING
             && confetti::MOTIF_Y + extremity <= 39. + confetti::BACKING
     );
+}
+
+#[test]
+fn the_three_bar_rim_is_clipped_to_the_bars() {
+    // `C` 2's rim is painted only where the three bars stand, so a polygon over
+    // the middle bar answers the bar's own band, and one above the bars misses
+    // the bottom bar entirely.
+    let bars = confetti::backing_lines(
+        (102., 39.),
+        confetti::BACKING,
+        confetti::LINE_PITCH,
+        confetti::LINE_THICKNESS,
+    );
+    let square = confetti::backing_square((102., 39.), 20.);
+    let clipped = confetti::clip_to_rect(&square, &bars[1]);
+    assert_eq!(clipped.len(), 4);
+    for &(x, y) in &clipped {
+        assert!((76. - 1e-3..=128. + 1e-3).contains(&x), "{x}");
+        assert!((37.5 - 1e-3..=40.5 + 1e-3).contains(&y), "{y}");
+    }
+    let above = confetti::rotated_rect((102., 10.), 4., 4., 0.);
+    assert!(confetti::clip_to_rect(&above, &bars[2]).is_empty());
 }
 
 #[test]

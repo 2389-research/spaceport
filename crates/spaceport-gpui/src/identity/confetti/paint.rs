@@ -30,10 +30,11 @@ use super::super::palette::Reading;
 use super::{
     BORDER, Cut, DOT_RADIUS, DOTS, Form, Frame, LABEL_STROKE, LINE_PITCH, LINE_THICKNESS,
     SQUARE_TILT, TAB_LINE_PITCH, TAB_LINE_THICKNESS, TEXT_LEAD, TEXT_TRAIL, ZIGZAG_WIDTH,
-    backing_disc, backing_half, backing_ink, backing_lines, backing_square, bounce, burst_counter,
-    burst_points, circle, cropped_disc, cut_of, dot, form_of, label_quad, merges, motif_centre,
-    motif_radius, paired, rim_ink, rim_outline, rim_width, ringed, second, square_counter,
-    square_inner, square_outer, square_points, triangle, triangle_counter, zigzag,
+    backing_disc, backing_half, backing_ink, backing_lines, backing_square, burst_counter,
+    burst_points, circle, clip_to_rect, column_height, cropped_disc, cut_of, dot, form_of,
+    label_muted, label_quad, label_text, merges, motif_centre, motif_radius, paired, rim_ink,
+    rim_outline, rim_width, ringed, scene_bounce, second, square_counter, square_inner,
+    square_outer, square_points, triangle, triangle_counter, zigzag,
 };
 
 /// Everything one plate's canvas paints, as plain data.
@@ -58,10 +59,7 @@ fn scene(placement: &Placement, ink: &Ink<'_>) -> Option<Scene> {
     let inputs = display.commit.art.inputs?;
     let density = display.density;
     Some(Scene {
-        bounce: match density {
-            Density::Expanded => bounce(ink.animates),
-            Density::Tab => 0.,
-        },
+        bounce: scene_bounce(density, ink.animates),
         cut: inputs.cut,
         density,
         form: inputs.form,
@@ -95,7 +93,7 @@ pub(crate) fn body(
         .h(px(mask.height()))
         .overflow_hidden();
     let box_ = match scene(placement, ink) {
-        Some(scene) => box_.child(art(scene, metrics, reading)),
+        Some(scene) => box_.child(art(scene, metrics, reading, ink.text_size)),
         None => box_,
     };
     div()
@@ -107,7 +105,7 @@ pub(crate) fn body(
 /// The art canvas inside the mask box, under the density's own selector:
 /// `identity-confetti` on the expanded plate and `identity-confetti-tab` on the
 /// folded tab, so a proof reads one canvas and never the other.
-fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
+fn art(scene: Scene, metrics: Metrics, reading: Reading, text_size: f32) -> AnyElement {
     let selector = match scene.density {
         Density::Expanded => "identity-confetti",
         Density::Tab => "identity-confetti-tab",
@@ -119,7 +117,9 @@ fn art(scene: Scene, metrics: Metrics, reading: Reading) -> AnyElement {
         .child(
             canvas(
                 |_, _, _| (),
-                move |bounds, _, window, _| paint(bounds, window, &scene, metrics, reading),
+                move |bounds, _, window, _| {
+                    paint(bounds, window, &scene, metrics, reading, text_size)
+                },
             )
             .absolute()
             .size_full(),
@@ -139,18 +139,31 @@ fn words(
 ) -> AnyElement {
     let display = &placement.display;
     let rect = placement.rect;
-    let line = div().flex().items_center().gap(px(metrics.gap)).children(
-        display
-            .line
-            .iter()
-            .map(|part| super::super::paint::part_of(part.role, &part.shaped(), reading, ink)),
-    );
+    // The expanded words stand on the paper label, so they take the inks held
+    // to the text floor over the label's stock; the folded tab draws its words
+    // on the plate's ground.
+    let words_reading = match display.density {
+        Density::Expanded => Reading {
+            text: label_text(reading),
+            muted: label_muted(reading),
+            ..reading
+        },
+        Density::Tab => reading,
+    };
+    let line =
+        div()
+            .flex()
+            .items_center()
+            .gap(px(metrics.gap))
+            .children(display.line.iter().map(|part| {
+                super::super::paint::part_of(part.role, &part.shaped(), words_reading, ink)
+            }));
     let column = match &display.project {
         Some(project) => div()
             .flex()
             .flex_col()
             .gap(px(metrics.gap))
-            .child(project_line(project, reading, ink))
+            .child(project_line(project, words_reading, ink))
             .child(line),
         None => div().flex().child(line),
     };
@@ -299,6 +312,7 @@ fn paint(
     scene: &Scene,
     metrics: Metrics,
     reading: Reading,
+    text_size: f32,
 ) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
@@ -310,7 +324,7 @@ fn paint(
                 width + 2. * BORDER,
                 height + 2. * BORDER,
             );
-            paint_expanded(window, plate, scene, reading);
+            paint_expanded(window, plate, scene, reading, text_size);
         }
         Density::Tab => paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, reading),
     }
@@ -342,6 +356,9 @@ struct Motif {
     rim: Option<u32>,
     /// The rim's width.
     rim_width: f32,
+    /// `C` 2's three bars, when the rim is clipped to the backing's own shape
+    /// so it never paints over the field.
+    rim_clip: Option<[[(f32, f32); 4]; 3]>,
 }
 
 /// Paints `C`'s backing shape in `ink` on the field, if `C` draws one.
@@ -383,7 +400,14 @@ fn paint_motif(window: &mut Window, frame: &Frame, form: u8, geometry: Motif, re
     let radius = geometry.radius;
     if let Some(rim_ink) = geometry.rim {
         for outline in rim_outline(form, centre, radius, geometry.rim_width) {
-            fill_sheet(window, frame, &outline, rim_ink);
+            match &geometry.rim_clip {
+                Some(bars) => {
+                    for bar in bars {
+                        fill_sheet(window, frame, &clip_to_rect(&outline, bar), rim_ink);
+                    }
+                }
+                None => fill_sheet(window, frame, &outline, rim_ink),
+            }
         }
     }
     match form_of(form) {
@@ -437,7 +461,13 @@ fn paint_motif(window: &mut Window, frame: &Frame, form: u8, geometry: Motif, re
 /// The expanded plate: the dot rail, `C`'s backing, `F`'s bobbing motif with its
 /// rim, the far end's zigzag and cropped second-ink disc, and the slightly
 /// tilted paper label above the field.
-fn paint_expanded(window: &mut Window, plate: Rect, scene: &Scene, reading: Reading) {
+fn paint_expanded(
+    window: &mut Window,
+    plate: Rect,
+    scene: &Scene,
+    reading: Reading,
+    text_size: f32,
+) {
     let frame = Frame::expanded(plate);
     let centre = motif_centre(scene.density);
     // The 70-unit left rail filled with dots.
@@ -461,11 +491,22 @@ fn paint_expanded(window: &mut Window, plate: Rect, scene: &Scene, reading: Read
     } else {
         None
     };
+    let rim_clip = if rim.is_some() && cut_of(scene.cut) == Cut::ThreeLines {
+        Some(backing_lines(
+            centre,
+            backing.half,
+            backing.pitch,
+            backing.thickness,
+        ))
+    } else {
+        None
+    };
     let motif = Motif {
         centre: (centre.0, centre.1 + scene.bounce),
         radius: motif_radius(scene.density),
         rim,
         rim_width: rim_width(scene.density),
+        rim_clip,
     };
     paint_motif(window, &frame, scene.form, motif, reading);
     // The far end: the zigzag in the dye and the cropped second-ink disc.
@@ -478,8 +519,9 @@ fn paint_expanded(window: &mut Window, plate: Rect, scene: &Scene, reading: Read
     );
     fill_sheet(window, &frame, &cropped_disc(), second(reading));
     // The slightly tilted paper label over the decorative field, filled in the
-    // paper stock with a hairline of the session dye.
-    let label = label_quad();
+    // paper stock with a hairline of the session dye. Its height follows the
+    // word column so both lines stay inside it at 200% text (AX-02).
+    let label = label_quad(plate.height(), column_height(text_size));
     fill_sheet(window, &frame, &label, reading.stock);
     stroke_sheet(
         window,
@@ -508,11 +550,22 @@ fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading)
     } else {
         None
     };
+    let rim_clip = if rim.is_some() && cut_of(scene.cut) == Cut::ThreeLines {
+        Some(backing_lines(
+            centre,
+            backing.half,
+            backing.pitch,
+            backing.thickness,
+        ))
+    } else {
+        None
+    };
     let motif = Motif {
         centre,
         radius: motif_radius(scene.density),
         rim,
         rim_width: rim_width(scene.density),
+        rim_clip,
     };
     paint_motif(window, &frame, scene.form, motif, reading);
 }

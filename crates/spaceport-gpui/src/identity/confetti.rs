@@ -28,7 +28,15 @@
 //! the session dye on the field (or on `C`'s backing), its counters are the
 //! paper stock, and `C`'s square, lines and cropped disc take the second ink
 //! held to [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the field; the
-//! dark disc takes the deep ink `mix(dye, black, .68)`.
+//! dark disc takes the deep ink `mix(dye, black, .68)`. The expanded words stand
+//! on the paper label rather than the field, so the project line and the host
+//! line take [`label_text`] and [`label_muted`], each held to
+//! [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the label's stock: MT-02's
+//! opaque step keeps the label while dropping the session's wash, and the
+//! reading's own text and muted inks are checked against the plate's ground
+//! alone. The label's height follows the word column ([`label_half_height`]) so
+//! both lines stay inside it at 200% text, capped so the tilted corners stay
+//! inside the plate.
 //!
 //! The fold and the rim: `F`'s motif is inverted against `C`'s backing — the
 //! dark dye of fixture 20's burst merges with the deep dark disc — so when the
@@ -36,7 +44,10 @@
 //! reading's stock is drawn around the motif's own silhouette before the motif
 //! is painted. That is what keeps the burst and dark-disc pair's outer contour
 //! (PRD §44: "Review the burst and dark-disc pair for loss of its outer
-//! contour"). The folded tab draws the same `C` backing and the motif at radius
+//! contour"). The rim is clipped to the backing's own shape ([`clip_to_rect`]):
+//! a solid square or dark disc covers the whole silhouette, while `C` 2's three
+//! thin bars take it only across the bars, so the stock rim never paints over
+//! the field. The folded tab draws the same `C` backing and the motif at radius
 //! 11 on the same field, leaving out the dot field, the zigzag and the cropped
 //! disc (PRD §44: "Draw the motif at radius 11 on the same backing. Leave out
 //! the field of dots"); the rim follows the same rule at the tab's own size.
@@ -46,7 +57,8 @@
 //! plate may not animate (ID-05, MT-02), at phase zero and in the folded tab
 //! (PRD §44: "Bounce the motif by 7 units about y=39. Freeze at the midpoint").
 //! `C`'s backing does not bounce, so the disc and the square stay put under the
-//! moving motif.
+//! moving motif, and the painter reads [`scene_bounce`] for the plate's density
+//! and cadence.
 //!
 //! `D` is not read: the sheet draws this treatment from `F`, `C` and the clock
 //! alone, as its neighbours do. Nothing here reads a clock, a title or a
@@ -60,7 +72,7 @@ use spaceport_settings::ColorMode;
 use spaceport_settings::contrast::{ink_on_chrome, ratio};
 
 use super::display::{Density, Metrics};
-use super::measure::Rect;
+use super::measure::{Rect, body_height};
 use super::palette::{self, Reading, Wash};
 
 mod paint;
@@ -186,13 +198,16 @@ pub(crate) const TAB_LINE_PITCH: f32 = 8.;
 pub(crate) const TAB_LINE_THICKNESS: f32 = 2.;
 
 /// The slightly tilted paper label over the decorative field: the text column's
-/// bounds plus an 8-unit pad on each side, x = 134..298 and y = 16..90, tilted
-/// −0.035 radians (about two degrees) about its centre (216, 53), with a
-/// 1.5-unit hairline of the session dye around it.
+/// bounds plus an 8-unit pad on each side, x = 134..298, tilted −0.035 radians
+/// (about two degrees) about its centre across the plate, with a 1.5-unit
+/// hairline of the session dye around it. Its height follows the word column
+/// ([`label_half_height`]): [`LABEL_V_PAD`] pixels of padding above and below
+/// the two lines, capped so the tilted label stays [`LABEL_EDGE`] pixels inside
+/// the plate's 105-unit canvas.
 pub(crate) const LABEL_LEFT: f32 = 134.;
 pub(crate) const LABEL_RIGHT: f32 = 298.;
-pub(crate) const LABEL_TOP: f32 = 16.;
-pub(crate) const LABEL_BOTTOM: f32 = 90.;
+pub(crate) const LABEL_V_PAD: f32 = 10.86;
+pub(crate) const LABEL_EDGE: f32 = 1.;
 pub(crate) const LABEL_TILT: f32 = -0.035;
 pub(crate) const LABEL_STROKE: f32 = 1.5;
 
@@ -254,12 +269,14 @@ pub(crate) const MODE_LABEL_SHARE: f32 = 0.97;
 pub(crate) const DEEP_SHARE: f32 = 0.68;
 
 /// The drawing operations one expanded plate paints at most: the 35 dots, `C`'s
-/// backing (at most three lines), a possible rim, the motif (at most three
-/// fills), the zigzag, the cropped disc and the paper label's fill and hairline.
-/// An explicit bounded proxy, not a frame time: glyph rasterisation is the text
-/// system's cache and the native frame and GPU cost stays owed on #1384.
+/// backing (at most three lines), a possible rim (clipped to at most three bars
+/// for the paired dots' two outlines, six fills), the motif (at most three
+/// fills with the rim), the zigzag, the cropped disc and the paper label's fill
+/// and hairline. An explicit bounded proxy, not a frame time: glyph
+/// rasterisation is the text system's cache and the native frame and GPU cost
+/// stays owed on #1384.
 #[cfg(test)]
-pub(crate) const MAX_PRIMITIVES: usize = DOTS + 3 + 1 + 3 + 1 + 1 + 2;
+pub(crate) const MAX_PRIMITIVES: usize = DOTS + 3 + 3 * 2 + 2 + 1 + 1 + 2;
 
 /// The form index `F` draws: zero outside the sheet's five forms.
 pub(crate) fn clamped_form(form: u8) -> u8 {
@@ -419,19 +436,48 @@ pub(crate) fn rotated_rect(
     ]
 }
 
-/// The slightly tilted paper label's four corners: the text column's bounds
-/// padded 8 units each side, turned [`LABEL_TILT`] about its centre.
-pub(crate) fn label_quad() -> [(f32, f32); 4] {
-    let centre = (
-        (LABEL_LEFT + LABEL_RIGHT) / 2.,
-        (LABEL_TOP + LABEL_BOTTOM) / 2.,
-    );
+/// The word column's height at `text_size`: the project line, the line gap and
+/// the host line, as the measure step grows the plate.
+pub(crate) fn column_height(text_size: f32) -> f32 {
+    body_height(PROJECT_SCALE * text_size) + body_height(text_size) + EXPANDED.gap
+}
+
+/// The paper label's half-height in the plate's canvas units for a
+/// `plate_height`-pixel plate whose word column is `column_height` pixels tall:
+/// the column's half-height plus [`LABEL_V_PAD`] pixels of padding, capped so
+/// the tilted label's corners stay [`LABEL_EDGE`] pixels inside the plate.
+pub(crate) fn label_half_height(plate_height: f32, column_height: f32) -> f32 {
+    let uy = plate_height / CANVAS_HEIGHT;
+    let wanted = (column_height / 2. + LABEL_V_PAD) / uy;
+    let tilt_rise = (LABEL_RIGHT - LABEL_LEFT) / 2. * LABEL_TILT.abs().sin();
+    let cap = CANVAS_HEIGHT / 2. - tilt_rise - LABEL_EDGE / uy;
+    wanted.min(cap)
+}
+
+/// The slightly tilted paper label's four corners in the plate's canvas: the
+/// word column's bounds padded [`LABEL_V_PAD`] above and below, turned
+/// [`LABEL_TILT`] about the plate's vertical centre.
+pub(crate) fn label_quad(plate_height: f32, column_height: f32) -> [(f32, f32); 4] {
+    let half = label_half_height(plate_height, column_height);
     rotated_rect(
-        centre,
+        ((LABEL_LEFT + LABEL_RIGHT) / 2., CANVAS_HEIGHT / 2.),
         LABEL_RIGHT - LABEL_LEFT,
-        LABEL_BOTTOM - LABEL_TOP,
+        2. * half,
         LABEL_TILT,
     )
+}
+
+/// Whether `point` — in the plate's canvas units — lies inside the paper label
+/// drawn for `plate_height` and `column_height`.
+pub(crate) fn inside_label(point: (f32, f32), plate_height: f32, column_height: f32) -> bool {
+    let (sin, cos) = LABEL_TILT.sin_cos();
+    let dx = point.0 - (LABEL_LEFT + LABEL_RIGHT) / 2.;
+    let dy = point.1 - CANVAS_HEIGHT / 2.;
+    let along = dx * cos + dy * sin;
+    let across = -dx * sin + dy * cos;
+    let half_width = (LABEL_RIGHT - LABEL_LEFT) / 2.;
+    let half_height = label_half_height(plate_height, column_height);
+    along.abs() <= half_width + 1e-4 && across.abs() <= half_height + 1e-4
 }
 
 /// The far end's zigzag: seven points from x = 304 on a 9-unit pitch,
@@ -573,6 +619,60 @@ pub(crate) fn backing_disc(centre: (f32, f32), half: f32) -> Vec<(f32, f32)> {
     circle(centre, half)
 }
 
+/// `points` cut to the axis-aligned rectangle `rect` (four corners clockwise
+/// from the upper left): Sutherland–Hodgman against the rectangle's four edges,
+/// so `C` 2's rim is painted only across its three line bars and never over the
+/// field. A polygon that misses the rectangle answers empty.
+pub(crate) fn clip_to_rect(points: &[(f32, f32)], rect: &[(f32, f32); 4]) -> Vec<(f32, f32)> {
+    let (left, top) = (rect[0].0, rect[0].1);
+    let (right, bottom) = (rect[2].0, rect[2].1);
+    let clipped = clip_half_plane(points, true, left, true);
+    let clipped = clip_half_plane(&clipped, true, right, false);
+    let clipped = clip_half_plane(&clipped, false, top, true);
+    clip_half_plane(&clipped, false, bottom, false)
+}
+
+/// `points` kept on the `keep_greater` side of the vertical (`x_axis`) or
+/// horizontal line at `bound`, with the edge crossings interpolated.
+fn clip_half_plane(
+    points: &[(f32, f32)],
+    x_axis: bool,
+    bound: f32,
+    keep_greater: bool,
+) -> Vec<(f32, f32)> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let coord = |p: (f32, f32)| if x_axis { p.0 } else { p.1 };
+    let inside = |p: (f32, f32)| {
+        let value = coord(p);
+        if keep_greater {
+            value >= bound
+        } else {
+            value <= bound
+        }
+    };
+    let mut out = Vec::with_capacity(points.len() + 2);
+    for index in 0..points.len() {
+        let p = points[index];
+        let q = points[(index + 1) % points.len()];
+        let (p_in, q_in) = (inside(p), inside(q));
+        if p_in {
+            out.push(p);
+        }
+        if p_in != q_in {
+            let (p_value, q_value) = (coord(p), coord(q));
+            let t = if (q_value - p_value).abs() < f32::EPSILON {
+                0.
+            } else {
+                (bound - p_value) / (q_value - p_value)
+            };
+            out.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t));
+        }
+    }
+    out
+}
+
 /// The silhouette of `form`'s motif grown by `width` about the motif's centre,
 /// painted in the rim ink before the motif when the motif and backing merge:
 /// one outline per shape the form consists of (two for the paired dots).
@@ -612,6 +712,13 @@ pub(crate) fn bounce_at(elapsed: f64) -> f32 {
     angle.sin() * BOUNCE
 }
 
+/// The motif's bounce offset for `animates` at `elapsed` seconds: zero, the
+/// midpoint y = 39, where the plate may not animate, and [`bounce_at`] where it
+/// may.
+pub(crate) fn bounce_elapsed(animates: bool, elapsed: f64) -> f32 {
+    if animates { bounce_at(elapsed) } else { 0. }
+}
+
 /// The motif's bounce offset now: frozen at zero, the midpoint y = 39, where the
 /// plate may not animate (ID-05, MT-02), and oscillating within ±[`BOUNCE`]
 /// around it otherwise.
@@ -622,7 +729,33 @@ pub(crate) fn bounce(animates: bool) -> f32 {
     let elapsed = crate::motion::now()
         .saturating_duration_since(epoch())
         .as_secs_f64();
-    bounce_at(elapsed)
+    bounce_elapsed(animates, elapsed)
+}
+
+/// The scene's bounce offset for `density` and `animates`, read by the painter:
+/// zero in the folded tab and where the plate may not animate, and the running
+/// [`bounce`] on the expanded plate.
+pub(crate) fn scene_bounce(density: Density, animates: bool) -> f32 {
+    match density {
+        Density::Expanded => bounce(animates),
+        Density::Tab => 0.,
+    }
+}
+
+/// The ink the expanded project line and the prominent parts take on the paper
+/// label: the reading's text held to
+/// [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the label's stock, since the
+/// expanded words stand on the label rather than the field the reading's own
+/// contrast pass checks.
+pub(crate) fn label_text(reading: Reading) -> u32 {
+    ink_on_chrome(reading.text, [reading.stock; 3], palette::TEXT_CONTRAST)
+}
+
+/// The ink the expanded host and code take on the paper label: the reading's
+/// muted text held to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the
+/// label's stock.
+pub(crate) fn label_muted(reading: Reading) -> u32 {
+    ink_on_chrome(reading.muted, [reading.stock; 3], palette::TEXT_CONTRAST)
 }
 
 /// The dark ink `C` 3's disc takes: the reading's dye mixed 68% toward black,
@@ -664,7 +797,9 @@ pub(crate) fn merges(cut: u8, reading: Reading) -> bool {
 
 /// The rim ink over `backing`: the reading's stock, moved only as far as it has
 /// to clear [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) against both the
-/// motif's dye and `backing`.
+/// motif's dye and `backing`. The painter clips the rim to the backing's own
+/// shape, so for `C` 2 it is painted only across the three bars and never over
+/// the field.
 pub(crate) fn rim_ink(reading: Reading, backing: u32) -> u32 {
     ink_on_chrome(
         reading.stock,
@@ -712,7 +847,15 @@ pub(crate) fn primitive_count(form: u8, cut: u8, density: Density) -> usize {
         Cut::ContrastingSquare | Cut::DarkDisc => 1,
         Cut::ThreeLines => 3,
     };
-    let rim = usize::from(clamped_cut(cut) > 0);
+    let outlines = match form_of(form) {
+        Form::PairedDots => 2,
+        _ => 1,
+    };
+    let rim = match cut_of(cut) {
+        Cut::PlainGround => 0,
+        Cut::ContrastingSquare | Cut::DarkDisc => outlines,
+        Cut::ThreeLines => 3 * outlines,
+    };
     match density {
         Density::Expanded => DOTS + cut_ops + rim + form_ops + 1 + 1 + 2,
         Density::Tab => cut_ops + rim + form_ops,

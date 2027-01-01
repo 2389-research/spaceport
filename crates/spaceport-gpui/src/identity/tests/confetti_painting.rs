@@ -193,6 +193,68 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
     assert!(project.right() <= px(rect.left + confetti::LABEL_RIGHT + 1.));
 }
 
+/// Whether the badge painted its ground quad across the plate in `ground`.
+fn ground_painted(cx: &mut VisualTestContext, placed: &measure::Placement, ground: u32) -> bool {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let target = gpui::rgb(ground);
+        let wanted = placed.rect;
+        window.painted_quads().into_iter().any(|quad| {
+            let Some(solid) = quad.background.as_solid().map(gpui::Rgba::from) else {
+                return false;
+            };
+            let near = |a: f32, b: f32| (a - b).abs() <= 3. / 255.;
+            near(solid.r, target.r)
+                && near(solid.g, target.g)
+                && near(solid.b, target.b)
+                && solid.a > 0.5
+                && quad.bounds.origin.x.0 <= wanted.left * scale + 2.
+                && quad.bounds.origin.y.0 <= wanted.top * scale + 2.
+                && quad.bounds.origin.x.0 + quad.bounds.size.width.0 >= wanted.right * scale - 2.
+                && quad.bounds.origin.y.0 + quad.bounds.size.height.0 >= wanted.bottom * scale - 2.
+        })
+    })
+}
+
+/// Checks `selector`'s four box corners lie inside the rotated paper label at
+/// `text_size`, converting the drawn window pixels into the canvas units the
+/// label is drawn in.
+fn check_selector_inside_label(
+    cx: &mut VisualTestContext,
+    placed: &measure::Placement,
+    selector: &str,
+    text_size: f32,
+) {
+    let drawn = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is not drawn"));
+    let uy = placed.rect.height() / confetti::CANVAS_HEIGHT;
+    let column = confetti::column_height(text_size);
+    let left = f32::from(drawn.left()) - placed.rect.left;
+    let right = f32::from(drawn.right()) - placed.rect.left;
+    let top = (f32::from(drawn.top()) - placed.rect.top) / uy;
+    let bottom = (f32::from(drawn.bottom()) - placed.rect.top) / uy;
+    for (x, y) in [(left, top), (right, top), (right, bottom), (left, bottom)] {
+        assert!(
+            confetti::inside_label((x, y), placed.rect.height(), column),
+            "{selector} at ({x:.2}, {y:.2}) leaves the rotated paper label at text size {text_size}"
+        );
+    }
+}
+
+/// Checks both word lines — the project line and every part of the host line —
+/// lie inside the rotated paper label at `text_size`.
+fn check_words_inside_label(
+    cx: &mut VisualTestContext,
+    placed: &measure::Placement,
+    text_size: f32,
+) {
+    check_selector_inside_label(cx, placed, "identity-project", text_size);
+    for part in &placed.display.line {
+        check_selector_inside_label(cx, placed, selector(part.role), text_size);
+    }
+}
+
 #[gpui::test]
 fn confetti_draws_the_dots_the_label_and_the_far_end(cx: &mut TestAppContext) {
     let (cx, placed, plate) = draw_confetti(
@@ -208,6 +270,25 @@ fn confetti_draws_the_dots_the_label_and_the_far_end(cx: &mut TestAppContext) {
     assert_eq!(placed.rect.height(), 105.);
     check_expanded_art(cx, &placed);
     check_expanded_words(cx, &placed);
+    check_words_inside_label(cx, &placed, TEXT_SIZE);
+    // A painted-op check: the badge paints its ground quad across the plate.
+    let config = crate::config::Config::default();
+    let theme = crate::config::Theme::default();
+    let ink = Ink {
+        color_mode: ColorMode::Full,
+        mono: &config.terminal,
+        project: &config.sidebar,
+        text_size: TEXT_SIZE,
+        theme: &theme,
+        opaque: false,
+        tint: Tint::Theme,
+        animates: false,
+    };
+    let ground = paint::reading(&placed, &ink).ground;
+    assert!(
+        ground_painted(cx, &placed, ground),
+        "the badge paints its ground quad across the plate"
+    );
     // The pinned fixture-01 frame: R = 0, F = 1 (the six-point burst), C = 0
     // (the plain ground), E = 1, D = 375863394.
     let inputs = placed
@@ -345,7 +426,11 @@ fn confetti_draws_the_folded_tab_with_the_contrasting_square(cx: &mut TestAppCon
     );
     assert!(cx.debug_bounds("identity-confetti-tab").is_some());
     let count = confetti::primitive_count(inputs.form, inputs.cut, Density::Tab);
-    assert_eq!(count, 1 + 1 + 2, "the square, a possible rim and two dots");
+    assert_eq!(
+        count,
+        1 + 2 + 2,
+        "the square, its two rim outlines and the two dots"
+    );
 }
 
 #[gpui::test]
@@ -527,6 +612,8 @@ fn confetti_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundre
         .map(|drawn| f32::from(drawn.bottom()))
         .fold(top, f32::max);
     assert!(top >= placed.rect.top && bottom <= placed.rect.bottom);
+    // Both word lines lie inside the rotated paper label at 200% text.
+    check_words_inside_label(cx, &placed, big);
     // The canvas covers the grown plate and the art stretches with it.
     let canvas = cx
         .debug_bounds("identity-confetti")

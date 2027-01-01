@@ -108,15 +108,19 @@ fn the_fixture_papers_are_shared_across_themes() {
 }
 
 /// The contrast floors one reading must clear on its paper plate: the words on
-/// the field and on the paper label, the dye on both, the second ink and the
-/// deep ink on the field, the edge against both the plate and the page, the pale
+/// the field and on the paper label (through [`confetti::label_text`] and
+/// [`confetti::label_muted`]), the dye on both, the second ink and the deep ink
+/// on the field, the edge against both the plate and the page, the pale
 /// polarity, and — in Mono — that every ink the dye derives is a neutral value.
 ///
-/// When the motif and `C` 3's deep disc merge under the graphic floor, the rim is
-/// checked against both the motif's dye and the disc.
+/// When the motif and a backing (`C` 1's square, `C` 2's bars or `C` 3's dark
+/// disc) merge under the graphic floor, the rim is checked against both the
+/// motif's dye and the backing ink it is clipped to.
 fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) {
     let second = confetti::second(reading);
     let deep = confetti::deep(reading);
+    let label_text = confetti::label_text(reading);
+    let label_muted = confetti::label_muted(reading);
     assert!(
         ratio(reading.text, reading.ground) >= palette::TEXT_CONTRAST,
         "{label}: text on the field"
@@ -126,12 +130,20 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         "{label}: text on the paper label"
     );
     assert!(
+        ratio(label_text, reading.stock) >= palette::TEXT_CONTRAST,
+        "{label}: the label's project ink on the paper label"
+    );
+    assert!(
         ratio(reading.muted, reading.ground) >= palette::TEXT_CONTRAST,
         "{label}: muted text on the field"
     );
     assert!(
         ratio(reading.muted, reading.stock) >= palette::TEXT_CONTRAST,
         "{label}: muted text on the paper label"
+    );
+    assert!(
+        ratio(label_muted, reading.stock) >= palette::TEXT_CONTRAST,
+        "{label}: the label's muted ink on the paper label"
     );
     // The dots, the zigzag, the label's hairline and the motif stand in the dye
     // on the field; the motif's counters and the label are the paper stock.
@@ -160,19 +172,25 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         "{label}: the deep ink ({deep:06x}) on the field ({:.2})",
         ratio(deep, reading.ground)
     );
-    // A rim is drawn whenever the motif and the dark disc merge, and it must
-    // stand off both.
-    if confetti::merges(3, reading) {
-        let rim = confetti::rim_ink(reading, deep);
+    // A rim is drawn whenever the motif and a backing merge, and it must stand
+    // off both the motif's dye and the backing ink it is clipped to (`C` 2's
+    // bars). A solid backing covers the whole rim; the three bars clip it, so
+    // it is never measured against the field.
+    for cut in [1u8, 2, 3] {
+        if !confetti::merges(cut, reading) {
+            continue;
+        }
+        let backing = confetti::backing_ink(cut, reading).expect("a backing");
+        let rim = confetti::rim_ink(reading, backing);
         assert!(
             ratio(rim, reading.mark) >= palette::GRAPHIC_CONTRAST,
-            "{label}: the rim ({rim:06x}) stands off the dye ({:.2})",
+            "{label} cut {cut}: the rim ({rim:06x}) stands off the dye ({:.2})",
             ratio(rim, reading.mark)
         );
         assert!(
-            ratio(rim, deep) >= palette::GRAPHIC_CONTRAST,
-            "{label}: the rim ({rim:06x}) stands off the dark disc ({:.2})",
-            ratio(rim, deep)
+            ratio(rim, backing) >= palette::GRAPHIC_CONTRAST,
+            "{label} cut {cut}: the rim ({rim:06x}) stands off the backing ({backing:06x}, {:.2})",
+            ratio(rim, backing)
         );
     }
     // The plate's edge is the boundary between the pale plate and the page
@@ -303,12 +321,81 @@ fn the_production_reading_keeps_confetti_on_its_pale_paper() {
                 ratio(reading.text, reading.stock) >= palette::TEXT_CONTRAST,
                 "{name} {mode:?}: the words read on the paper label"
             );
+            assert!(
+                ratio(confetti::label_text(reading), reading.stock) >= palette::TEXT_CONTRAST,
+                "{name} {mode:?}: the label's project ink reads on the paper label"
+            );
+            assert!(
+                ratio(confetti::label_muted(reading), reading.stock) >= palette::TEXT_CONTRAST,
+                "{name} {mode:?}: the label's muted ink reads on the paper label"
+            );
             assert!(luminance(reading.ground) > 0.5, "{name} {mode:?}");
         }
-        // With no accepted slot the plate keeps the theme's fallback surface
-        // and its words still read.
-        let mut empty = placement.clone();
-        empty.display.commit.slot = None;
+        // MT-02's opaque step drops the session's wash while Confetti still
+        // draws the paper label: the reading keeps the theme's own ground and
+        // stock, and the label inks still clear the text floor over the stock.
+        let opaque = paint::Ink {
+            color_mode: ColorMode::Full,
+            mono: &config.terminal,
+            project: &config.sidebar,
+            text_size: TEXT_SIZE,
+            theme: &theme,
+            opaque: true,
+            tint: Tint::Theme,
+            animates: false,
+        };
+        let bare = paint::reading(&placement, &opaque);
+        assert_eq!(
+            bare,
+            Reading::of(None, Field::Pale, &theme),
+            "{name}: the opaque step paints the theme's own plate"
+        );
+        assert!(
+            ratio(confetti::label_text(bare), bare.stock) >= palette::TEXT_CONTRAST,
+            "{name}: the opaque label's project ink reads on the stock"
+        );
+        assert!(
+            ratio(confetti::label_muted(bare), bare.stock) >= palette::TEXT_CONTRAST,
+            "{name}: the opaque label's muted ink reads on the stock"
+        );
+    }
+}
+
+#[test]
+fn the_no_wash_label_words_clear_the_text_floor_in_every_theme() {
+    // MT-02's opaque step keeps the papers but drops the session's wash:
+    // Reading::of(None, Field::Pale, theme) takes ground = theme.surface and
+    // stock = theme.active, and Default's label is darker than its field. The
+    // label inks still clear 4.5:1 over the stock in every bundled theme.
+    for name in [
+        "Default",
+        "Nord",
+        "Dracula",
+        "Catppuccin Mocha",
+        "Catppuccin Latte",
+    ] {
+        let theme = Theme::builtin(name).unwrap_or_else(|| panic!("built-in theme {name}"));
+        let bare = Reading::of(None, Field::Pale, &theme);
+        assert!(
+            ratio(confetti::label_text(bare), bare.stock) >= palette::TEXT_CONTRAST,
+            "{name}: the label's project ink reads on the opaque stock"
+        );
+        assert!(
+            ratio(confetti::label_muted(bare), bare.stock) >= palette::TEXT_CONTRAST,
+            "{name}: the label's muted ink reads on the opaque stock"
+        );
+    }
+}
+
+#[test]
+fn the_empty_plate_inks_its_label_words_over_the_fallback_stock() {
+    // With no accepted slot there is no wash either: the plate keeps the
+    // theme's fallback surface and stock, and the label inks still read.
+    let config = crate::config::Config::default();
+    let mut placement = placed(&confetti_identity("agent-tubes"), Density::Expanded);
+    placement.display.commit.slot = None;
+    for name in ["Default", "Catppuccin Latte"] {
+        let theme = Theme::builtin(name).expect(name);
         let ink = paint::Ink {
             color_mode: ColorMode::Full,
             mono: &config.terminal,
@@ -319,10 +406,23 @@ fn the_production_reading_keeps_confetti_on_its_pale_paper() {
             tint: Tint::Theme,
             animates: false,
         };
-        let bare = paint::reading(&empty, &ink);
+        let bare = paint::reading(&placement, &ink);
+        assert_eq!(
+            bare,
+            Reading::of(None, Field::Pale, &theme),
+            "{name}: an empty plate paints the theme's own plate"
+        );
         assert!(
             ratio(bare.text, bare.ground) >= palette::TEXT_CONTRAST,
-            "{name}: the empty plate's words still read"
+            "{name}: the empty plate's words still read on the field"
+        );
+        assert!(
+            ratio(confetti::label_text(bare), bare.stock) >= palette::TEXT_CONTRAST,
+            "{name}: the empty label's project ink reads on the stock"
+        );
+        assert!(
+            ratio(confetti::label_muted(bare), bare.stock) >= palette::TEXT_CONTRAST,
+            "{name}: the empty label's muted ink reads on the stock"
         );
     }
 }

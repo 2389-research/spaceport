@@ -414,15 +414,17 @@ fn confetti_continuity_keeps_the_owners_art_across_the_window() {
 #[test]
 fn the_primitive_count_is_bounded() {
     // The bounded proxy this host can count without a clock: the 35 dots, `C`'s
-    // backing (at most three lines), a possible rim, the motif (at most three
-    // fills), the zigzag, the cropped disc and the paper label's fill and
-    // hairline. A native frame and GPU cost measurement stays owed on #1384.
+    // backing (at most three lines), a possible rim (clipped to at most three
+    // bars for the paired dots' two outlines, six fills), the motif (at most
+    // three fills with the rim), the zigzag, the cropped disc and the paper
+    // label's fill and hairline. A native frame and GPU cost measurement stays
+    // owed on #1384.
     assert_eq!(confetti::DOTS, 35);
-    assert_eq!(confetti::MAX_PRIMITIVES, 46);
+    assert_eq!(confetti::MAX_PRIMITIVES, 50);
     assert_eq!(
         confetti::MAX_PRIMITIVES,
-        confetti::DOTS + 3 + 1 + 3 + 1 + 1 + 2,
-        "the dots, the backing, the rim, the motif, the far end and the label"
+        confetti::DOTS + 3 + 3 * 2 + 2 + 1 + 1 + 2,
+        "the dots, the backing, the clipped rim, the motif, the far end and the label"
     );
     let mut most = 0;
     for form in 0..5u8 {
@@ -435,6 +437,11 @@ fn the_primitive_count_is_bounded() {
         }
     }
     assert_eq!(most, confetti::MAX_PRIMITIVES);
+    // The widest frame is the paired dots over `C` 2's three clipped rim bars.
+    assert_eq!(
+        confetti::primitive_count(4, 2, Density::Expanded),
+        confetti::MAX_PRIMITIVES
+    );
     // The pinned fixture 01 frame: F = 1 (the burst: its fill and counter), C =
     // 0 (plain ground, no rim): 35 dots, 2 motif fills, the zigzag, the cropped
     // disc and the label's fill and hairline.
