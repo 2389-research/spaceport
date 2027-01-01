@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Gold Seam 29, Fair Isle 30, Cut & Paste 32, Palace 33, Raster Rush 35, WindowShade 36, Photon 43).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Gold Seam 29, Fair Isle 30, Float 31, Cut & Paste 32, Palace 33, Two Pass 34, Raster Rush 35, WindowShade 36, Workplace 42, Photon 43, Inspector 44).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;

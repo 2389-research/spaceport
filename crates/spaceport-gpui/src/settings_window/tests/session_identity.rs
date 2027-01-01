@@ -29,6 +29,7 @@ mod flyback;
 mod goldseam;
 mod gridline;
 mod herbarium;
+mod inspector;
 mod interchange;
 mod international;
 mod palace;
@@ -45,6 +46,7 @@ mod truss;
 mod twopass;
 mod waterfall;
 mod windowshade;
+mod workplace;
 
 pub(crate) use support::*;
 
