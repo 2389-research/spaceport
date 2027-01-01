@@ -141,6 +141,10 @@ mod waterfall_cases;
 mod waterfall_colours;
 mod waterfall_painting;
 mod waybill;
+mod windowshade;
+mod windowshade_cases;
+mod windowshade_colours;
+mod windowshade_painting;
 
 /// The assignment the PRD's §12 table states for row `index` of the golden
 /// fixtures, counted from zero in the table's order.

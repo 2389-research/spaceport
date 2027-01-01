@@ -606,8 +606,8 @@ fn the_project_and_host_are_fitted_to_the_centred_column() {
 #[test]
 fn palace_is_style_thirty_three_and_pins_the_sibling_fallbacks() {
     // Treatment 33 is Palace; 32 is Cut & Paste, 30 is Fair Isle, 28 is Bower,
-    // 27 is Breakwater, 26 is Herbarium, 25 stays Phase Portrait and 36 keeps
-    // Callsign until D4. The Atlas table and `Style::of` are the source of
+    // 27 is Breakwater, 26 is Herbarium, 25 stays Phase Portrait, 36 is
+    // WindowShade and 37 keeps Callsign. The Atlas table and `Style::of` are the source of
     // truth.
     assert_eq!(Style::of(Treatment::new(33).unwrap()), Style::Palace);
     assert_eq!(Style::of(Treatment::new(32).unwrap()), Style::CutPaste);
@@ -617,7 +617,8 @@ fn palace_is_style_thirty_three_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(26).unwrap()), Style::Herbarium);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
-    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
+    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
     assert_eq!(Style::Palace.metrics(Density::Expanded), palace::EXPANDED);
     assert_eq!(Style::Palace.metrics(Density::Tab), palace::TAB);

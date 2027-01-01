@@ -70,6 +70,7 @@ use super::truss;
 use super::twopass;
 use super::waterfall;
 use super::waybill;
+use super::windowshade;
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
 pub(crate) const INSET: f32 = 12.;
@@ -473,7 +474,8 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
 /// and tightened toward 112, with the silhouette in front of the initials (PRD
 /// §26, LY-01).
 fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
-    let mut metrics = Style::of(commit.art.treatment).metrics(Density::Tab);
+    let style = Style::of(commit.art.treatment);
+    let mut metrics = style.metrics(Density::Tab);
     metrics.height = metrics
         .height
         .max(body_height(inputs.text_size) + 2. * metrics.inset);
@@ -481,13 +483,13 @@ fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option
     if widest < metrics.narrowest || free.height() < metrics.height {
         return None;
     }
-    let room = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
+    let (room, trail) = rooms::tab_room(style, metrics, widest);
     let mut display = Display::of(commit, Density::Tab, inputs.rtl);
     if !fit_line(&mut display.line, room, metrics, inputs) {
         return None;
     }
     let text = line_width(&display.line, metrics, inputs);
-    let width = (2. * metrics.inset + metrics.mark + metrics.mark_gap + text)
+    let width = (2. * metrics.inset + metrics.mark + metrics.mark_gap + trail + text)
         .max(metrics.width)
         .min(widest);
     if width < metrics.narrowest || !within_ceilings(metrics, width, usable) {
@@ -559,6 +561,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::RasterRush {
         return rasterrush::plate_height(text_size);
+    }
+    if style == Style::WindowShade {
+        return windowshade::plate_height(text_size);
     }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
@@ -729,6 +734,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::FairIsle, Density::Tab) => fairisle::tab_box(rect, metrics),
         (Style::RasterRush, Density::Expanded) => rasterrush::art_box(rect),
         (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
+        (Style::WindowShade, Density::Expanded) => windowshade::art_box(rect),
+        (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),

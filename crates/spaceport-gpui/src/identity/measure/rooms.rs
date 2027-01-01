@@ -147,7 +147,27 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
         }
         Style::Palace => Some((palace::host_size(inputs.text_size), palace::HOST_MAX_WIDTH)),
         Style::RasterRush => Some(rasterrush::host_room(inputs)),
+        Style::WindowShade => Some((
+            windowshade::host_size(inputs.text_size),
+            windowshade::HOST_MAX_WIDTH,
+        )),
         _ => None,
+    }
+}
+
+/// The room a folded tab leaves its line, and the extra trailing reservation
+/// past `2 · inset + mark + mark_gap`: WindowShade reserves its trailing shade
+/// square (17 px plus a 5 px gap) and caps its centred title at the Atlas 107
+/// units, so its line never touches either control; every other style keeps
+/// the full room and no extra reservation.
+pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32) {
+    let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
+    match style {
+        Style::WindowShade => (
+            base.clamp(0., windowshade::TAB_TITLE_MAX),
+            windowshade::TAB_TRAIL,
+        ),
+        _ => (base, 0.),
     }
 }
 
