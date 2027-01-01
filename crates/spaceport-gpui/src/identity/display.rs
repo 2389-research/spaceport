@@ -10,7 +10,8 @@
 //!
 //! The two lists are the treatment's own: Callsign, Waybill, Orrery, Sprite,
 //! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris,
-//! Gridline, Truss, Rose Window, Cassette, Primary, Broadside, Confetti,
+//! Gridline, Truss, Rose Window, Cassette, Primary, International, Broadside,
+//! Confetti,
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay and Phase Portrait
 //! differ in geometry and art (PRD §26–§50) and state the same facts in the
 //! same order, so the list a painter draws is composed here once.
@@ -36,6 +37,7 @@ use super::exlibris;
 use super::flyback;
 use super::gridline;
 use super::interchange;
+use super::international;
 use super::orrery;
 use super::patchbay;
 use super::pennant;
@@ -138,7 +140,8 @@ impl Density {
 /// Which of the published treatments' drawings a badge paints (PRD §27–§50):
 /// 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07 Punchcard, 08
 /// Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12 Gridline, 13 Truss,
-/// 14 Rose Window, 15 Cassette, 16 Primary, 18 Broadside, 19 Confetti, 20
+/// 14 Rose Window, 15 Cassette, 16 Primary, 17 International, 18 Broadside,
+/// 19 Confetti, 20
 /// Afterimage, 21 Interchange, 22 Flyback, 23 Contact Sheet, 24 Patchbay, 25
 /// Phase Portrait, and Callsign for 01 or any treatment this build does not
 /// draw.
@@ -184,6 +187,10 @@ pub(crate) enum Style {
     /// Treatment 16, Primary: the framed Bauhaus study with its five forms and
     /// the little rule that turns on the lower disc.
     Primary,
+    /// Treatment 17, International: the Swiss typographic plate with its
+    /// oversized host, full-height dye block carrying the reversed ordinal and
+    /// rules matrix, registration bar and folded tab's matrix.
+    International,
     /// Treatment 18, Broadside: the Constructivist plate with its dyed disc and
     /// ordinal, cross diagonal wedges, rotating shard group and folded square.
     Broadside,
@@ -236,6 +243,7 @@ impl Style {
             rosewindow::TREATMENT => Self::RoseWindow,
             cassette::TREATMENT => Self::Cassette,
             primary::TREATMENT => Self::Primary,
+            international::TREATMENT => Self::International,
             broadside::TREATMENT => Self::Broadside,
             confetti::TREATMENT => Self::Confetti,
             afterimage::TREATMENT => Self::Afterimage,
@@ -248,102 +256,43 @@ impl Style {
         }
     }
 
+    /// The geometry a style picks for `density`: one pair of metrics per
+    /// treatment, read once here so the match below stays flat.
+    fn pick(density: Density, expanded: Metrics, tab: Metrics) -> Metrics {
+        match density {
+            Density::Expanded => expanded,
+            Density::Tab => tab,
+        }
+    }
+
     /// The geometry this style draws at `density`.
     pub(crate) fn metrics(self, density: Density) -> Metrics {
         match self {
             Self::Callsign => density.metrics(),
-            Self::Waybill => match density {
-                Density::Expanded => waybill::EXPANDED,
-                Density::Tab => waybill::TAB,
-            },
-            Self::Orrery => match density {
-                Density::Expanded => orrery::EXPANDED,
-                Density::Tab => orrery::TAB,
-            },
-            Self::Sprite => match density {
-                Density::Expanded => sprite::EXPANDED,
-                Density::Tab => sprite::TAB,
-            },
-            Self::Silk => match density {
-                Density::Expanded => silk::EXPANDED,
-                Density::Tab => silk::TAB,
-            },
-            Self::Pennant => match density {
-                Density::Expanded => pennant::EXPANDED,
-                Density::Tab => pennant::TAB,
-            },
-            Self::Punchcard => match density {
-                Density::Expanded => punchcard::EXPANDED,
-                Density::Tab => punchcard::TAB,
-            },
-            Self::Relief => match density {
-                Density::Expanded => relief::EXPANDED,
-                Density::Tab => relief::TAB,
-            },
-            Self::Departures => match density {
-                Density::Expanded => departures::EXPANDED,
-                Density::Tab => departures::TAB,
-            },
-            Self::Waterfall => match density {
-                Density::Expanded => waterfall::EXPANDED,
-                Density::Tab => waterfall::TAB,
-            },
-            Self::ExLibris => match density {
-                Density::Expanded => exlibris::EXPANDED,
-                Density::Tab => exlibris::TAB,
-            },
-            Self::Gridline => match density {
-                Density::Expanded => gridline::EXPANDED,
-                Density::Tab => gridline::TAB,
-            },
-            Self::Truss => match density {
-                Density::Expanded => truss::EXPANDED,
-                Density::Tab => truss::TAB,
-            },
-            Self::RoseWindow => match density {
-                Density::Expanded => rosewindow::EXPANDED,
-                Density::Tab => rosewindow::TAB,
-            },
-            Self::Cassette => match density {
-                Density::Expanded => cassette::EXPANDED,
-                Density::Tab => cassette::TAB,
-            },
-            Self::Primary => match density {
-                Density::Expanded => primary::EXPANDED,
-                Density::Tab => primary::TAB,
-            },
-            Self::Broadside => match density {
-                Density::Expanded => broadside::EXPANDED,
-                Density::Tab => broadside::TAB,
-            },
-            Self::Confetti => match density {
-                Density::Expanded => confetti::EXPANDED,
-                Density::Tab => confetti::TAB,
-            },
-            Self::Afterimage => match density {
-                Density::Expanded => afterimage::EXPANDED,
-                Density::Tab => afterimage::TAB,
-            },
-            Self::Interchange => match density {
-                Density::Expanded => interchange::EXPANDED,
-                Density::Tab => interchange::TAB,
-            },
-            Self::Flyback => match density {
-                Density::Expanded => flyback::EXPANDED,
-                Density::Tab => flyback::TAB,
-            },
-            Self::ContactSheet => match density {
-                Density::Expanded => contactsheet::EXPANDED,
-                Density::Tab => contactsheet::TAB,
-            },
-            Self::Patchbay => match density {
-                Density::Expanded => patchbay::EXPANDED,
-                Density::Tab => patchbay::TAB,
-            },
-            Self::PhasePortrait => match density {
-                Density::Expanded => phaseportrait::EXPANDED,
-                Density::Tab => phaseportrait::TAB,
-            },
+            Self::Waybill => Self::pick(density, waybill::EXPANDED, waybill::TAB),
+            Self::Orrery => Self::pick(density, orrery::EXPANDED, orrery::TAB),
+            Self::Sprite => Self::pick(density, sprite::EXPANDED, sprite::TAB),
+            Self::Silk => Self::pick(density, silk::EXPANDED, silk::TAB),
+            Self::Pennant => Self::pick(density, pennant::EXPANDED, pennant::TAB),
+            Self::Punchcard => Self::pick(density, punchcard::EXPANDED, punchcard::TAB),
+            Self::Relief => Self::pick(density, relief::EXPANDED, relief::TAB),
+            Self::Departures => Self::pick(density, departures::EXPANDED, departures::TAB),
+            Self::Waterfall => Self::pick(density, waterfall::EXPANDED, waterfall::TAB),
+            Self::ExLibris => Self::pick(density, exlibris::EXPANDED, exlibris::TAB),
+            Self::Gridline => Self::pick(density, gridline::EXPANDED, gridline::TAB),
+            Self::Truss => Self::pick(density, truss::EXPANDED, truss::TAB),
+            Self::RoseWindow => Self::pick(density, rosewindow::EXPANDED, rosewindow::TAB),
+            Self::Cassette => Self::pick(density, cassette::EXPANDED, cassette::TAB),
+            Self::Primary => Self::pick(density, primary::EXPANDED, primary::TAB),
+            Self::International => Self::pick(density, international::EXPANDED, international::TAB),
+            Self::Broadside => Self::pick(density, broadside::EXPANDED, broadside::TAB),
+            Self::Confetti => Self::pick(density, confetti::EXPANDED, confetti::TAB),
+            Self::Afterimage => Self::pick(density, afterimage::EXPANDED, afterimage::TAB),
+            Self::Interchange => Self::pick(density, interchange::EXPANDED, interchange::TAB),
+            Self::Flyback => Self::pick(density, flyback::EXPANDED, flyback::TAB),
+            Self::ContactSheet => Self::pick(density, contactsheet::EXPANDED, contactsheet::TAB),
+            Self::Patchbay => Self::pick(density, patchbay::EXPANDED, patchbay::TAB),
+            Self::PhasePortrait => Self::pick(density, phaseportrait::EXPANDED, phaseportrait::TAB),
         }
     }
 
@@ -358,11 +307,12 @@ impl Style {
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Primary draws it at 2.0588× (PRD §41),
     /// Broadside draws it at 1.8× (PRD §43), Confetti draws it at 1.9375×
-    /// (PRD §44, Atlas `31 / 16`), Afterimage draws it at 0.75× (PRD §45), Interchange draws it
-    /// at 1.75× (PRD §46), Flyback draws it at 1.8824× (PRD §47), Contact
-    /// Sheet draws it at 1.875× (PRD §48), Patchbay draws it at 2.125×
-    /// (PRD §49), Phase Portrait draws it at 1.7647× (PRD §50), and Callsign
-    /// draws it at the body size.
+    /// (PRD §44, Atlas `31 / 16`), Afterimage draws it at 0.75× (PRD §45),
+    /// Interchange draws it
+    /// at the body size (Atlas `mono(proj, 87, 67, 14)`), Flyback draws it at
+    /// 1.8824× (PRD §47), Contact Sheet draws it at 1.875× (PRD §48), Patchbay
+    /// draws it at 2.125× (PRD §49), Phase Portrait draws it at 1.7647×
+    /// (PRD §50), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -381,6 +331,7 @@ impl Style {
             Self::RoseWindow => text_size * rosewindow::PROJECT_SCALE,
             Self::Cassette => text_size * cassette::PROJECT_SCALE,
             Self::Primary => text_size * primary::PROJECT_SCALE,
+            Self::International => text_size * international::PROJECT_SCALE,
             Self::Broadside => text_size * broadside::PROJECT_SCALE,
             Self::Confetti => text_size * confetti::PROJECT_SCALE,
             Self::Afterimage => text_size * afterimage::PROJECT_SCALE,
@@ -415,6 +366,7 @@ impl Style {
             | Self::RoseWindow
             | Self::Cassette
             | Self::Primary
+            | Self::International
             | Self::Broadside
             | Self::Confetti
             | Self::Afterimage
@@ -441,9 +393,10 @@ impl Style {
     /// 386 px plate (PRD §40), Primary's 119 px past the framed study (PRD
     /// §41), Broadside's 67.74 px past the 52 px disc and its clearance (PRD
     /// §43), Confetti's 68.5 px lead of its 219 px centred text column at
-    /// x = 178 (PRD §44), Afterimage's 79.5 px nameplate margin and pad (PRD §45),
-    /// Interchange's 42 px, the station sign's 28-unit box and its 8-unit gap
-    /// on the 399 px plate (PRD §46), Flyback's 128 px text lead (PRD §47),
+    /// x = 178 (PRD §44), Afterimage's 79.5 px nameplate margin and pad
+    /// (PRD §45), Interchange's 85 px, the Atlas's host origin on the 399 px
+    /// plate (`type(host, 85, 47, 41, …)`), Flyback's 128 px text lead
+    /// (PRD §47),
     /// Contact Sheet's 148 px past the aperture (PRD §48), Patchbay's 142 px
     /// (PRD §49) or Phase Portrait's 144 px text lead (PRD §50).
     pub(crate) fn lead(self) -> f32 {
@@ -463,6 +416,7 @@ impl Style {
             Self::RoseWindow => rosewindow::TEXT_LEAD,
             Self::Cassette => cassette::TEXT_LEAD,
             Self::Primary => primary::TEXT_LEAD,
+            Self::International => international::TEXT_LEAD,
             Self::Broadside => broadside::TEXT_LEAD,
             Self::Confetti => confetti::TEXT_LEAD,
             Self::Afterimage => afterimage::TEXT_LEAD,
@@ -485,11 +439,11 @@ impl Style {
     /// §40), Primary's 12 px (PRD §41), Broadside's 92.37 px kept clear of the
     /// shard group and the tilted title's rise (PRD §43), Confetti's 78.5 px
     /// trailing margin beside its centred text column (PRD §44), Afterimage's
-    /// 79.5 px nameplate margin and pad (PRD §45), Interchange's 12 px, where
-    /// the ordinal stands by itself
-    /// (PRD §46), Flyback's 32 px past the rule's end (PRD §47), Contact
-    /// Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49) or Phase
-    /// Portrait's 34 px past the project's 208-unit column (PRD §50).
+    /// 79.5 px nameplate margin and pad (PRD §45), Interchange's 86 px, the
+    /// ordinal's own box at x = 313 (`type('#' + num, 313, 54, 24, …)`),
+    /// Flyback's 32 px past the rule's end
+    /// (PRD §47), Contact Sheet's 12 px (PRD §48), Patchbay's 33 px (PRD §49)
+    /// or Phase Portrait's 34 px past the project's 208-unit column (PRD §50).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -509,6 +463,7 @@ impl Style {
             Self::RoseWindow => rosewindow::TEXT_TRAIL,
             Self::Cassette => cassette::TEXT_TRAIL,
             Self::Primary => primary::TEXT_TRAIL,
+            Self::International => international::TEXT_TRAIL,
             Self::Broadside => broadside::TEXT_TRAIL,
             Self::Confetti => confetti::TEXT_TRAIL,
             Self::Afterimage => afterimage::TEXT_TRAIL,
@@ -544,6 +499,7 @@ impl Style {
             Self::RoseWindow => rosewindow::V_PAD,
             Self::Cassette => cassette::V_PAD,
             Self::Primary => primary::V_PAD,
+            Self::International => international::V_PAD,
             Self::Broadside => broadside::V_PAD,
             Self::Confetti => confetti::V_PAD,
             Self::Afterimage => afterimage::V_PAD,

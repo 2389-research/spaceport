@@ -834,9 +834,9 @@ fn the_burst_and_nested_squares_keep_a_rim_on_the_ink_backing() {
 #[test]
 fn confetti_is_style_nineteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 19 is Confetti; 13 is Truss, 14 is Rose Window, 15 is Cassette,
-    // 16 is Primary, 18 is Broadside, 20 is Afterimage, 21 is Interchange, 22
-    // is Flyback, 23 is Contact Sheet, 24 is Patchbay, 25 is Phase Portrait,
-    // and 17 is a treatment this build does not draw yet.
+    // 16 is Primary, 17 is International, 18 is Broadside, 20 is Afterimage, 21
+    // is Interchange, 22 is Flyback, 23 is Contact Sheet, 24 is Patchbay and 25
+    // is Phase Portrait.
     assert_eq!(Style::of(Treatment::new(19).unwrap()), Style::Confetti);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
@@ -849,7 +849,7 @@ fn confetti_is_style_nineteen_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
     assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(Style::of(Treatment::new(25).unwrap()), Style::PhasePortrait);
-    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
     assert_eq!(
         Style::Confetti.metrics(Density::Expanded),
         confetti::EXPANDED

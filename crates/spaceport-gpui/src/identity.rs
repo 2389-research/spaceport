@@ -127,6 +127,12 @@
 //!   contrasting ink, the five forms (`F`) with their four cuts (`C`), the
 //!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
 //!   heavy baseline with its square bites.
+//! - [`international`] is treatment 17's drawing (PRD §42): a 336 × 96 px
+//!   square Swiss-typographic plate with the host oversized at the left, the
+//!   project under it, a full-height 90 px dye block on the right carrying the
+//!   reversed ordinal and `F`'s × `1 + C` rule matrix, a short registration bar
+//!   with a narrow knockout moving through it at 12 px/s, and the folded tab's
+//!   25 × 22 matrix at rest.
 //! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
 //!   Constructivist plate with a dyed 52 px disc and the ordinal inside it,
 //!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
@@ -141,11 +147,11 @@
 //!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
 //!   nameplate centred on the host and smaller project and ordinal, and the
 //!   folded tab's rotated `2 + F` checker.
-//! - [`interchange`] is treatment 21's drawing (PRD §46): a 399 × 101 px
-//!   wayfinding plate with a 28-unit station sign ahead of the host, a
-//!   separate ordinal at the far end, a six-stop route below it in the dye
-//!   with a marker travelling it at 50 units a second, and the folded tab's
-//!   sign alone at radius 13.
+//! - [`interchange`] is treatment 21's drawing (PRD §46, Atlas `volumeArt`
+//!   `ix = 5`): a 399 × 101 px plate with a 28-unit `stopIcon(43, 40, 28)` and
+//!   its `F` arrow ahead of the 41 px host, a separate ordinal at the far end,
+//!   an edge-to-edge route with six ringed stops and a marker travelling it at
+//!   50 units a second, and the folded tab's mini `stopIcon(14, 14, 13)`.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -233,6 +239,10 @@ pub(crate) mod hash;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;
+/// Treatment 17's international: the oversized host, the full-height dye block
+/// carrying the ordinal and rules matrix, the registration bar with its moving
+/// knockout and the folded tab's matrix (#1945).
+pub(crate) mod international;
 pub(crate) mod label;
 #[allow(
     dead_code,

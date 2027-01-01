@@ -110,6 +110,7 @@ impl SpaceportWindow {
             | Style::RoseWindow
             | Style::Cassette
             | Style::Primary
+            | Style::International
             | Style::Broadside
             | Style::Confetti
             | Style::Afterimage
