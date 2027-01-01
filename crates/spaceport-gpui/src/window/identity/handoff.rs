@@ -92,10 +92,11 @@ impl SpaceportWindow {
     /// underline, Palace's chasing bulbs, Raster Rush's scrolling grid lines
     /// and glint, WindowShade's activity light, Tracker's three-bar meter,
     /// Pinstripe's barber pole, Professional's signal bars, Workplace's pointer
-    /// and Inspector's status
-    /// light do so only on the expanded plate, their folded tabs drawing no
-    /// motion. They ask for the corner's frames as a travel does
-    /// (ID-05, MT-02,
+    /// and Inspector's status light do so only on the expanded plate, their
+    /// folded tabs drawing no motion. They ask for the corner's frames as a
+    /// travel does (ID-05, MT-02,
+    /// PRD §28–§35, §38–§40, §43–§54, §55, §57, §58, §60). Ex Libris holds its
+    /// engraving still and Gridline its livery: neither asks for frames
     /// (PRD §36, §37).
     pub(crate) fn identity_spinning(
         &self,

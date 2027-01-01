@@ -848,7 +848,8 @@ fn the_primitive_bound_covers_every_plate() {
 #[test]
 fn pinstripe_is_style_forty_and_pins_the_sibling_fallbacks() {
     // Treatment 40 is Pinstripe; 36 is WindowShade, 35 is Raster Rush, 41 is
-    // Professional, and 47 through 75 remain Callsign until their studies land.
+    // Professional, and 43, 45, 46 onward remain Callsign until their studies
+    // land.
     assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
