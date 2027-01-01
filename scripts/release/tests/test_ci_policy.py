@@ -317,3 +317,43 @@ class CiPolicy(unittest.TestCase):
         for command in ("cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
                         "cargo test --locked --workspace --all-features --no-fail-fast"):
             self.assertIn(f"        run: {command}\n", windows)
+
+    def test_linux_package_check_runs_only_on_pull_requests(self):
+        text = (ROOT / ".github/workflows/linux-preview.yml").read_text()
+        sections = re.split(r"^  ([a-z-]+):\n", text.split("\njobs:\n", 1)[1], flags=re.M)
+        jobs = dict(zip(sections[1::2], sections[2::2]))
+        self.assertTrue(condition_matches("package-check", self.context(), jobs))
+        for event, ref in (("push", "refs/tags/v20261220.1"), ("workflow_dispatch", "refs/heads/main")):
+            with self.subTest(event=event, ref=ref):
+                self.assertFalse(condition_matches(
+                    "package-check",
+                    self.context(**{"github.event_name": event, "github.ref": ref}),
+                    jobs,
+                ))
+
+    def test_release_ci_gates_run_cargo_deny(self):
+        for name in ("macos-preview.yml", "linux-preview.yml"):
+            text = (ROOT / ".github/workflows" / name).read_text()
+            sections = re.split(r"^  ([a-z-]+):\n", text.split("\njobs:\n", 1)[1], flags=re.M)
+            jobs = dict(zip(sections[1::2], sections[2::2]))
+            with self.subTest(workflow=name):
+                self.assertIn("EmbarkStudios/cargo-deny-action@", jobs["ci-gate"])
+
+    def test_mobile_pr_workflow_runs_only_for_spaceport(self):
+        text = (ROOT / ".github/workflows/mobile-pr.yml").read_text()
+        sections = re.split(r"^  ([a-z-]+):\n", text.split("\njobs:\n", 1)[1], flags=re.M)
+        jobs = dict(zip(sections[1::2], sections[2::2]))
+        self.assertEqual(set(jobs), {"rust", "android"})
+        for repository, event, ref in itertools.product(
+                (REPOSITORY, *OTHER_REPOSITORIES),
+                ("pull_request", "push", "workflow_dispatch"),
+                ("refs/heads/main", "refs/heads/topic")):
+            context = self.context(**{
+                "github.repository": repository, "github.event_name": event, "github.ref": ref,
+            })
+            expected = repository == REPOSITORY and (
+                event == "pull_request" or (event == "push" and ref == "refs/heads/main")
+            )
+            for job in jobs:
+                with self.subTest(job=job, repository=repository, event=event, ref=ref):
+                    self.assertEqual(condition_matches(job, context, jobs), expected)
