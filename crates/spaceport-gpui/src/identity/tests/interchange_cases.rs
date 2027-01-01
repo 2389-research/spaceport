@@ -1,5 +1,5 @@
-// ABOUTME: Pins Interchange's QA-20 contract (PRD §46): the twenty fixtures, overflow, exhausted capacity and continuity.
-// ABOUTME: Headless: the placements are the measure step's and the geometry is the sheet's own.
+// ABOUTME: Pins Interchange's QA-20 contract (Atlas volumeArt ix = 5, PRD §46): twenty fixtures, overflow, capacity and continuity.
+// ABOUTME: Headless: the placements are the measure step's and the geometry is the canvas's own.
 use super::*;
 
 use super::interchange::{
@@ -11,7 +11,9 @@ use display::{Density, Display, Role, Style};
 use fixtures::{FIRST, FIXTURES, SCOPE, commit};
 use harness::Harness;
 use measure::{Inputs, Rect, place, visible_text};
+use palette::DYES;
 use spaceport_client::protocol::AgentStatus;
+use spaceport_settings::contrast::{luminance, ratio};
 use spaceport_settings::{ColorMode, Theme, Tint, Treatment};
 
 #[test]
@@ -24,25 +26,31 @@ fn twenty_fixtures_draw_twenty_distinct_interchanges() {
     for (index, fixture) in FIXTURES.iter().enumerate() {
         let inputs = permutation::Inputs::of(SCOPE, fixture.id, treatment, expected(index));
         pairs.insert((inputs.form, inputs.cut));
-        // The plate itself: the arrow's direction, the detour's height, the
-        // housing and the inner ring.
+        // The plate itself: the arrow's rotation, the route's detour and split,
+        // the stops, the housing and the paper ring.
         plates.insert(shape(inputs.form, inputs.cut, Density::Expanded));
         folded.insert(shape(inputs.form, inputs.cut, Density::Tab));
-        // The plate's own pigments: the ground, the dye the sign and the route
-        // take and the ink the arrow takes over the sign.
+        // The plate's own pigments: the dark paper, the accent the route and
+        // the sign take, the light ink the stops take, the marker's third ink,
+        // the arrow's and the ordinal's inks.
         let theme = Theme::builtin("Default").expect("the default theme");
         let reading = reading_of(fixture.dye, ColorMode::Full, Tint::Theme, &theme);
+        let hue = interchange::hue(Tint::Theme, &theme);
+        let accent = interchange::route_stroke(reading, ColorMode::Full, hue);
         inks.insert((
             reading.ground,
-            reading.mark,
-            interchange::arrow_ink(reading),
+            accent,
+            interchange::stop_fill(reading, ColorMode::Full, hue),
+            interchange::marker_fill(reading, ColorMode::Full, hue),
+            interchange::arrow_ink(reading, ColorMode::Full, hue, accent),
+            interchange::ordinal_ink(reading, ColorMode::Full, hue, accent),
         ));
     }
     assert_eq!(pairs.len(), 20, "the fixtures repeat an (F, C) pair");
     assert_eq!(plates.len(), 20, "the fixtures repeat a plate");
     assert_eq!(folded.len(), 20, "the folded tabs repeat a sign");
     assert_eq!(inks.len(), 20, "the fixtures repeat a dye");
-    // All five directions and all four housings appear.
+    // All five forms and all four housings appear.
     let forms: std::collections::BTreeSet<u8> = pairs.iter().map(|&(form, _)| form).collect();
     let cuts: std::collections::BTreeSet<u8> = pairs.iter().map(|&(_, cut)| cut).collect();
     assert_eq!(forms, (0..5u8).collect());
@@ -53,7 +61,8 @@ fn twenty_fixtures_draw_twenty_distinct_interchanges() {
 fn interchange_grows_its_plate_above_the_route_band_at_two_hundred_percent_text() {
     // Interchange's route takes a band at the plate's foot: a plate grown for
     // larger text adds the content height with the anchor's padding and the
-    // band, so the words never cross the line (PRD §46, AX-02).
+    // band, so the words never cross the line (Atlas `volumeArt` `ix = 5`,
+    // AX-02).
     let identity = interchange_identity("Sidebar rewrite");
     let big = TEXT_SIZE * 2.;
     let inputs = Inputs {
@@ -65,9 +74,8 @@ fn interchange_grows_its_plate_above_the_route_band_at_two_hundred_percent_text(
         usable: Rect::new(0., 0., 1200., 720.),
     };
     let placement = place(&identity, &inputs).expect("the grown plate still fits");
-    let content = measure::body_height(big * interchange::PROJECT_SCALE)
-        + measure::body_height(big)
-        + interchange::EXPANDED.gap;
+    let content =
+        interchange::host_size(big) + interchange::PROJECT_SCALE * big + interchange::EXPANDED.gap;
     let expected = content + 2. * interchange::V_PAD + interchange::ART_BAND;
     assert!(
         content > interchange::EXPANDED.height - interchange::ART_BAND,
@@ -115,32 +123,31 @@ fn the_corner_band_covers_the_interchange_plate_and_its_route() {
         interchange::EXPANDED.height,
     );
     assert_eq!(anchored.right, band.right - measure::INSET);
-    // The sign and the route sit inside the plate, whichever form and cut.
-    let ux = interchange::PLATE_WIDTH / interchange::CANVAS_WIDTH;
-    let uy = interchange::PLATE_HEIGHT / interchange::CANVAS_HEIGHT;
+    // The canvas is the plate's own 399 × 101, one unit per plate pixel: the
+    // sign, its housing and the route sit inside the plate, whichever form and
+    // cut.
+    assert_eq!(interchange::CANVAS_WIDTH, interchange::PLATE_WIDTH);
+    assert_eq!(interchange::CANVAS_HEIGHT, interchange::PLATE_HEIGHT);
     let (sx, sy) = interchange::SIGN_CENTRE;
     let radius = interchange::SIGN_RADIUS;
-    assert!(
-        ((sx - radius) * ux) >= 0.,
-        "the sign leaves the plate's edge"
-    );
-    assert!(((sx + radius) * ux) <= interchange::PLATE_WIDTH);
-    assert!(((sy - radius) * uy) >= 0. && ((sy + radius) * uy) <= interchange::PLATE_HEIGHT);
+    assert!(sx - radius >= 0., "the sign leaves the plate's edge");
+    assert!(sx + radius <= interchange::PLATE_WIDTH);
+    assert!(sy - radius >= 0. && sy + radius <= interchange::PLATE_HEIGHT);
     for form in 0..5u8 {
         for &(x, y) in &interchange::route(form) {
+            assert!((0. ..=interchange::PLATE_WIDTH).contains(&x), "{x}");
+            let reach = interchange::ROUTE_STROKE / 2.;
             assert!(
-                (x * ux) >= 0. && (x * ux) <= interchange::PLATE_WIDTH,
-                "{x}"
-            );
-            assert!(
-                (y * uy) >= 0. && (y * uy) <= interchange::PLATE_HEIGHT,
+                y - reach >= 0. && y + reach <= interchange::PLATE_HEIGHT,
                 "{y}"
             );
         }
         // The route's own band is the plate's foot, below the words.
-        let top = interchange::PLATE_HEIGHT - interchange::ROUTE_TOP * uy;
+        let top = interchange::PLATE_HEIGHT - interchange::ROUTE_TOP;
         assert!((top - interchange::ART_BAND).abs() < 1e-3, "{top}");
     }
+    assert_eq!(interchange::ROUTE_TOP, 67.);
+    assert_eq!(interchange::ART_BAND, 34.);
     let obstacle = Rect::new(anchored.left + 2., anchored.top + 2., 16., 16.);
     assert!(
         measure::overlaps(&band, &obstacle),
@@ -271,10 +278,10 @@ fn at_treatment_keeps_the_owner_and_reinterprets_the_art_for_interchange() {
 
 #[test]
 fn the_arrow_and_the_route_are_fixed_across_activity() {
-    // The arrow's direction, the sign's housing and the route's stops are the
+    // The arrow's rotation, the sign's housing and the route's stops are the
     // same while the agent works and while it is idle; only a working agent's
     // expanded plate may move the marker along the route, and a paused or
-    // reduced-motion plate stands with it at the first stop (PRD §46).
+    // reduced-motion plate stands at the Atlas's rest frame (PRD §46).
     let mut window = Harness::new();
     let left = window.add_herdr1("tinyboi", "tinyboi", "agent-tubes", "p0", "t0");
     let owner = window.owner(left);
@@ -292,7 +299,7 @@ fn the_arrow_and_the_route_are_fixed_across_activity() {
             shape(inputs.form, inputs.cut, Density::Expanded),
             shape(inputs.form, inputs.cut, Density::Tab),
             (
-                interchange::direction(inputs.form),
+                interchange::arrow_angle(inputs.form),
                 interchange::detour(inputs.form),
             ),
             window.claim().animates,
@@ -311,10 +318,10 @@ fn the_arrow_and_the_route_are_fixed_across_activity() {
     );
     assert_eq!(&working.1, &idle.1, "the route's plate does not move");
     assert_eq!(&working.2, &idle.2, "the folded sign is fixed");
-    // The paused marker stands at the route's first stop.
+    // The paused marker stands at the Atlas's rest frame.
     for form in 0..5u8 {
-        assert_eq!(interchange::marker(form, false), (72., 86.));
-        assert_eq!(interchange::marker_at(form, 0.), (72., 86.));
+        assert_eq!(interchange::marker(form, false), Some((0., 86.)));
+        assert_eq!(interchange::marker_at(form, 0.), Some((0., 86.)));
     }
 }
 
@@ -354,19 +361,29 @@ fn interchange_continuity_keeps_the_owners_art_across_the_window() {
     let paused = window.claim();
     assert!(!paused.animates, "an idle agent animates nothing");
     for form in 0..5u8 {
-        assert_eq!(interchange::marker(form, paused.animates), (72., 86.));
+        assert_eq!(interchange::marker(form, paused.animates), Some((0., 86.)));
     }
-    // A theme change moves the words and never the geometry: the dye is the
-    // same in both themes while the plate's own ground and its words answer
-    // each theme.
+    // A theme change moves the words and, through the Atlas's 6.2% paper nudge,
+    // the stock; it never moves the dye, the geometry or the drawing. The plate
+    // stands on its dark study in both themes.
     let dark = Theme::builtin("Default").expect("the default theme");
     let light = Theme::builtin("Catppuccin Latte").expect("a light theme");
     let dark_reading = reading_of(inputs.dye, ColorMode::Full, Tint::Theme, &dark);
     let light_reading = reading_of(inputs.dye, ColorMode::Full, Tint::Theme, &light);
-    assert_eq!(dark_reading.mark, light_reading.mark, "the dye never moves");
+    for (name, reading) in [("dark", dark_reading), ("light", light_reading)] {
+        assert_eq!(reading.mark, DYES[usize::from(inputs.dye)]);
+        assert!(
+            ratio(reading.mark, reading.ground) >= palette::GRAPHIC_CONTRAST,
+            "{name}: the dye reads on the dark study"
+        );
+        assert!(
+            luminance(reading.ground) < 0.32,
+            "{name}: the study's paper is dark"
+        );
+    }
     assert_ne!(
         dark_reading.ground, light_reading.ground,
-        "the plate answers each theme's polarity"
+        "the dark theme's 6.2% paper nudge answers its theme"
     );
     assert_ne!(
         dark_reading.text, light_reading.text,
@@ -409,15 +426,15 @@ fn interchange_continuity_keeps_the_owners_art_across_the_window() {
 #[test]
 fn the_primitive_count_is_bounded() {
     // The bounded proxy this host can count without a clock: the route's
-    // stroke, six stop discs, the marker's two discs, the sign's housing, the
-    // C 3 inner ring and the arrow's three strokes. A native frame and GPU cost
-    // measurement stays owed on #1384.
+    // stroke, the six stops' fills and rings, the marker's fill and ring, the
+    // sign's housing, the C = 3 paper ring and the arrow's filled polygon. A
+    // native frame and GPU cost measurement stays owed on #1384.
     assert_eq!(interchange::STOPS, 6);
-    assert_eq!(interchange::MAX_PRIMITIVES, 14);
+    assert_eq!(interchange::MAX_PRIMITIVES, 18);
     assert_eq!(
         interchange::MAX_PRIMITIVES,
-        1 + 6 + 2 + 1 + 1 + 3,
-        "the route, its stops, the marker, the housing, the ring and the arrow"
+        1 + 2 * 6 + 2 + 1 + 1 + 1,
+        "the route, the ringed stops, the ringed marker, the housing, the ring and the arrow"
     );
     let mut most = 0;
     for form in 0..5u8 {
@@ -430,12 +447,13 @@ fn the_primitive_count_is_bounded() {
         }
     }
     assert_eq!(most, interchange::MAX_PRIMITIVES);
-    // The pinned fixture 01 frame: F = 4 (northeast) and C = 0 (the circular
-    // housing with no inner ring): the route, six stops, the marker, one
-    // housing and three arrow strokes.
+    // The pinned fixture 01 frame: F = 4 (the north-east arrow at the 74-unit
+    // detour) and C = 0 (the disc with no ring): the route, six ringed stops,
+    // the ringed marker, one housing and the arrow.
     assert_eq!(
         interchange::primitive_count(4, 0, Density::Expanded),
-        1 + 6 + 2 + 1 + 3
+        1 + 2 * 6 + 2 + 1 + 1
     );
-    assert_eq!(interchange::primitive_count(4, 0, Density::Tab), 1 + 3);
+    assert_eq!(interchange::primitive_count(4, 0, Density::Tab), 1 + 1);
+    assert_eq!(interchange::primitive_count(4, 3, Density::Tab), 1 + 1 + 1);
 }
