@@ -76,9 +76,9 @@ pub(crate) struct Ink<'a> {
     /// the window the reader is looking at, at a cadence that still animates
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
-    /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets and
-    /// Cassette's teeth read it; Callsign, Waybill, Ex Libris and Gridline are
-    /// frozen.
+    /// lamps, Waterfall's playhead, Truss's pitch, Rose Window's facets,
+    /// Cassette's teeth and Interchange's marker read it; Callsign, Waybill, Ex
+    /// Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -121,6 +121,7 @@ pub(crate) fn badge(
         Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
+        Style::Interchange => super::interchange::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -263,9 +264,10 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// (PRD §37; the Atlas `newInk` `dark` is false for `k = 11` in both themes);
 /// Cassette always draws its pale stock (PRD §40; the Atlas `newInk` `dark` is
 /// false for `k = 14` in both themes); and Callsign, Waybill, Silk, Pennant,
-/// Ex Libris and Truss keep the polarity of the interface (PRD §36: Ex Libris
-/// draws on book paper in a light theme and on its deep ground in a dark one;
-/// PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
+/// Ex Libris, Truss and Interchange keep the polarity of the interface (PRD
+/// §36: Ex Libris draws on book paper in a light theme and on its deep ground
+/// in a dark one; PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme ===
+/// 1`; PRD §46: Interchange's wayfinding plate follows the interface).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -280,7 +282,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Silk
         | Style::Pennant
         | Style::ExLibris
-        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
+        | Style::Truss
+        | Style::Interchange => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 

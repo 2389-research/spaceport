@@ -398,6 +398,72 @@ fn a_cassette_plate_turns_only_expanded_with_art_under_a_working_agent(cx: &mut 
     assert!(cx.debug_bounds("identity-project").is_some());
 }
 
+/// An Interchange plate moves its marker along the route only while it is
+/// expanded and has an accepted dye: its folded tab draws the sign alone at
+/// rest, and a covered badge or a plate with no accepted slot asks for no
+/// frames (ID-05, MT-02, PRD §46).
+#[gpui::test]
+fn an_interchange_plate_moves_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let interchange = Treatment::new(21).unwrap();
+    let (view, cx) = window_with(140, 45, interchange, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            interchange,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Interchange plate with a dye moves its marker"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            interchange,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws the sign alone at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            interchange,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no route for a marker to travel"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            interchange,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the marker its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(399.));
+    assert_eq!(plate.size.height, px(101.));
+    assert!(cx.debug_bounds("identity-interchange").is_some());
+    // Advancing the corner's clock never moves the words, the sign or the art
+    // box: only the marker inside the canvas travels the route.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
 /// A Rose Window plate fades its facets only while it is expanded and has an
 /// accepted dye: its folded tab draws the rosette at rest, and a covered badge
 /// or a plate with no dye asks for no frames (ID-05, MT-02, PRD §39).

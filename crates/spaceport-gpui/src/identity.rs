@@ -122,6 +122,11 @@
 //!   plate with a paper label of two dyed stripes, a dark recessed window of
 //!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
 //!   single reel at rest.
+//! - [`interchange`] is treatment 21's drawing (PRD §46): a 399 × 101 px
+//!   wayfinding plate with a 28-unit station sign ahead of the host, a
+//!   separate ordinal at the far end, a six-stop route below it in the dye
+//!   with a marker travelling it at 50 units a second, and the folded tab's
+//!   sign alone at radius 13.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -174,6 +179,9 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 21's interchange: the station sign, the six-stop route, its marker
+/// and the folded tab's sign alone (#1949).
+pub(crate) mod interchange;
 pub(crate) mod label;
 #[allow(
     dead_code,
