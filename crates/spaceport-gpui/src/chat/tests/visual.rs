@@ -435,3 +435,86 @@ fn rich_cache_admission_and_retained_math_bytes_are_bounded(cx: &mut TestAppCont
             .any(|job| job.id == fresh)
     );
 }
+
+#[test]
+fn diagram_node_count_does_not_double_count_specialized_diagrams() {
+    let cases = [
+        (
+            "mindmap",
+            "mindmap\n  root((Root))\n    a\n    b\n    c\n    d\n",
+            5,
+        ),
+        (
+            "gantt",
+            "gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section S\n  T1 :t1, 2026-01-01, 1d\n  T2 :t2, 2026-01-02, 1d\n  T3 :t3, 2026-01-03, 1d\n  T4 :t4, 2026-01-04, 1d\n  T5 :t5, 2026-01-05, 1d\n",
+            5,
+        ),
+        (
+            "quadrant",
+            "quadrantChart\n  x-axis Low --> High\n  y-axis Low --> High\n  P1: [0.1, 0.2]\n  P2: [0.2, 0.3]\n  P3: [0.3, 0.4]\n  P4: [0.4, 0.5]\n  P5: [0.5, 0.6]\n",
+            5,
+        ),
+        ("block", "block-beta\n  a b c d e\n", 5),
+        (
+            "sequence",
+            "sequenceDiagram\n  participant A\n  participant B\n  participant C\n  A->>B: hi\n  B->>C: yo\n",
+            3,
+        ),
+    ];
+    for (name, source, expected) in cases {
+        let parsed = mermaid_rs_renderer::parse_mermaid(source).unwrap();
+        assert_eq!(
+            visual::diagram_node_count(&parsed.graph),
+            expected,
+            "{name} should count each node once"
+        );
+        assert!(visual::diagram_within_limits(&parsed.graph), "{name}");
+    }
+
+    // A 150-node mindmap must stay within the 200-node limit (double-counting
+    // would falsely report 300 nodes and reject it).
+    let mut medium_mindmap = String::from("mindmap\n  root((Root))\n");
+    for n in 0..149 {
+        medium_mindmap.push_str(&format!("    n{n}\n"));
+    }
+    let parsed = mermaid_rs_renderer::parse_mermaid(&medium_mindmap).unwrap();
+    assert_eq!(visual::diagram_node_count(&parsed.graph), 150);
+    assert!(visual::diagram_within_limits(&parsed.graph));
+}
+
+#[gpui::test]
+fn non_finite_and_oversized_diagrams_are_rejected(cx: &mut TestAppContext) {
+    for (width, height) in [
+        (f32::NAN, 10.),
+        (10., f32::INFINITY),
+        (f32::NEG_INFINITY, 10.),
+        (0., 10.),
+        (10., -1.),
+    ] {
+        assert!(matches!(
+            visual::valid_diagram_dimensions(width, height),
+            Err(Error::DiagramLimit)
+        ));
+    }
+    assert_eq!(
+        visual::valid_diagram_dimensions(10., 20.).unwrap(),
+        (10., 20.)
+    );
+
+    let renderer = cx.update(|cx| cx.svg_renderer());
+    let mut visuals = Visuals::default();
+    let mut huge = String::from("flowchart LR\n");
+    for n in 0..205 {
+        huge.push_str(&format!("  n{n}[{n}]\n"));
+    }
+    let id = VisualId::of(&huge);
+    visuals.want(id, Source::Diagram(huge.into()));
+    let jobs = visuals.jobs(&styled(0xffffff), &renderer);
+    assert_eq!(jobs.len(), 1);
+    let (job_id, ticket, result) = jobs.into_iter().next().unwrap().run();
+    assert!(visuals.finish(job_id, ticket, result));
+    assert!(matches!(
+        visuals.shown(id),
+        Shown::Failed(Error::DiagramLimit)
+    ));
+}

@@ -92,12 +92,17 @@ impl ansi::Handler for Handler<'_> {
         // keep-sorted end
     }
 
-    // Alacritty tracks SGR cells but leaves DECSET 1016 to the host.
+    // Alacritty tracks SGR/UTF-8 mouse encodings but leaves DECSET 1016 to the
+    // host; setting 1005 or 1006 clears 1016, while 1016 leaves 1005/1006 alone
+    // so disabling 1016 falls back to any prior SGR/UTF-8 encoding.
     fn set_private_mode(&mut self, mode: ansi::PrivateMode) {
-        if mode.raw() == 1016 {
-            *self.1 = true;
-        } else {
-            ansi::Handler::set_private_mode(self.0, mode);
+        match mode.raw() {
+            1016 => *self.1 = true,
+            1005 | 1006 => {
+                *self.1 = false;
+                ansi::Handler::set_private_mode(self.0, mode);
+            }
+            _ => ansi::Handler::set_private_mode(self.0, mode),
         }
     }
 

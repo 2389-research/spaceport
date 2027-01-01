@@ -236,3 +236,43 @@ fn file_links_name_their_path_and_long_commands_say_so() {
     assert_eq!(out::command_title("ls"), "`ls`");
     assert_eq!(out::command_title("a\nb\nc"), "`a` (+2 more lines)");
 }
+
+#[test]
+fn translator_read_long_skips_oversized_lines() {
+    struct Huge {
+        prefix: &'static [u8],
+        fill_remaining: usize,
+        suffix: &'static [u8],
+    }
+
+    impl Read for Huge {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            if !self.prefix.is_empty() {
+                let take = self.prefix.len().min(out.len());
+                out[..take].copy_from_slice(&self.prefix[..take]);
+                self.prefix = &self.prefix[take..];
+                return Ok(take);
+            }
+            if self.fill_remaining > 0 {
+                let take = self.fill_remaining.min(out.len());
+                out[..take].fill(b'A');
+                self.fill_remaining -= take;
+                return Ok(take);
+            }
+            if !self.suffix.is_empty() {
+                let take = self.suffix.len().min(out.len());
+                out[..take].copy_from_slice(&self.suffix[..take]);
+                self.suffix = &self.suffix[take..];
+                return Ok(take);
+            }
+            Ok(0)
+        }
+    }
+
+    let mut line = Huge {
+        prefix: br#"{"picture":""#,
+        fill_remaining: rpc::MAX_LONG_LINE + 1024,
+        suffix: br#""}"#,
+    };
+    assert!(Relay::read_long(&mut line).is_none());
+}

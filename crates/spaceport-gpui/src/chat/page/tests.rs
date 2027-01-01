@@ -80,3 +80,37 @@ fn a_symlink_is_judged_by_its_target() {
     std::os::unix::fs::symlink(dir.path(), &to_dir).unwrap();
     assert!(matches!(read_page(&to_dir), Err(Error::NotRegularFile)));
 }
+
+#[test]
+fn network_paths_and_symlinks_to_them_are_refused() {
+    for share in [
+        r"\\server\share\report.html",
+        "//server/share/report.html",
+        r"\\?\UNC\server\share\report.html",
+    ] {
+        assert!(
+            matches!(read_page(Path::new(share)), Err(Error::Remote)),
+            "{share}"
+        );
+    }
+    #[cfg(unix)]
+    {
+        assert!(matches!(
+            read_page(Path::new("/net/host/share/report.html")),
+            Err(Error::Remote)
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        for (name, target) in [
+            ("autofs.html", "/net/elsewhere/share/report.html"),
+            ("double.html", "//server/share/report.html"),
+            ("unc.html", r"\\server\share\report.html"),
+        ] {
+            let link = dir.path().join(name);
+            std::os::unix::fs::symlink(target, &link).unwrap();
+            assert!(
+                matches!(read_page(&link), Err(Error::Remote)),
+                "symlink to {target}"
+            );
+        }
+    }
+}

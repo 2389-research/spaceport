@@ -343,14 +343,20 @@ impl Prepared {
                     Body::Answers { text, parts }
                 }
                 EntryKind::Agent { text } => {
-                    let (lines, cut) = release_notes::parse_within(text, MESSAGE);
-                    match crate::summary::summary(&lines) {
-                        Some(mut summary) => {
-                            if cut {
-                                summary.lines.push(release_notes::note(&cut_note()));
-                            }
-                            Body::Summary(summary)
-                        }
+                    let summary =
+                        crate::summary::looks_like_summary(MESSAGE.clip(text), MESSAGE.lines)
+                            .then(|| {
+                                let (lines, cut) = release_notes::parse_within(text, MESSAGE);
+                                crate::summary::summary(&lines).map(|mut summary| {
+                                    if cut {
+                                        summary.lines.push(release_notes::note(&cut_note()));
+                                    }
+                                    summary
+                                })
+                            })
+                            .flatten();
+                    match summary {
+                        Some(summary) => Body::Summary(summary),
                         None => Body::Message(message(text, Author::Agent, wants, destination)),
                     }
                 }
