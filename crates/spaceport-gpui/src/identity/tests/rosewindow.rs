@@ -551,12 +551,14 @@ fn the_tab_polarity_follows_the_cut_parity() {
 
 #[test]
 fn rosewindow_is_style_fourteen_and_keeps_its_own_lead_trail_and_pad() {
-    // Treatment 14 is Rose Window; 13 is Truss, 15 is Cassette, and 16 is
-    // Primary's slot the build does not draw yet.
+    // Treatment 14 is Rose Window; 13 is Truss, 15 is Cassette, 16 is
+    // Primary's slot the build does not draw yet, and 17 is International.
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
+    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Callsign);
     assert_eq!(
         Style::RoseWindow.metrics(Density::Expanded),
         rosewindow::EXPANDED

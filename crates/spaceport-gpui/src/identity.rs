@@ -122,6 +122,12 @@
 //!   plate with a paper label of two dyed stripes, a dark recessed window of
 //!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
 //!   single reel at rest.
+//! - [`international`] is treatment 17's drawing (PRD §42): a 336 × 96 px
+//!   square Swiss-typographic plate with the host oversized at the left, the
+//!   project under it, a full-height 90 px dye block on the right carrying the
+//!   reversed ordinal and `F`'s × `1 + C` rule matrix, a short registration bar
+//!   with a narrow knockout moving through it at 12 px/s, and the folded tab's
+//!   25 × 22 matrix at rest.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -174,6 +180,10 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 17's international: the oversized host, the full-height dye block
+/// carrying the ordinal and rules matrix, the registration bar with its moving
+/// knockout and the folded tab's matrix (#1945).
+pub(crate) mod international;
 pub(crate) mod label;
 #[allow(
     dead_code,

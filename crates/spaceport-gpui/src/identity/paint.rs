@@ -121,13 +121,14 @@ pub(crate) fn badge(
         Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
+        Style::International => super::international::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
     // Punchcard's cut-corner card and Gridline's cut leading edge.
     let own_plate = matches!(
         style,
-        Style::Sprite | Style::Pennant | Style::Punchcard | Style::Gridline
+        Style::Sprite | Style::Pennant | Style::Punchcard | Style::Gridline | Style::International
     ) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
@@ -262,10 +263,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// card on a pale field (PRD §32); Gridline always draws its off-white stock
 /// (PRD §37; the Atlas `newInk` `dark` is false for `k = 11` in both themes);
 /// Cassette always draws its pale stock (PRD §40; the Atlas `newInk` `dark` is
-/// false for `k = 14` in both themes); and Callsign, Waybill, Silk, Pennant,
-/// Ex Libris and Truss keep the polarity of the interface (PRD §36: Ex Libris
-/// draws on book paper in a light theme and on its deep ground in a dark one;
-/// PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
+/// false for `k = 14` in both themes); International always draws its pale
+/// stock (PRD §42; the Atlas `volumeInk` `dark` for `k = 16` is
+/// `lum(#faf9f1) < .32`, false in both themes); and Callsign, Waybill, Silk,
+/// Pennant, Ex Libris and Truss keep the polarity of the interface (PRD §36:
+/// Ex Libris draws on book paper in a light theme and on its deep ground in a
+/// dark one; PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -274,7 +277,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Departures
         | Style::Waterfall
         | Style::RoseWindow => Field::Deep,
-        Style::Punchcard | Style::Gridline | Style::Cassette => Field::Pale,
+        Style::Punchcard | Style::Gridline | Style::Cassette | Style::International => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -307,6 +310,9 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
         Style::Truss => super::truss::stock(wash, ink.color_mode, field),
         Style::Cassette => super::cassette::stock(wash, ink.color_mode),
+        Style::International => {
+            super::international::stock(wash, ink.color_mode, crate::caption::dark(ink.theme))
+        }
         _ => wash,
     })
 }

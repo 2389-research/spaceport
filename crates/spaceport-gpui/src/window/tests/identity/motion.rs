@@ -460,3 +460,71 @@ fn a_rosewindow_plate_fades_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
 }
+
+/// An International plate passes its knockout through the registration bar
+/// only while it is expanded and has art: its folded tab draws the matrix at
+/// rest, and a covered badge or a plate with no accepted slot asks for no
+/// frames (ID-05, MT-02, PRD §42).
+#[gpui::test]
+fn an_international_plate_moves_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let international = Treatment::new(17).unwrap();
+    let (view, cx) = window_with(140, 45, international, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            international,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded International plate with art moves"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            international,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws the matrix at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            international,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted slot draws no knockout"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            international,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the knockout its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(336.));
+    assert_eq!(plate.size.height, px(96.));
+    assert!(cx.debug_bounds("identity-international").is_some());
+    // Advancing the corner's clock never moves the words, the block or the
+    // identification rules: only the knockout inside the registration bar
+    // moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
