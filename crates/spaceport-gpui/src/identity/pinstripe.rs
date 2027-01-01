@@ -101,12 +101,13 @@
 //!   it the fifth vintage study (`i = 4`). This module follows the Atlas.
 //! - **Gradient stop counts.** GPUI 0.3's `linear_gradient` takes two stops and
 //!   no more, so the Atlas's three- and four-stop vertical ramps are painted as
-//!   consecutive two-stop bands ([`shapes::bands`]): each band spans the share
-//!   between its two stops, so every stop lands on its own colour and the ramp
-//!   between them is the same straight interpolation the Atlas canvas draws.
-//!   The one ramp that cannot be banded is the bead's own three-stop body
-//!   `mix(col, K, .33) → col → mix(col, L, .6)`: a disc's fill is one gradient,
-//!   so [`shapes::jelly`] paints its two ends and loses the middle stop.
+//!   consecutive two-stop bands: [`shapes::bands`] for a rectangle and, for the
+//!   capsule's rounded [`Shape::Round`] fill, one two-stop slab per share cut
+//!   from the rounded outline, so every stop lands on its own colour and no
+//!   stop paints outside the pill. The one ramp that cannot be banded is the
+//!   bead's own three-stop body `mix(col, K, .33) → col → mix(col, L, .6)`: a
+//!   disc's fill is one gradient, so [`shapes::jelly`] paints its two ends and
+//!   loses the middle stop.
 //! - **AX-02 contrast floors.** The Atlas's `K` housing ink, its `V` inner ring
 //!   and the `#6d7279` glass button and `#416f91` pole outlines can fall below
 //!   the shared 3:1 graphic floor under a light tint or a mono ramp, so
