@@ -84,11 +84,11 @@ impl SpaceportWindow {
     /// plate has a dyed slot to draw them from, and Sprite's creature, Pennant's
     /// sheen, Punchcard's read head, Relief's ring, Departures' lamps,
     /// Waterfall's playhead, Truss's pitch, Rose Window's facets, Cassette's
-    /// teeth and Interchange's marker do so only on the expanded plate, their
-    /// folded tabs drawing no motion. They ask for the corner's frames as a
-    /// travel does (ID-05, MT-02, PRD §28–§35, §38, §39, §40, §46). Ex Libris
-    /// holds its engraving still and Gridline its livery: neither asks for
-    /// frames (PRD §36, §37).
+    /// teeth, Interchange's marker and Flyback's sweep hand do so only on the
+    /// expanded plate, their folded tabs drawing no motion. They ask for the
+    /// corner's frames as a travel does (ID-05, MT-02, PRD §28–§35, §38, §39,
+    /// §40, §46, §47). Ex Libris holds its engraving still and Gridline its
+    /// livery: neither asks for frames (PRD §36, §37).
     pub(crate) fn identity_spinning(
         &self,
         treatment: Treatment,
@@ -107,7 +107,10 @@ impl SpaceportWindow {
             | Style::Truss
             | Style::RoseWindow
             | Style::Cassette
-            | Style::Interchange => density == Density::Expanded,
+            | Style::Primary
+            | Style::Interchange
+            | Style::Flyback
+            | Style::Patchbay => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves

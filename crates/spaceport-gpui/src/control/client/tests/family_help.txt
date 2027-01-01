@@ -11,6 +11,7 @@ spaceport COMMAND ... [--json] [--window ID]
   chat          Native views of sheprd-acp chats: start, list, show, or act on one
   briefing      One session the window lists: its status, opening it, or marking what was read
   observe       The sessions this app has read, read-only, and one of them by its target
+  deck          Preview, install, or remove the opt-in Stream Deck+ starter profile for Decker
   share         The peers sharing this machine, by counts alone
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
@@ -185,6 +186,32 @@ spaceport observe show TARGET
     word for one row, so one from an earlier run, another window or before a
     daemon restarted names no session and exits 5. Nothing is read from the
     host again: the answer is the row the app already holds.
+
+=== deck ===
+spaceport deck preview [--config PATH] [--app PATH] [--window ID]
+    Print the Decker starter profile this would install and every file the
+    install would write or replace, and write nothing. --config picks the
+    Decker config file (default: Decker's own path for this platform, on
+    macOS ~/Library/Application Support/decker/config.toml). --app picks the
+    Spaceport executable the profile's button runs (default: this one), and
+    --window picks the Spaceport window the Overview button opens (default:
+    the active window `window list` reports, or the only one).
+spaceport deck install [--config PATH] [--app PATH] [--window ID]
+    Write the starter profile: one Decker page whose Overview button runs
+    the Spaceport executable at its absolute path with explicit argv
+    (`window focus ID`, then `ui panel overview --window ID`). An existing
+    Decker config is kept byte-for-byte beside it as
+    <config>.spaceport-backup, and what was installed is recorded in
+    <config>.spaceport-installed.json. Refuses (exit 1) when a profile is
+    already recorded there, when --app is missing or its `ui --help` has no
+    panel command, or when several windows are open and none active.
+spaceport deck uninstall [--config PATH]
+    Restore the kept config byte-for-byte, or remove the installed config
+    when there was none before, only while the live config still matches
+    what install wrote. A config edited or deleted since install is kept as
+    it is, and the conflict is reported (exit 1) with the backup's path.
+    Nothing else changes: Decker, terminals and agents keep running, and no
+    Spaceport setting is touched.
 
 === share ===
 spaceport share list

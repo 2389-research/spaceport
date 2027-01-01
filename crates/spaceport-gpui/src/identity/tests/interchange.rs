@@ -705,12 +705,13 @@ fn the_arrow_is_stationary_and_independent_of_the_clock_and_the_activity() {
 #[test]
 fn interchange_is_style_twenty_one_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 21 is Interchange, and the treatments this test names beside it
-    // are their own: 15 is Cassette, 14 is Rose Window, and 16 through 20 are
-    // slots this build does not draw yet.
+    // are their own: 14 is Rose Window, 15 is Cassette, 16 is Primary, 22 is
+    // Flyback, and 20 is a slot this build does not draw yet.
     assert_eq!(Style::of(Treatment::new(21).unwrap()), Style::Interchange);
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
-    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
+    assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
     assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Callsign);
     assert_eq!(
         Style::Interchange.metrics(Density::Expanded),

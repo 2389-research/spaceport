@@ -10,9 +10,9 @@
 //!
 //! The two lists are the treatment's own: Callsign, Waybill, Orrery, Sprite,
 //! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris,
-//! Gridline, Truss, Rose Window, Cassette and Interchange differ in geometry
-//! and art (PRD §26–§40, §46) and state the same facts in the same order, so
-//! the list a painter draws is composed here once.
+//! Gridline, Truss, Rose Window, Cassette, Primary, Interchange, Flyback and
+//! Patchbay differ in geometry and art (PRD §26–§47) and state the same facts
+//! in the same order, so the list a painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -28,10 +28,13 @@ use spaceport_settings::Treatment;
 use super::cassette;
 use super::departures;
 use super::exlibris;
+use super::flyback;
 use super::gridline;
 use super::interchange;
 use super::orrery;
+use super::patchbay;
 use super::pennant;
+use super::primary;
 use super::punchcard;
 use super::relief;
 use super::rosewindow;
@@ -126,11 +129,12 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27–§40,
-/// §46): 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07 Punchcard,
-/// 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12 Gridline, 13 Truss,
-/// 14 Rose Window, 15 Cassette, 21 Interchange, and Callsign for 01 or any
-/// treatment this build does not draw.
+/// Which of the published treatments' drawings a badge paints (PRD §27–§41,
+/// §46, §47): 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07
+/// Punchcard, 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12
+/// Gridline, 13 Truss, 14 Rose Window, 15 Cassette, 16 Primary, 21
+/// Interchange, 22 Flyback, 24 Patchbay, and Callsign for 01 or any treatment
+/// this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -170,17 +174,27 @@ pub(crate) enum Style {
     /// Treatment 15, Cassette: the tape plate with its paper label stripes, a
     /// recessed window of two reels and the folded tab's single reel.
     Cassette,
+    /// Treatment 16, Primary: the framed Bauhaus study with its five forms and
+    /// the little rule that turns on the lower disc.
+    Primary,
     /// Treatment 21, Interchange: the wayfinding plate with its station sign, a
     /// six-stop route and marker, and the folded tab's sign alone.
     Interchange,
+    /// Treatment 22, Flyback: the mechanical chronograph with its metallic
+    /// bezel, ticks, subdials, fixed hand and sweeping hand.
+    Flyback,
+    /// Treatment 24, Patchbay: the socket grid with two cables and the chasing
+    /// lamp strip.
+    Patchbay,
 }
 
 impl Style {
     /// The style `treatment` draws: Waybill for 02, Orrery for 03, Sprite for
     /// 04, Silk for 05, Pennant for 06, Punchcard for 07, Relief for 08,
     /// Departures for 09, Waterfall for 10, Ex Libris for 11, Gridline for 12,
-    /// Truss for 13, Rose Window for 14, Cassette for 15, Interchange for 21,
-    /// and Callsign for every other treatment (PRD EN-03).
+    /// Truss for 13, Rose Window for 14, Cassette for 15, Primary for 16,
+    /// Interchange for 21, Flyback for 22, Patchbay for 24, and Callsign for
+    /// every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -197,7 +211,10 @@ impl Style {
             truss::TREATMENT => Self::Truss,
             rosewindow::TREATMENT => Self::RoseWindow,
             cassette::TREATMENT => Self::Cassette,
+            primary::TREATMENT => Self::Primary,
             interchange::TREATMENT => Self::Interchange,
+            flyback::TREATMENT => Self::Flyback,
+            patchbay::TREATMENT => Self::Patchbay,
             _ => Self::Callsign,
         }
     }
@@ -262,9 +279,21 @@ impl Style {
                 Density::Expanded => cassette::EXPANDED,
                 Density::Tab => cassette::TAB,
             },
+            Self::Primary => match density {
+                Density::Expanded => primary::EXPANDED,
+                Density::Tab => primary::TAB,
+            },
             Self::Interchange => match density {
                 Density::Expanded => interchange::EXPANDED,
                 Density::Tab => interchange::TAB,
+            },
+            Self::Flyback => match density {
+                Density::Expanded => flyback::EXPANDED,
+                Density::Tab => flyback::TAB,
+            },
+            Self::Patchbay => match density {
+                Density::Expanded => patchbay::EXPANDED,
+                Density::Tab => patchbay::TAB,
             },
         }
     }
@@ -279,7 +308,8 @@ impl Style {
     /// Gridline draws it at 2.2903× the body (PRD §37), Truss draws it at
     /// 1.8537× (PRD §38), Rose Window draws it at 1.9535× (PRD §39), Cassette
     /// draws it at 1.7619× (PRD §40), Interchange draws it at 1.75× (PRD §46),
-    /// and Callsign draws it at the body size.
+    /// Flyback draws it at 1.8824× (PRD §47), and Callsign draws it at the body
+    /// size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -297,14 +327,17 @@ impl Style {
             Self::Truss => text_size * truss::PROJECT_SCALE,
             Self::RoseWindow => text_size * rosewindow::PROJECT_SCALE,
             Self::Cassette => text_size * cassette::PROJECT_SCALE,
+            Self::Primary => text_size * primary::PROJECT_SCALE,
             Self::Interchange => text_size * interchange::PROJECT_SCALE,
+            Self::Flyback => text_size * flyback::PROJECT_SCALE,
+            Self::Patchbay => text_size * patchbay::PROJECT_SCALE,
         }
     }
 
     /// The width the stub takes from the plate's right edge: Waybill's
     /// perforation, and nothing for Callsign, Orrery, Sprite, Silk, Pennant,
     /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline, Truss,
-    /// Rose Window, Cassette and Interchange.
+    /// Rose Window, Cassette, Primary, Interchange, Flyback and Patchbay.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -321,7 +354,10 @@ impl Style {
             | Self::Truss
             | Self::RoseWindow
             | Self::Cassette
-            | Self::Interchange => 0.,
+            | Self::Primary
+            | Self::Interchange
+            | Self::Flyback
+            | Self::Patchbay => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -336,9 +372,10 @@ impl Style {
     /// (PRD §35), Ex Libris's 103.2 px, 30% of its 344 px plate (PRD §36) or
     /// Gridline's 128.45 px, 35% of its 367 px plate (PRD §37), Truss's
     /// 145.54 px, 38% of its 383 px plate (PRD §38), Rose Window's 122.1 px,
-    /// 33% of its 370 px plate (PRD §39), Cassette's 19.3 px, 5% of its 386 px
-    /// plate (PRD §40) or Interchange's 42 px, the station sign's 28-unit box
-    /// and its 8-unit gap on the 399 px plate (PRD §46).
+    /// 33% of its 370 px plate (PRD §39), Cassette's 19.3 px, 5% of its
+    /// 386 px plate (PRD §40), Interchange's 42 px, the station sign's 28-unit
+    /// box and its 8-unit gap on the 399 px plate (PRD §46) or Flyback's 128 px
+    /// text lead (PRD §47).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -355,7 +392,10 @@ impl Style {
             Self::Truss => truss::TEXT_LEAD,
             Self::RoseWindow => rosewindow::TEXT_LEAD,
             Self::Cassette => cassette::TEXT_LEAD,
+            Self::Primary => primary::TEXT_LEAD,
             Self::Interchange => interchange::TEXT_LEAD,
+            Self::Flyback => flyback::TEXT_LEAD,
+            Self::Patchbay => patchbay::TEXT_LEAD,
         }
     }
 
@@ -367,8 +407,9 @@ impl Style {
     /// zone (PRD §35), Ex Libris's hairline-frame margin (PRD §36) or
     /// Gridline's 12 px trailing margin (PRD §37), Truss's 12 px (PRD §38),
     /// Rose Window's 12 px (PRD §39), Cassette's 154.4 px window strip (PRD
-    /// §40) or Interchange's 12 px, where the ordinal stands by itself (PRD
-    /// §46).
+    /// §40), Primary's 1 px inset (PRD §41), Interchange's 12 px, where the
+    /// ordinal stands by itself (PRD §46) or Flyback's 32 px past the rule's end
+    /// (PRD §47).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -387,15 +428,18 @@ impl Style {
             Self::Truss => truss::TEXT_TRAIL,
             Self::RoseWindow => rosewindow::TEXT_TRAIL,
             Self::Cassette => cassette::TEXT_TRAIL,
+            Self::Primary => primary::TEXT_TRAIL,
             Self::Interchange => interchange::TEXT_TRAIL,
+            Self::Flyback => flyback::TEXT_TRAIL,
+            Self::Patchbay => patchbay::TEXT_TRAIL,
         }
     }
 
     /// The padding the expanded plate keeps above and below its two lines: the
     /// plate's inset, except Orrery's, Sprite's, Silk's, Pennant's, Punchcard's,
     /// Relief's, Departures', Waterfall's, Ex Libris's, Gridline's, Truss's,
-    /// Rose Window's, Cassette's and Interchange's 12 px, whose insets are
-    /// their text leads (PRD §28–§40, §46).
+    /// Rose Window's, Cassette's, Primary's, Interchange's and Flyback's 12 px,
+    /// whose insets are their text leads (PRD §28–§40, §41, §46, §47).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -412,7 +456,10 @@ impl Style {
             Self::Truss => truss::V_PAD,
             Self::RoseWindow => rosewindow::V_PAD,
             Self::Cassette => cassette::V_PAD,
+            Self::Primary => primary::V_PAD,
             Self::Interchange => interchange::V_PAD,
+            Self::Flyback => flyback::V_PAD,
+            Self::Patchbay => patchbay::V_PAD,
         }
     }
 }

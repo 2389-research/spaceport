@@ -581,12 +581,12 @@ fn the_rest_frame_places_the_teeth_and_the_tab_never_turns() {
 #[test]
 fn cassette_is_style_fifteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 15 is Cassette, and the treatments this test names beside it
-    // are their own: 14 is Rose Window, 13 is Truss, 21 is Interchange, and 16
-    // is Primary's slot (not drawn by this build yet).
+    // are their own: 14 is Rose Window, 13 is Truss, 16 is Primary and 21 is
+    // Interchange.
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
-    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(21).unwrap()), Style::Interchange);
     assert_eq!(
         Style::Cassette.metrics(Density::Expanded),

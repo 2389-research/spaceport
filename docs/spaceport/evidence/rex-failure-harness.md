@@ -181,9 +181,17 @@ that would produce the evidence; the reason says why it did not run here.
   screens and the decoder half is measured offline.
   `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --interactive`
 - `network-switch` · RX16 · ssh — switching networks mid-watch leaves stale state
-  and stops instead of retrying silently. Needs a second network path and a real
-  SSH fixture.
-  `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock`
+  and stops instead of retrying silently. Built as an ignored live test over two
+  network paths; passed on `lab-rex` on 2026-12-31
+  ([live matrix](rex-live-matrix-lab-rex.md), PR #1932).
+  `SPACEPORT_REX_TEST_HOST=clint@10.20.2.60 SPACEPORT_REX_TEST_HOST_ALT=lab-rex-alt cargo test --locked -p spaceport-rex-client --test ssh -- --ignored --test-threads=1 a_network_switch_ends_the_observation_and_a_fresh_path_recovers`
+- `flood-quiet-peer-live` · RX20 · data — a quiet peer's key-to-paint, roster lag
+  and queue depth stay usable while one connection floods the server with a
+  large output program, and its queues never pass the device budgets. Built as
+  an ignored live test over `crates/test-support/rex.rs`; passed on `lab-rex`
+  over the local Unix socket on 2026-12-31
+  ([device budgets](rex-p0-device-budgets.md), Flood-vs-quiet live run).
+  `SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex SPACEPORT_REX_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-rex-client --test flood_peer -- --ignored --nocapture quiet_peer_holds_up_while_one_connection_floods`
 - `overnight-sleep` · RX16 · RX20 · watch — after a sleep, the next observation
   is fresh or explicitly stale, and no queued command replays. Requires an
   actual overnight sleep of the machine.
