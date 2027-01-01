@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Bower 28).
+// ABOUTME: Pins motion wiring for the later treatments (Contact Sheet 23, Phase Portrait 25, International 17, Herbarium 26, Breakwater 27, Bower 28, Cut & Paste 32).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -393,4 +393,69 @@ fn a_bower_plate_swings_only_expanded_with_art_under_a_working_agent(cx: &mut Te
         .expect("the plate stays drawn");
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
+}
+
+/// A Cut & Paste plate flexes its separate underline only while it is expanded
+/// and has an accepted dye: its folded tab draws the turned square and reversed
+/// burst at rest, and a covered badge or a plate with no accepted slot asks for
+/// no frames (ID-05, MT-02, PRD §57).
+#[gpui::test]
+fn a_cutpaste_plate_flexes_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let cutpaste = Treatment::new(32).unwrap();
+    let (view, cx) = window_with(141, 46, cutpaste, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            cutpaste,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Cut & Paste plate with a dye flexes its underline"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            cutpaste,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its turned square and burst at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            cutpaste,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted slot draws no underline"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            cutpaste,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the underline its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(390.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-cutpaste").is_some());
+    // Advancing the corner's clock never moves the words, the grain, the slips,
+    // the strip or the burst: only the underline inside the canvas flexes.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
 }

@@ -38,6 +38,7 @@ use super::broadside;
 use super::cassette;
 use super::confetti;
 use super::contactsheet;
+use super::cutpaste;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
@@ -337,6 +338,7 @@ fn expanded_project_room(
             (code <= lower).then(|| (lower - code).max(0.))
         }
         Style::Bower => Some(bower::PROJECT_MAX_WIDTH),
+        Style::CutPaste => cutpaste::project_room(display, metrics, inputs),
         _ => Some(room),
     }
 }
@@ -489,6 +491,10 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         if !fit_international(&mut display, room, inputs) {
             return None;
         }
+    } else if style == Style::CutPaste {
+        if !cutpaste::fit_host(&mut display, inputs) {
+            return None;
+        }
     } else if !fit_line(&mut display.line, line_room, metrics, inputs) {
         return None;
     }
@@ -573,6 +579,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::Bower {
         return bower::plate_height(text_size);
+    }
+    if style == Style::CutPaste {
+        return cutpaste::plate_height(text_size);
     }
     if style == Style::Afterimage {
         let content =
@@ -733,6 +742,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
         (Style::Bower, Density::Tab) => bower::tab_box(rect, metrics),
+        (Style::CutPaste, Density::Expanded) => cutpaste::art_box(rect),
+        (Style::CutPaste, Density::Tab) => cutpaste::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
@@ -935,7 +946,7 @@ fn fit_international(display: &mut Display, room: f32, inputs: &Inputs<'_>) -> b
 /// with distinct ends"). The cut point is measured — the longest prefix and
 /// suffix that fit with their ellipsis — and the ends are whole grapheme
 /// clusters, so neither a glyph width nor a character count is assumed.
-fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
+pub(crate) fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();
     }

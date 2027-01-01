@@ -184,6 +184,13 @@
 //!   field, a paper label of solid ground behind the centred project and host
 //!   lines with a double gold border, two medallions whose blossoms swing, and
 //!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
+//! - [`cutpaste`] is treatment 32's drawing (PRD §57, Atlas `volumeArt`
+//!   `ix = 16`): a 390 × 108 px torn-zine plate with the `.folio.t31` clip-path,
+//!   2400 grain boxes and a tilted accent band of 1820 halftone dots, the host
+//!   cut onto rotated paper slips from `D`'s Park-Miller stream, a paper project
+//!   strip, an ink burst of `F`'s points and `C`'s inner radius carrying the
+//!   ordinal, a flexing underline, and the folded tab's turned ink square with a
+//!   paper burst reversed out of it.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -229,6 +236,10 @@ pub(crate) mod confetti;
 /// Treatment 23's contact sheet: the 35 mm film plate, its aperture, sun,
 /// terrain, trees, grain, glint and folded tab (#1951).
 pub(crate) mod contactsheet;
+/// Treatment 32's cut & paste: the torn `.folio.t31` plate, its grain, band,
+/// dot screen, host slips, project strip, burst, flexing underline and folded
+/// square with its reversed burst (#1996).
+pub(crate) mod cutpaste;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
 pub(crate) mod degrade;
