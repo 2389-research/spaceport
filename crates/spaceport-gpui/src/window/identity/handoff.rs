@@ -128,6 +128,7 @@ impl SpaceportWindow {
             | Style::Bower
             | Style::GoldSeam
             | Style::FairIsle
+            | Style::Float
             | Style::CutPaste
             | Style::Palace
             | Style::RasterRush => density == Density::Expanded,
