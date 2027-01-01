@@ -21,6 +21,7 @@ mod contactsheet;
 mod exlibris;
 mod flyback;
 mod gridline;
+mod interchange;
 mod patchbay;
 mod phaseportrait;
 mod primary;

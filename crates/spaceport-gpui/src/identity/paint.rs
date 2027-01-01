@@ -128,6 +128,7 @@ pub(crate) fn badge(
         Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
         Style::Broadside => super::broadside::body(placement, metrics, reading, ink, plate),
         Style::Afterimage => super::afterimage::body(placement, metrics, reading, ink, plate),
+        Style::Interchange => super::interchange::body(placement, metrics, reading, ink, plate),
         Style::Flyback => super::flyback::body(placement, metrics, reading, ink, plate),
         Style::ContactSheet => super::contactsheet::body(placement, metrics, reading, ink, plate),
         Style::Patchbay => super::patchbay::body(placement, metrics, reading, ink, plate),
@@ -307,7 +308,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Silk
         | Style::Pennant
         | Style::ExLibris
-        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
+        | Style::Truss
+        | Style::Interchange => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 

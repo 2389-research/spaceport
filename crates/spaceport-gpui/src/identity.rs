@@ -136,6 +136,11 @@
 //!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
 //!   nameplate centred on the host and smaller project and ordinal, and the
 //!   folded tab's rotated `2 + F` checker.
+//! - [`interchange`] is treatment 21's drawing (PRD §46): a 399 × 101 px
+//!   wayfinding plate with a 28-unit station sign ahead of the host, a
+//!   separate ordinal at the far end, a six-stop route below it in the dye
+//!   with a marker travelling it at 50 units a second, and the folded tab's
+//!   sign alone at radius 13.
 //! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
 //!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
@@ -216,6 +221,9 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 21's interchange: the station sign, the six-stop route, its marker
+/// and the folded tab's sign alone (#1949).
+pub(crate) mod interchange;
 pub(crate) mod label;
 #[allow(
     dead_code,
