@@ -22,6 +22,7 @@ use gpui::{
     AnyElement, Bounds, ContentMask, FontWeight, PathBuilder, Pixels, Window, canvas, div, fill,
     linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba, size,
 };
+use spaceport_settings::ColorMode;
 use spaceport_widgets::fonts::StyledFont;
 
 use super::super::display::{Density, Metrics, Style};
@@ -32,8 +33,9 @@ use super::{
     APERTURE, BORDER, CANVAS_HEIGHT, CANVAS_WIDTH, CIRCLE_SAMPLES, GLINT_HEIGHT, GLINT_PEAK_ALPHA,
     GLINT_WIDTH, GRAIN_DEEP_ALPHA, GRAIN_LIGHT_ALPHA, MINI_BOX, Particle, SKY_BOTTOM, SKY_TOP,
     SPROCKET_COLUMNS, SPROCKET_RADIUS, TAB_BACKDROP, TERRAIN_BANDS, TEXT_LEAD, TEXT_TRAIL,
-    accent_ink, companion_ink, deep, glint, grain, light, sprocket_rect, sun_centre, sun_radius,
-    tab_band, tab_mountain, tab_sun, terrain_ink, terrain_points, tree_count, tree_points,
+    accent_ink, companion_ink, deep, glint, grain, hue, light, sprocket_rect, sun_centre,
+    sun_radius, tab_band, tab_mountain, tab_sun, terrain_ink, terrain_points, tree_count,
+    tree_points,
 };
 
 /// Everything one plate's canvas paints, as plain data.
@@ -86,7 +88,7 @@ pub(crate) fn body(
         .h(px(mask.height()))
         .overflow_hidden();
     let box_ = match scene(placement, ink) {
-        Some(scene) => box_.child(art(scene, metrics, reading, ink.animates)),
+        Some(scene) => box_.child(art(scene, metrics, reading, ink)),
         None => box_,
     };
     div()
@@ -96,7 +98,9 @@ pub(crate) fn body(
 }
 
 /// The film canvas inside the mask box, under `identity-contactsheet`.
-fn art(scene: Scene, metrics: Metrics, reading: Reading, animates: bool) -> AnyElement {
+fn art(scene: Scene, metrics: Metrics, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+    let strokes = Strokes::of(reading, ink);
+    let animates = ink.animates;
     div()
         .debug_selector(|| "identity-contactsheet".into())
         .absolute()
@@ -105,7 +109,7 @@ fn art(scene: Scene, metrics: Metrics, reading: Reading, animates: bool) -> AnyE
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, _| {
-                    paint(bounds, window, &scene, metrics, reading, animates)
+                    paint(bounds, window, &scene, metrics, reading, strokes, animates)
                 },
             )
             .absolute()
@@ -148,10 +152,13 @@ fn words(
             metrics.inset,
         ),
     };
+    // The badge's 1 px border shifts absolute children inward; the Atlas
+    // measures the lead and the art box from the plate's outer edge, so the
+    // column subtracts that pixel as the art canvas does.
     div()
         .absolute()
-        .left(px(rect.left - plate.left))
-        .top(px(rect.top - plate.top))
+        .left(px(rect.left - plate.left - BORDER))
+        .top(px(rect.top - plate.top - BORDER))
         .w(px(rect.width()))
         .h(px(rect.height()))
         .flex()
@@ -352,16 +359,11 @@ fn paint(
     scene: &Scene,
     metrics: Metrics,
     reading: Reading,
+    strokes: Strokes,
     animates: bool,
 ) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let strokes = Strokes {
-        accent: accent_ink(reading),
-        companion: companion_ink(reading),
-        deep: deep(reading),
-        light: light(reading),
-    };
     match scene.density {
         Density::Expanded => {
             let plate = Rect::new(
@@ -392,9 +394,29 @@ struct Strokes {
     /// The dark film stock, the deep ink: the trees, the grain's dark side and
     /// the tab's mountain.
     deep: u32,
+    /// The colour mode the study's stops are mapped into (PRD VS-06).
+    mode: ColorMode,
     /// The light ink: the sun, the sprocket holes, the grain's light side and
     /// the glint.
     light: u32,
+    /// The hue a tint names for the mapped study stops.
+    hue: u32,
+}
+
+impl Strokes {
+    /// The strokes `reading` paints in `ink`'s colour mode.
+    fn of(reading: Reading, ink: &Ink<'_>) -> Self {
+        let mode = ink.color_mode;
+        let hue = hue(ink.tint, ink.theme);
+        Self {
+            accent: accent_ink(reading, mode, hue),
+            companion: companion_ink(reading, mode, hue),
+            deep: deep(reading),
+            mode,
+            light: light(reading, mode, hue),
+            hue,
+        }
+    }
 }
 
 /// The expanded plate: the stock, both sprocket rows, the clipped aperture and
@@ -480,7 +502,11 @@ fn paint_aperture(
             .into_iter()
             .map(|(x, y)| frame.point(x, y))
             .collect();
-        fill_path(window, &points, terrain_ink(reading, band));
+        fill_path(
+            window,
+            &points,
+            terrain_ink(reading, band, strokes.mode, strokes.hue),
+        );
     }
     // The trees.
     for index in 0..tree_count(scene.form) {

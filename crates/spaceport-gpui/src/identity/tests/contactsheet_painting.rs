@@ -248,15 +248,11 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
         .debug_bounds("identity-project")
         .expect("the expanded plate draws its project line");
     assert!(
-        close(
-            project.left(),
-            rect.left + contactsheet::BORDER + contactsheet::TEXT_LEAD
-        ),
+        close(project.left(), rect.left + contactsheet::TEXT_LEAD),
         "the project starts at the 148 px lead"
     );
     assert!(
-        f32::from(project.right())
-            <= rect.right - contactsheet::BORDER - contactsheet::TEXT_TRAIL + 0.5,
+        f32::from(project.right()) <= rect.right - contactsheet::TEXT_TRAIL + 0.5,
         "the project crossed the trailing margin: {project:?}"
     );
     assert!(project.top() >= px(rect.top) && project.bottom() <= px(rect.bottom));
@@ -268,8 +264,7 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
         assert!(drawn.left() >= px(rect.left) && drawn.right() <= px(rect.right));
         assert!(drawn.top() >= px(rect.top) && drawn.bottom() <= px(rect.bottom));
         assert!(
-            f32::from(drawn.right())
-                <= rect.right - contactsheet::BORDER - contactsheet::TEXT_TRAIL + 0.5,
+            f32::from(drawn.right()) <= rect.right - contactsheet::TEXT_TRAIL + 0.5,
             "{selector} at {drawn:?} crossed the trailing margin"
         );
         assert!(
@@ -399,7 +394,7 @@ fn contactsheet_draws_the_film_plate_the_aperture_and_the_sun(cx: &mut TestAppCo
         cx,
         &placed,
         plate,
-        contactsheet::light(reading),
+        contactsheet::light(reading, ColorMode::Full, 0),
         contactsheet::deep(reading),
     );
     assert_eq!(
@@ -456,7 +451,7 @@ fn contactsheet_draws_the_folded_tab_with_the_peak_and_sun(cx: &mut TestAppConte
     // 26 px box; the mountain and sun are paths.
     let theme = crate::config::Theme::default();
     let reading = reading_of(0, ColorMode::Full, Tint::Theme, &theme);
-    let companion = contactsheet::companion_ink(reading);
+    let companion = contactsheet::companion_ink(reading, ColorMode::Full, 0);
     let quads = painted_in(cx, placed.mask);
     assert_eq!(counted(&quads, companion, Some(0xff)), 1);
 }
@@ -540,7 +535,11 @@ fn the_reduced_motion_frame_reads_the_same_words_as_a_running_one(cx: &mut TestA
             .count()
             * contactsheet::SPROCKET_ROWS.len();
         assert_eq!(
-            counted(&quads, contactsheet::light(reading), Some(0xff)),
+            counted(
+                &quads,
+                contactsheet::light(reading, ColorMode::Full, 0),
+                Some(0xff)
+            ),
             visible,
             "animates={animates}: the sprockets stay opaque"
         );

@@ -79,9 +79,9 @@ fn the_fixture_inks_take_the_volume_mixes() {
     let reading = reading_of(0, ColorMode::Full, Tint::Theme, &light);
     assert_eq!(reading.mark, 0xED4816);
     assert_eq!(contactsheet::paper(0xED4816), 0x5A2A1D);
-    assert_eq!(contactsheet::ink(0xED4816), 0xF4DABF);
+    assert_eq!(contactsheet::ink(0xED4816, ColorMode::Full, 0), 0xF4DABF);
     assert_eq!(contactsheet::deep(reading), reading.ground);
-    assert_eq!(contactsheet::light(reading), 0xF4DABF);
+    assert_eq!(contactsheet::light(reading, ColorMode::Full, 0), 0xF4DABF);
     // The volume ink mixes: soft 52% to white, the warm accent 14% into it,
     // the blue companion 22% into the dye, the third ink 45% into the second
     // ink, and the terrain bands 36/56/76% from the companion to the deep ink.
@@ -92,25 +92,31 @@ fn the_fixture_inks_take_the_volume_mixes() {
     let soft = palette::blend(reading.mark, 0xffffff, 0.52);
     assert_eq!(soft, 0xF6A78F);
     assert_eq!(contactsheet::soft(reading), soft);
-    assert_eq!(contactsheet::accent_ink(reading), 0xF7A481);
     assert_eq!(
-        contactsheet::accent_ink(reading),
+        contactsheet::accent_ink(reading, ColorMode::Full, 0),
+        0xF7A481
+    );
+    assert_eq!(
+        contactsheet::accent_ink(reading, ColorMode::Full, 0),
         palette::blend(soft, contactsheet::STUDY_A, 0.14)
     );
-    assert_eq!(contactsheet::companion_ink(reading), 0xD76146);
     assert_eq!(
-        contactsheet::companion_ink(reading),
+        contactsheet::companion_ink(reading, ColorMode::Full, 0),
+        0xD76146
+    );
+    assert_eq!(
+        contactsheet::companion_ink(reading, ColorMode::Full, 0),
         palette::blend(reading.mark, contactsheet::STUDY_B, 0.22)
     );
     assert_eq!(
-        contactsheet::third_ink(reading),
+        contactsheet::third_ink(reading, ColorMode::Full, 0),
         palette::blend(reading.contour, contactsheet::STUDY_Y, 0.45)
     );
     for band in 0..contactsheet::TERRAIN_BANDS {
         assert_eq!(
-            contactsheet::terrain_ink(reading, band),
+            contactsheet::terrain_ink(reading, band, ColorMode::Full, 0),
             palette::blend(
-                contactsheet::companion_ink(reading),
+                contactsheet::companion_ink(reading, ColorMode::Full, 0),
                 contactsheet::deep(reading),
                 contactsheet::terrain_share(band)
             )
@@ -130,12 +136,13 @@ fn the_grain_takes_the_two_translucent_inks() {
         Tint::Theme,
         &Theme::builtin("Default").expect("the default theme"),
     );
-    let light = (contactsheet::light(reading) << 8) | contactsheet::GRAIN_LIGHT_ALPHA;
+    let full_light = contactsheet::light(reading, ColorMode::Full, 0);
+    let light = (full_light << 8) | contactsheet::GRAIN_LIGHT_ALPHA;
     let deep = (contactsheet::deep(reading) << 8) | contactsheet::GRAIN_DEEP_ALPHA;
     assert_eq!(light & 0xff, 0x48);
     assert_eq!(deep & 0xff, 0x44);
     assert_ne!(light, deep);
-    assert!(contactsheet::light(reading) != contactsheet::deep(reading));
+    assert!(full_light != contactsheet::deep(reading));
     // Fixture 01's particle stream uses both inks.
     let particles = contactsheet::grain(2_390_451_419);
     assert!(particles.iter().any(|particle| particle.light));
@@ -146,7 +153,15 @@ fn the_grain_takes_the_two_translucent_inks() {
 /// words, the ink over the stock and the edge against the plate (and the page,
 /// where one pole can clear both), the dark polarity, and — in Mono — that the
 /// shared model's stops carry no hue.
-fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, dark_page: bool, label: &str) {
+fn check_reading(
+    reading: Reading,
+    mode: ColorMode,
+    hue: u32,
+    theme: &Theme,
+    dark_page: bool,
+    label: &str,
+) {
+    let light = contactsheet::light(reading, mode, hue);
     assert!(
         ratio(reading.text, reading.ground) >= palette::TEXT_CONTRAST,
         "{label}: text on the film plate"
@@ -168,10 +183,10 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, dark_page: bo
         ratio(reading.muted, contactsheet::deep(reading))
     );
     assert!(
-        ratio(contactsheet::light(reading), reading.ground) >= palette::GRAPHIC_CONTRAST,
+        ratio(light, reading.ground) >= palette::GRAPHIC_CONTRAST,
         "{label}: the light ink ({:06x}) on the film plate ({:.2})",
-        contactsheet::light(reading),
-        ratio(contactsheet::light(reading), reading.ground)
+        light,
+        ratio(light, reading.ground)
     );
     // The edge is the boundary between the dark plate and the page behind it.
     // A dark plate on a pale page cannot take one pole that clears both sides
@@ -206,7 +221,7 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, dark_page: bo
         luminance(reading.ground)
     );
     assert!(
-        luminance(contactsheet::light(reading)) > luminance(contactsheet::deep(reading)),
+        luminance(light) > luminance(contactsheet::deep(reading)),
         "{label}: the light ink is lighter than the deep ink"
     );
     if mode != ColorMode::Monochrome {
@@ -218,6 +233,10 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, dark_page: bo
         reading.mark,
         reading.edge,
         reading.contour,
+        light,
+        contactsheet::accent_ink(reading, mode, hue),
+        contactsheet::companion_ink(reading, mode, hue),
+        contactsheet::terrain_ink(reading, 0, mode, hue),
     ] {
         assert!(spread(colour) <= 1, "{label}: {colour:06x} carries a hue");
     }
@@ -250,7 +269,8 @@ fn contactsheet_inks_hold_their_contrast_in_every_mode_on_both_themes() {
                 for dye in 0..20u8 {
                     let reading = reading_of(dye, mode, *tint, theme);
                     let label = format!("{mode:?} {tint:?} dye {dye} dark_page={dark_page}");
-                    check_reading(reading, mode, theme, dark_page, &label);
+                    let hue = contactsheet::hue(*tint, theme);
+                    check_reading(reading, mode, hue, theme, dark_page, &label);
                 }
             }
         }
@@ -292,7 +312,10 @@ fn the_production_reading_uses_the_dark_film_field() {
                 "{name} {mode:?}: the plate keeps its dark film stock"
             );
             assert!(
-                ratio(contactsheet::light(reading), reading.ground) >= palette::GRAPHIC_CONTRAST,
+                ratio(
+                    contactsheet::light(reading, mode, contactsheet::hue(Tint::Theme, &theme)),
+                    reading.ground
+                ) >= palette::GRAPHIC_CONTRAST,
                 "{name} {mode:?}: the ink reads on the film plate"
             );
         }

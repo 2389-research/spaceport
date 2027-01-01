@@ -18,9 +18,10 @@
 //! the deep ink by `.36 + .2j`); `1 + F` trees at `x = 22 + 25j`; and 680
 //! grain particles, 1 × 1 at `14 + 121·rand()` by `18 + 70·rand()`, either the
 //! light ink at alpha `48` or the deep ink at alpha `44`, drawn from the
-//! Park-Miller stream seeded by `D`. The project line starts at x = 148 and the
-//! host line at x = 150, in the shared text column that keeps the film strip
-//! clear and leaves the trailing 12 px.
+//! Park-Miller stream seeded by `D`. The project and host lines share the
+//! text column at x = 148 (the Atlas sets the host line 2 units further right
+//! inside that same column), keeping the film strip clear and leaving the
+//! trailing 12 px.
 //!
 //! `F` picks the sun's x (`30 + 21F`), the baseline radius
 //! `[10, 14, 9, 7, 16]` and `1 + F` trees; `C` adds `4C` to the sun's y (33)
@@ -61,7 +62,7 @@
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use spaceport_settings::ColorMode;
+use spaceport_settings::{ColorMode, Theme, Tint};
 
 use super::display::{Density, Metrics};
 use super::measure::Rect;
@@ -534,9 +535,30 @@ pub(crate) fn paper(dye: u32) -> u32 {
     palette::blend(STUDY_PAPER, dye, PAPER_DYE_SHARE)
 }
 
-/// The ink for `dye`: `mix(#f5ecd4, dye, .11)`.
-pub(crate) fn ink(dye: u32) -> u32 {
-    palette::blend(STUDY_INK, dye, INK_DYE_SHARE)
+/// The pigment `colour` mapped into `mode`'s ramp: unchanged in Full colour,
+/// the neutral value in Monochrome and `hue`'s ramp in Tinted (PRD VS-06), so
+/// the study's own stops leave no hue in a monochrome plate.
+pub(crate) fn mode_stop(colour: u32, mode: ColorMode, hue: u32) -> u32 {
+    match mode {
+        ColorMode::Full => colour,
+        ColorMode::Monochrome => palette::neutral(colour),
+        ColorMode::Tinted => palette::tinted(colour, hue),
+    }
+}
+
+/// The hue a tint names: the custom colour, or the theme's accent for
+/// [`Tint::Theme`], as [`palette::Wash::of`] reads it.
+pub(crate) fn hue(tint: Tint, theme: &Theme) -> u32 {
+    match tint {
+        Tint::Custom(colour) => colour,
+        Tint::Theme => theme.primary(),
+    }
+}
+
+/// The ink for `dye` in `mode`: `mix(#f5ecd4, dye, .11)`, with the study's ink
+/// stop mapped into the colour mode first.
+pub(crate) fn ink(dye: u32, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(mode_stop(STUDY_INK, mode, hue), dye, INK_DYE_SHARE)
 }
 
 /// The soft ink: the dye mixed 52% toward white, the Atlas `p.b`.
@@ -544,26 +566,32 @@ pub(crate) fn soft(reading: Reading) -> u32 {
     palette::blend(reading.mark, 0xffffff, SOFT_SHARE)
 }
 
-/// The warm accent: `mix(soft, #ff922e, .14)` (Atlas `a`).
-pub(crate) fn accent_ink(reading: Reading) -> u32 {
-    palette::blend(soft(reading), STUDY_A, ACCENT_SHARE)
+/// The warm accent: `mix(soft, #ff922e, .14)` (Atlas `a`), with the study's
+/// stop mapped into the colour mode first.
+pub(crate) fn accent_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(soft(reading), mode_stop(STUDY_A, mode, hue), ACCENT_SHARE)
 }
 
-/// The companion: `mix(dye, #89bbf1, .22)` (Atlas `b`).
-pub(crate) fn companion_ink(reading: Reading) -> u32 {
-    palette::blend(reading.mark, STUDY_B, COMPANION_SHARE)
+/// The companion: `mix(dye, #89bbf1, .22)` (Atlas `b`), with the study's stop
+/// mapped into the colour mode first.
+pub(crate) fn companion_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(reading.mark, mode_stop(STUDY_B, mode, hue), COMPANION_SHARE)
 }
 
 /// The volume's third ink: `mix(other, #ebd6a1, .45)` (Atlas `y`). Contact
 /// Sheet's drawing does not paint it; the ink model still derives it.
 #[cfg(test)]
-pub(crate) fn third_ink(reading: Reading) -> u32 {
-    palette::blend(reading.contour, STUDY_Y, THIRD_SHARE)
+pub(crate) fn third_ink(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(reading.contour, mode_stop(STUDY_Y, mode, hue), THIRD_SHARE)
 }
 
 /// The terrain band's ink: `mix(B, deep, .36 + .2j)` (Atlas `mix(B,D,…)`).
-pub(crate) fn terrain_ink(reading: Reading, band: usize) -> u32 {
-    palette::blend(companion_ink(reading), deep(reading), terrain_share(band))
+pub(crate) fn terrain_ink(reading: Reading, band: usize, mode: ColorMode, hue: u32) -> u32 {
+    palette::blend(
+        companion_ink(reading, mode, hue),
+        deep(reading),
+        terrain_share(band),
+    )
 }
 
 /// The plate's deep ink: the stock itself, since the dark film's deep is its
@@ -576,6 +604,6 @@ pub(crate) fn deep(reading: Reading) -> u32 {
 
 /// The plate's light ink: the ink itself, since the dark film's light is its
 /// ink.
-pub(crate) fn light(reading: Reading) -> u32 {
-    ink(reading.mark)
+pub(crate) fn light(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
+    ink(reading.mark, mode, hue)
 }

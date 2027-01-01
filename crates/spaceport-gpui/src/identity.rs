@@ -132,7 +132,6 @@
 //!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
 //!   `0.67 + C·π/2` and a sweep hand turning at 0.77 rad/s, and the folded
 //!   tab's 12-unit rim at rest.
-
 //! - [`contactsheet`] is treatment 23's drawing (PRD §48): a 387 × 109 px 35 mm
 //!   film plate with two sprocket-hole rows, a 121 × 70 picture aperture of
 //!   sky, sun, three terrain bands, `1 + F` trees and 680 fixed grain

@@ -34,9 +34,9 @@ fn twenty_fixtures_draw_twenty_distinct_contact_sheets() {
         inks.insert((
             reading.ground,
             reading.mark,
-            contactsheet::accent_ink(reading),
-            contactsheet::companion_ink(reading),
-            contactsheet::terrain_ink(reading, 0),
+            contactsheet::accent_ink(reading, ColorMode::Full, 0),
+            contactsheet::companion_ink(reading, ColorMode::Full, 0),
+            contactsheet::terrain_ink(reading, 0, ColorMode::Full, 0),
         ));
     }
     assert_eq!(pairs.len(), 20, "the fixtures repeat an (F, C) pair");
