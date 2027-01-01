@@ -78,6 +78,10 @@ mod herbarium;
 mod herbarium_cases;
 mod herbarium_colours;
 mod herbarium_painting;
+mod inspector;
+mod inspector_cases;
+mod inspector_colours;
+mod inspector_painting;
 mod interchange;
 mod interchange_cases;
 mod interchange_colours;
@@ -153,6 +157,10 @@ mod workbench;
 mod workbench_cases;
 mod workbench_colours;
 mod workbench_painting;
+mod workplace;
+mod workplace_cases;
+mod workplace_colours;
+mod workplace_painting;
 
 /// The assignment the PRD's §12 table states for row `index` of the golden
 /// fixtures, counted from zero in the table's order.
