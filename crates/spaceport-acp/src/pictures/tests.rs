@@ -112,11 +112,10 @@ fn a_picture_fifo_or_network_symlink_is_ignored_without_blocking() {
     std::thread::spawn(move || {
         let _ = sent.send(read(&fifo));
     });
-    assert!(
-        received
-            .recv_timeout(std::time::Duration::from_secs(10))
-            .expect("reading a FIFO picture must not block")
-            .is_none()
+    assert_eq!(
+        received.recv_timeout(std::time::Duration::from_secs(10)),
+        Ok(None),
+        "reading a FIFO picture must not block"
     );
     let link = dir.path().join("remote.png");
     std::os::unix::fs::symlink("/net/elsewhere/share/a.png", &link).unwrap();
