@@ -135,7 +135,8 @@ pub(crate) fn badge(
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
-    // Punchcard's cut-corner card and Gridline's cut leading edge.
+    // Punchcard's cut-corner card, Gridline's cut leading edge and
+    // International's square plate.
     let own_plate = matches!(
         style,
         Style::Sprite | Style::Pennant | Style::Punchcard | Style::Gridline | Style::International
