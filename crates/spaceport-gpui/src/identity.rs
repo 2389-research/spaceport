@@ -163,17 +163,22 @@
 //!   sky, sun, three terrain bands, `1 + F` trees and 680 fixed grain
 //!   particles, a 26-unit glint sweeping the aperture at 41 units a second, and
 //!   the folded tab's mountain, sun and `C` knockout bands.
-//! - [`bower`] is treatment 28's drawing (PRD §53, Atlas `volumeArt`
-//!   `ix = 12`): a 393 × 116 px Arts and Crafts plate with a 60-tile botanical
-//!   field, a paper label of solid ground behind the centred project and host
-//!   lines with a double gold border, two medallions whose blossoms swing, and
-//!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
-
+//!
 //! - [`phaseportrait`] is treatment 25's drawing (PRD §50): a 386 × 108 px
 //!   analog oscilloscope with a 119 × 94 scope, a ten-by-eight graticule and
 //!   crossed axes, a 401-point phase curve of `F`'s frequency pair shaped by
 //!   `C`'s amplitudes and phase, a bright point with a fading tail moving at
 //!   0.91 rad/s, and the folded tab's 121-point curve.
+//! - [`herbarium`] is treatment 26's drawing (PRD §51): a 374 × 114 px
+//!   botanical cyanotype on its dark `#063a8a` stock with 1150 fixed
+//!   speckles, a fan of `F`'s `[1, 2, 3, 5, 4]` stems turned by `C` and
+//!   carrying their leaf pairs, a fine foreground sprig swaying 0.06 radians
+//!   at 1.25 rad/s, and the folded tab's stems converged at (14, 27).
+//! - [`bower`] is treatment 28's drawing (PRD §53, Atlas `volumeArt`
+//!   `ix = 12`): a 393 × 116 px Arts and Crafts plate with a 60-tile botanical
+//!   field, a paper label of solid ground behind the centred project and host
+//!   lines with a double gold border, two medallions whose blossoms swing, and
+//!   the folded tab's mini flower of `3 + F` outer discs and `C`'s centre.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -246,6 +251,9 @@ pub(crate) mod handoff;
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
+/// Treatment 26's herbarium: the 1150 speckles, the fan of fronds, the swaying
+/// sprig and the folded tab's stems (#1990).
+pub(crate) mod herbarium;
 /// Treatment 21's interchange: the station sign, the six-stop route, its marker
 /// and the folded tab's sign alone (#1949).
 pub(crate) mod interchange;
