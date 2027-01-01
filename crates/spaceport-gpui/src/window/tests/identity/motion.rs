@@ -715,6 +715,71 @@ fn a_patchbay_plate_chases_only_expanded_with_art_under_a_working_agent(cx: &mut
     assert!(cx.debug_bounds("identity-project").is_some());
 }
 
+/// An Afterimage plate advances its checker field's phase only while it is
+/// expanded and has an accepted dye: its folded tab draws the fixed phase-zero
+/// checker, and a covered badge or a plate with no accepted slot asks for no
+/// frames (ID-05, MT-02, PRD §45).
+#[gpui::test]
+fn an_afterimage_plate_scrolls_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let afterimage = Treatment::new(20).unwrap();
+    let (view, cx) = window_with(140, 45, afterimage, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            afterimage,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Afterimage plate with a dye moves its checks"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            afterimage,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its checker at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            afterimage,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no checker field to move"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            afterimage,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the checker field its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(379.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-afterimage").is_some());
+    // Advancing the corner's clock never moves the words or the art box: only
+    // the checks inside the canvas move behind the opaque nameplate.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
 /// Contact Sheet's glint sweeps the expanded plate while a working agent's
 /// badge holds an accepted dye, and stands still on the folded tab, without a
 /// dye, when covered, or when the plate may not animate (PRD §48: "Sweep a

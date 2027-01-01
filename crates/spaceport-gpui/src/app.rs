@@ -763,6 +763,8 @@ pub(crate) fn run() -> std::process::ExitCode {
                 crate::presence::install(share_enabled, share_peers, cx);
             }
             app_icon::install(cx.global::<InitialAppearance>().shown.config.app_icon);
+            // The system's Reduce Motion preference, read once and followed as it changes.
+            crate::motion::follow_system(cx);
             crate::caffeine::install(cx);
             crate::endpoint::watch_network();
             #[cfg(any(target_os = "macos", windows))]

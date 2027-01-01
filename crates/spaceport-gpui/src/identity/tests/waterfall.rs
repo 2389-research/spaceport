@@ -234,7 +234,8 @@ fn the_waterfall_lead_trail_and_strip_pin_the_sheet() {
 fn waterfall_is_style_ten_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 10 is Waterfall, and the treatments this test names beside it
     // are their own: 11 is Ex Libris, 12 is Gridline, 13 is Truss, 14 is Rose
-    // Window, 15 is Cassette and 16 is Primary and 17 is International.
+    // Window, 15 is Cassette, 16 is Primary, 20 is Afterimage, 22 is Flyback,
+    // 23 is Contact Sheet, 24 is Patchbay, and 17–19 and 21 are not drawn yet.
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
@@ -244,7 +245,10 @@ fn waterfall_is_style_ten_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
     assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Primary);
     assert_eq!(Style::of(Treatment::new(17).unwrap()), Style::International);
-    assert_eq!(Style::of(Treatment::new(18).unwrap()), Style::Broadside);
+    assert_eq!(Style::of(Treatment::new(20).unwrap()), Style::Afterimage);
+    assert_eq!(Style::of(Treatment::new(22).unwrap()), Style::Flyback);
+    assert_eq!(Style::of(Treatment::new(23).unwrap()), Style::ContactSheet);
+    assert_eq!(Style::of(Treatment::new(24).unwrap()), Style::Patchbay);
     assert_eq!(
         Style::Waterfall.metrics(Density::Expanded),
         waterfall::EXPANDED

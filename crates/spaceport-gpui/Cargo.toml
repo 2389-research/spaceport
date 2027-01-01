@@ -134,7 +134,6 @@ integration-test = [
   "gpui_platform/test-support",
   "objc2-app-kit/NSPasteboardItem",
   "objc2-app-kit/NSRunningApplication",
-  "objc2-app-kit/NSWorkspace",
   "objc2-app-kit/libc",
   "dep:core-graphics",
   "dep:foreign-types",
