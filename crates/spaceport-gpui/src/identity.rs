@@ -237,6 +237,13 @@
 //!   and a travelling data block; its folded tab is a rolled-up strip with the
 //!   primary icon over its 22-unit light well, the key from x = 28 and a
 //!   reserved right bevel.
+//! - [`pinstripe`] is treatment 40's drawing (D3.40, Atlas `vintageArt`
+//!   `i = 4`): a 370 × 113 px Mac OS X 10.0 pinstriped sheet with a three-stop
+//!   title ramp and its white rules, three glass lamps, a polished glass tab
+//!   button, a centred 186-unit project, the session's glass beads at (45, 65)
+//!   in `C`'s housing and `F`'s arrangement, the oversized host and ordinal and
+//!   a barber pole scrolling at 19 units a second; its folded tab is a silent
+//!   strip with the same beads at 1.24 and a title capped at 119 units.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -344,11 +351,11 @@ pub(crate) mod label;
     reason = "2026-12-21: B3 asks for one rung at a time; `place` is the one-step answer the measure proofs drive"
 )]
 pub(crate) mod measure;
+/// Treatment 03's orrery: the dark sky, the ringed globe, the moons and the
+/// satellite (#1381).
 /// Treatment 37's Network Neighbor: the raised frame, deep-dye title bar,
 /// connection diagram, segmented channel and folded strip (#2020).
 pub(crate) mod networkneighbor;
-/// Treatment 03's orrery: the dark sky, the ringed globe, the moons and the
-/// satellite (#1381).
 pub(crate) mod orrery;
 #[allow(
     dead_code,
@@ -377,6 +384,10 @@ pub(crate) mod permutation;
 /// Treatment 25's phase portrait: the scope, graticule, phase curve and moving
 /// point, and the folded tab's curve (#1953).
 pub(crate) mod phaseportrait;
+/// Treatment 40's Pinstripe: the pinstriped sheet, the title ramp, the glass
+/// lamps, the bead housing and arrangements, and the moving barber pole
+/// (#2023).
+pub(crate) mod pinstripe;
 pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).

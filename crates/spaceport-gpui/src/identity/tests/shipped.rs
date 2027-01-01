@@ -50,6 +50,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
         crate::identity::networkneighbor::TREATMENT,
         "networkneighbor",
     ),
+    (crate::identity::pinstripe::TREATMENT, "pinstripe"),
 ];
 
 /// The declared list is the treatments `Style::of` draws something other than

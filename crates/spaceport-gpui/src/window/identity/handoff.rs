@@ -90,9 +90,8 @@ impl SpaceportWindow {
     /// Herbarium's sprig, Breakwater's foreground sea, Bower's medallions,
     /// Gold Seam's diagonal glint, Fair Isle's bright stitch, Cut & Paste's
     /// underline, Palace's chasing bulbs, Raster Rush's scrolling grid lines
-    /// and glint, Network Neighbor's data block and channel sweep and
-    /// WindowShade's activity light do so only on the expanded plate, their
-    /// folded tabs drawing no motion. They ask for the corner's frames as a travel does (ID-05, MT-02,
+    /// and glint, WindowShade's activity light and Pinstripe's barber pole do so
+    /// only on the expanded plate, their folded tabs drawing no motion. They ask for the corner's frames as a travel does (ID-05, MT-02,
     /// PRD §28–§35, §38–§40, §43–§54, §55, §57, §58, §60). Ex Libris holds its
     /// engraving still and Gridline its livery: neither asks for frames
     /// (PRD §36, §37).
@@ -135,7 +134,8 @@ impl SpaceportWindow {
             | Style::TwoPass
             | Style::RasterRush
             | Style::WindowShade
-            | Style::NetworkNeighbor => density == Density::Expanded,
+            | Style::NetworkNeighbor
+            | Style::Pinstripe => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves
