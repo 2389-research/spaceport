@@ -32,9 +32,10 @@ use super::*;
 /// its tab's 26 px canvas box, Bower's Arts and Crafts plate and its tab's
 /// 26 px flower box, Fair Isle's knitted plate and its tab's 26 px canvas box,
 /// Inspector's 345 × 98 plate and 25 × 26 tile box, Border Load's 366 × 104
-/// plate inside its 1 px outline and 26 px pet box, or Green Desk's 361 × 108
-/// plate inside its 1 px outline and 26 px object box, which stay on the
-/// physical left in every locale (PRD §27–§55, §71–§73).
+/// plate inside its 1 px outline and 26 px pet box, Green Desk's 361 × 108
+/// plate inside its 1 px outline and 26 px object box, or Filer's 377 × 103
+/// plate inside its 1 px outline and 23 × 28 object bevel, which stay on the
+/// physical left in every locale (PRD §27–§55, §71–§74).
 pub(super) fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let mask = mask_of(&display, metrics, rect, text_size);
     Placement {
@@ -48,15 +49,9 @@ pub(super) fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: 
 /// per-treatment choices [`placed`] documents, split out so neither function
 /// grows past the line ceiling as the treatments land.
 fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> Rect {
-    let style = Style::of(display.commit.art.treatment);
-    match (style, display.density) {
-        (Style::Waybill, Density::Expanded) => {
-            waybill::symbol_box(rect, metrics, text_size, display.rtl)
-        }
-        (Style::Orrery, Density::Expanded) => {
-            let cut = display.commit.art.inputs.map_or(0, |inputs| inputs.cut);
-            orrery::orb_box(rect, cut)
-        }
+    match (Style::of(display.commit.art.treatment), display.density) {
+        (Style::Waybill, Density::Expanded) => waybill_box(display, metrics, rect, text_size),
+        (Style::Orrery, Density::Expanded) => orrery_box(display, rect),
         (Style::Orrery, Density::Tab) => orrery::tab_orb_box(rect, metrics),
         (Style::Sprite, Density::Expanded) => sprite::art_box(rect),
         (Style::Sprite, Density::Tab) => sprite::tab_art_box(rect, metrics),
@@ -140,6 +135,8 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::BorderLoad, Density::Tab) => borderload::tab_box(rect, metrics),
         (Style::GreenDesk, Density::Expanded) => greendesk::art_box(rect),
         (Style::GreenDesk, Density::Tab) => greendesk::tab_box(rect, metrics),
+        (Style::Filer, Density::Expanded) => filer::art_box(rect),
+        (Style::Filer, Density::Tab) => filer::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),
@@ -148,6 +145,17 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::CutPaste, Density::Tab) => cutpaste::tab_box(rect, metrics),
         _ => default_mask(display.rtl, metrics, rect),
     }
+}
+
+/// Waybill's punched symbol box in the expanded ticket's host row.
+fn waybill_box(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> Rect {
+    waybill::symbol_box(rect, metrics, text_size, display.rtl)
+}
+
+/// Orrery's ringed globe box in the expanded plate, sized by `C`.
+fn orrery_box(display: &Display, rect: Rect) -> Rect {
+    let cut = display.commit.art.inputs.map_or(0, |inputs| inputs.cut);
+    orrery::orb_box(rect, cut)
 }
 
 /// The shared mark box for every style whose art this build does not draw: the

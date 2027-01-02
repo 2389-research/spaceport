@@ -793,5 +793,6 @@ fn networkneighbor_is_style_thirty_seven_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
     assert_eq!(Style::of(Treatment::new(48).unwrap()), Style::GreenDesk);
+    assert_eq!(Style::of(Treatment::new(49).unwrap()), Style::Filer);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

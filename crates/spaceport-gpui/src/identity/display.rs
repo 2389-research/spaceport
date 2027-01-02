@@ -15,9 +15,9 @@
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
 //! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace,
 //! Raster Rush, WindowShade, Workbench, Tracker, Pinstripe, Professional,
-//! Workplace, Photon, Inspector, Ready, Border Load and Green Desk differ in
-//! geometry and art (PRD §26–§55, §57–§58, §60–§61, §64–§66, §68, §71–§73,
-//! D4.42) and
+//! Workplace, Photon, Inspector, Ready, Border Load, Green Desk and Filer
+//! differ in geometry and art (PRD §26–§55, §57–§58, §60–§61, §64–§66, §68,
+//! §71–§74, D4.42) and
 //! state the same facts in the same order, so the list a painter draws is
 //! composed here once.
 //!
@@ -44,6 +44,7 @@ use super::cutpaste;
 use super::departures;
 use super::exlibris;
 use super::fairisle;
+use super::filer;
 use super::float;
 use super::flyback;
 use super::goldseam;
@@ -176,8 +177,8 @@ impl Density {
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
 /// 35 Raster Rush, 36 WindowShade, 38 Workbench, 39 Tracker, 40 Pinstripe,
 /// 41 Professional, 42 Workplace, 43 Photon, 44 Inspector, 46 Ready, 47 Border
-/// Load, 48 Green Desk, and Callsign for 01 or any treatment this build does
-/// not draw.
+/// Load, 48 Green Desk, 49 Filer, and Callsign for 01 or any treatment this
+/// build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -357,6 +358,12 @@ pub(crate) enum Style {
     /// and stepping drive light, and the folded tab's object box, clearing and
     /// trailing gadget.
     GreenDesk,
+    /// Treatment 49, Filer: the RISC OS 3 stone window with `D`'s stipple, its
+    /// warm bevel title bar and four bevel buttons, the `ADFS::` path header,
+    /// the white directory holding the bank-2 desktop object, the project and
+    /// the `#n` tag, and the scroll column whose thumb rides its track, and the
+    /// folded tab's object bevel, depth bevel and shared line.
+    Filer,
 }
 
 impl Style {
@@ -371,7 +378,7 @@ impl Style {
     /// Raster Rush for 35, WindowShade for 36, Workbench for 38, Tracker for 39,
     /// Pinstripe for 40, Professional for 41, Workplace for 42, Photon for 43,
     /// Inspector for 44, Ready for 46, Border Load for 47, Green Desk for 48,
-    /// and Callsign for every other treatment (PRD EN-03).
+    /// Filer for 49, and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -420,6 +427,7 @@ impl Style {
             ready::TREATMENT => Self::Ready,
             borderload::TREATMENT => Self::BorderLoad,
             greendesk::TREATMENT => Self::GreenDesk,
+            filer::TREATMENT => Self::Filer,
             _ => Self::Callsign,
         }
     }
@@ -485,6 +493,7 @@ impl Style {
             Self::Ready => Self::pick(density, ready::EXPANDED, ready::TAB),
             Self::BorderLoad => Self::pick(density, borderload::EXPANDED, borderload::TAB),
             Self::GreenDesk => Self::pick(density, greendesk::EXPANDED, greendesk::TAB),
+            Self::Filer => Self::pick(density, filer::EXPANDED, filer::TAB),
         }
     }
 
@@ -533,8 +542,10 @@ impl Style {
     /// `pix('****  ' + prj + '  ****', …, 2, b, 2, 0, …)` at the 14 px line),
     /// Border Load draws it at the body size (Atlas `pix(project, 19, 14, 2,
     /// L)` at the 14 px line), Green Desk draws it at the body size (Atlas
-    /// `pix(project, w / 2, 6, 2, Z, 2, 0, true)` at the 14 px line), and
-    /// Callsign draws it at the body size.
+    /// `pix(project, w / 2, 6, 2, Z, 2, 0, true)` at the 14 px line), Filer
+    /// draws it at 26/15 the body (Atlas `txt(project, 91, 68, 26, K, 'UI',
+    /// 400)` against its 15 px path header), and Callsign draws it at the body
+    /// size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -584,6 +595,7 @@ impl Style {
             Self::Ready => text_size * ready::PROJECT_SCALE,
             Self::BorderLoad => text_size * borderload::PROJECT_SCALE,
             Self::GreenDesk => text_size * greendesk::PROJECT_SCALE,
+            Self::Filer => text_size * filer::PROJECT_SCALE,
         }
     }
 
@@ -595,7 +607,8 @@ impl Style {
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Isle, Cut & Paste, Palace, Raster Rush, WindowShade, Pinstripe,
-    /// Professional, Workplace, Inspector, Ready, Border Load and Green Desk.
+    /// Professional, Workplace, Inspector, Ready, Border Load, Green Desk and
+    /// Filer.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -643,7 +656,8 @@ impl Style {
             | Self::Inspector
             | Self::Ready
             | Self::BorderLoad
-            | Self::GreenDesk => 0.,
+            | Self::GreenDesk
+            | Self::Filer => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -686,8 +700,9 @@ impl Style {
     /// Inspector's 130 px lead of its 180-unit centred project column at
     /// x = 220, Ready's 12 px screen-inset title lead of its 331-unit
     /// centred title column, Border Load's 9 px paper-inset title lead of its
-    /// 348-unit display paper, or Green Desk's 22 px lead past its left
-    /// gadget of the 308-unit title column between the gadgets.
+    /// 348-unit display paper, Green Desk's 22 px lead past its left gadget of
+    /// the 308-unit title column between the gadgets, or Filer's 91 px project
+    /// lead inside its white directory.
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -736,6 +751,7 @@ impl Style {
             Self::Ready => ready::TEXT_LEAD,
             Self::BorderLoad => borderload::TEXT_LEAD,
             Self::GreenDesk => greendesk::TEXT_LEAD,
+            Self::Filer => filer::TEXT_LEAD,
         }
     }
 
@@ -772,9 +788,9 @@ impl Style {
     /// its 260-unit project column or Inspector's 35 px trailing margin beside
     /// its centred 180-unit project column, Ready's 12 px trailing screen
     /// inset beside its centred title column, Border Load's 9 px trailing
-    /// paper inset beside its project column, or Green Desk's 31 px trailing
+    /// paper inset beside its project column, Green Desk's 31 px trailing
     /// margin past its right gadget (the 21 px gadget column, its 1 px edge and
-    /// the 9 px desktop band).
+    /// the 9 px desktop band), or Filer's 23 px scroll column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -825,6 +841,7 @@ impl Style {
             Self::Ready => ready::TEXT_TRAIL,
             Self::BorderLoad => borderload::TEXT_TRAIL,
             Self::GreenDesk => greendesk::TEXT_TRAIL,
+            Self::Filer => filer::TEXT_TRAIL,
         }
     }
 
@@ -839,9 +856,9 @@ impl Style {
     /// above its host column, Tracker's 17 px document pad, Professional's 5 px
     /// document pad, Workplace's 10 px paper pad, Photon's 10 px host-field pad
     /// and Inspector's 8 px host pad, Ready's 9 px screen inset, Border Load's
-    /// 10 px loading border, Green Desk's 8 px desktop band, whose insets are
-    /// their text leads (PRD §28–§55, §57–§58, §60–§61, §63–§66, §68, §71–§72,
-    /// D4.42).
+    /// 10 px loading border, Green Desk's 8 px desktop band, Filer's 3 px plate
+    /// band, whose insets are their text leads (PRD §28–§55, §57–§58, §60–§61,
+    /// §63–§66, §68, §71–§74, D4.42).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -890,6 +907,7 @@ impl Style {
             Self::Ready => ready::V_PAD,
             Self::BorderLoad => borderload::V_PAD,
             Self::GreenDesk => greendesk::V_PAD,
+            Self::Filer => filer::V_PAD,
         }
     }
 }

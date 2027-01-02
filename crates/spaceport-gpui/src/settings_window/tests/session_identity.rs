@@ -25,6 +25,7 @@ mod contactsheet;
 mod cutpaste;
 mod exlibris;
 mod fairisle;
+mod filer;
 mod float;
 mod flyback;
 mod goldseam;

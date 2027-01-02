@@ -50,6 +50,7 @@ use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
 use super::fairisle;
+use super::filer;
 use super::flyback;
 use super::goldseam;
 use super::greendesk;
@@ -662,8 +663,9 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// project, 28/13 host and 22/13 ordinal lines so its recess, white host plate
 /// and 98 px plate grow with them (AX-02). Ready grows its dark screen, title,
 /// pet and host band and READY band with the pixel lines they carry, Border
-/// Load its paper, header and loading border, and Green Desk its file window,
-/// rule, stippled track and desktop band (AX-02).
+/// Load its paper, header and loading border, Green Desk its file window,
+/// rule, stippled track and desktop band, and Filer its warm title bar, white
+/// directory and plate band (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if let Some(height) = grown_plate(style, text_size) {
@@ -729,8 +731,8 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
 /// The grown height of a treatment that paints its own whole plate and grows
 /// it with the lines it carries: Confetti, Bower, Cut & Paste, Raster Rush,
 /// WindowShade, Network Neighbor, Workbench, Tracker, Photon, Pinstripe,
-/// Professional, Workplace, Inspector, Ready, Border Load and Green Desk.
-/// Every other style answers `None` and is measured from its content.
+/// Professional, Workplace, Inspector, Ready, Border Load, Green Desk and
+/// Filer. Every other style answers `None` and is measured from its content.
 fn grown_plate(style: Style, text_size: f32) -> Option<f32> {
     Some(match style {
         Style::Confetti => confetti::plate_height(text_size),
@@ -749,6 +751,7 @@ fn grown_plate(style: Style, text_size: f32) -> Option<f32> {
         Style::Ready => ready::plate_height(text_size),
         Style::BorderLoad => borderload::plate_height(text_size),
         Style::GreenDesk => greendesk::plate_height(text_size),
+        Style::Filer => filer::plate_height(text_size),
         _ => return None,
     })
 }

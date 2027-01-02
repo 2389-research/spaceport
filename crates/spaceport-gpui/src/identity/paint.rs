@@ -96,8 +96,8 @@ pub(crate) struct Ink<'a> {
     /// Workbench's busy wheel, Tracker's three-bar meter, Professional's signal
     /// bars, Pinstripe's barber pole, Workplace's pointer, Photon's activity
     /// bars, Inspector's status light, Ready's block cursor, Border Load's
-    /// loading border and Green Desk's drive light read it; Callsign, Waybill,
-    /// Ex Libris and Gridline are frozen.
+    /// loading border, Green Desk's drive light and Filer's scroll thumb read
+    /// it; Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -174,6 +174,7 @@ pub(crate) fn badge(
         Style::Ready => super::ready::body(placement, metrics, reading, ink, plate),
         Style::BorderLoad => super::borderload::body(placement, metrics, reading, ink, plate),
         Style::GreenDesk => super::greendesk::body(placement, metrics, reading, ink, plate),
+        Style::Filer => super::filer::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the plain rounded box draws its own
     // outline and fill in its body: Sprite's stepped chassis, Pennant's
@@ -374,7 +375,9 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `Z = #000000` maps to black in every dye, mode and tint); Green Desk always
 /// draws on its dyed white file window (PRD §73; the Atlas `vintageArt`
 /// `i = 12` dyed white `mix(dye, white, .83)` maps light for every dye in
-/// every mode and tint); and
+/// every mode and tint); Filer always draws on its white directory (PRD §74; the
+/// Atlas `vintageArt` `i = 13` is in neither special list, so its `L = #ffffff`
+/// keeps its own white in every dye, mode and tint); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
@@ -421,7 +424,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Professional
         | Style::Workplace
         | Style::Photon
-        | Style::GreenDesk => Field::Pale,
+        | Style::GreenDesk
+        | Style::Filer => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -563,6 +567,9 @@ fn vintage_stock(style: Style, wash: Wash, ink: &Ink<'_>) -> Option<Wash> {
             ink.color_mode,
             super::greendesk::hue(ink.tint, ink.theme),
         ),
+        Style::Filer => {
+            super::filer::stock(wash, ink.color_mode, super::filer::hue(ink.tint, ink.theme))
+        }
         _ => return None,
     })
 }

@@ -737,8 +737,8 @@ fn the_primitive_bound_covers_every_plate() {
 #[test]
 fn workbench_is_style_thirty_eight_and_pins_the_sibling_fallbacks() {
     // Treatment 38 is Workbench; 36 stays WindowShade, 39 is Tracker, 37
-    // remains Callsign until its study lands, 46 is Ready, 47 is Border Load
-    // and 48 is Green Desk.
+    // remains Callsign until its study lands, 46 is Ready, 47 is Border Load,
+    // 48 is Green Desk and 49 is Filer.
     assert_eq!(Style::of(Treatment::new(38).unwrap()), Style::Workbench);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(
@@ -749,6 +749,7 @@ fn workbench_is_style_thirty_eight_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
     assert_eq!(Style::of(Treatment::new(48).unwrap()), Style::GreenDesk);
+    assert_eq!(Style::of(Treatment::new(49).unwrap()), Style::Filer);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
