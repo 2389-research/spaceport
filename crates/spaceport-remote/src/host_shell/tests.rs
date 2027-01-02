@@ -9,4 +9,6 @@ mod frames;
 mod linuxbrew_path;
 #[cfg(unix)]
 mod remote_hosts;
+#[cfg(unix)]
+mod step_group;
 mod wsl_hosts;
