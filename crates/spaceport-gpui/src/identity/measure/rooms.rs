@@ -232,6 +232,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             borderload::host_size(inputs.text_size),
             borderload::HOST_MAX_WIDTH,
         )),
+        Style::GreenDesk => Some((
+            greendesk::host_size(inputs.text_size),
+            greendesk::HOST_MAX_WIDTH,
+        )),
         _ => None,
     }
 }
@@ -247,13 +251,15 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// Atlas 119 units, Professional reserves its trailing control bevel (18 px
 /// plus a 5 px gap) and caps its centred title at the Atlas 111 units,
 /// Workplace reserves its right title button (21 px) and caps its centred
-/// title at the Atlas 115 units, and Inspector reserves its 16 px close box
-/// and caps its centred title at the Atlas 123 units, and Border Load reserves
-/// its rainbow corner (the Atlas mini's 36 px at `v = 6` plus a 4 px gap) at
-/// the title column's lead while the tab keeps its preferred width, dropping
-/// that reservation to trim the corner first once the pane squeezes the tab
-/// narrower, and sets no cap, so no line touches either control or margin;
-/// every other style keeps the full room and no extra reservation.
+/// title at the Atlas 115 units, Inspector reserves its 16 px close box and
+/// caps its centred title at the Atlas 123 units, Border Load reserves its
+/// rainbow corner (the Atlas mini's 36 px at `v = 6` plus a 4 px gap) at the
+/// title column's lead while the tab keeps its preferred width, and Green Desk
+/// reserves its trailing 21-unit gadget while the tab keeps that width, both
+/// dropping that reservation to trim the decoration first once the pane
+/// squeezes the tab narrower, and both set no cap, so no line touches either
+/// control or margin; every other style keeps the full room and no extra
+/// reservation.
 ///
 /// The room is what the painter's `tab_title_box` actually draws: the base
 /// minus the reservation, capped at the title maximum. Subtracting it only
@@ -275,6 +281,14 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
             f32::INFINITY,
             if widest >= metrics.width {
                 borderload::TAB_TRAIL
+            } else {
+                0.
+            },
+        ),
+        Style::GreenDesk => (
+            f32::INFINITY,
+            if widest >= metrics.width {
+                greendesk::TAB_TRAIL
             } else {
                 0.
             },

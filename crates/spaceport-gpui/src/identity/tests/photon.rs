@@ -728,12 +728,13 @@ fn the_primitive_bound_covers_every_plate() {
 #[test]
 fn photon_is_style_forty_three_and_pins_the_sibling_fallbacks() {
     // Treatment 43 is Photon; 42 is Workplace, 44 is Inspector, 46 is Ready,
-    // 47 is Border Load and 36 remains WindowShade.
+    // 47 is Border Load, 48 is Green Desk and 36 remains WindowShade.
     assert_eq!(Style::of(Treatment::new(43).unwrap()), Style::Photon);
     assert_eq!(Style::of(Treatment::new(42).unwrap()), Style::Workplace);
     assert_eq!(Style::of(Treatment::new(44).unwrap()), Style::Inspector);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
+    assert_eq!(Style::of(Treatment::new(48).unwrap()), Style::GreenDesk);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);

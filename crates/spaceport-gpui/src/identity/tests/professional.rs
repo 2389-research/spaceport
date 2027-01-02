@@ -820,7 +820,8 @@ fn the_primitive_bound_covers_every_plate() {
 #[test]
 fn professional_is_style_forty_one_and_pins_the_sibling_fallbacks() {
     // Treatment 41 is Professional; 35 is Raster Rush, 36 is WindowShade, 40 is
-    // Pinstripe, 42 is Workplace, 46 is Ready and 47 is Border Load.
+    // Pinstripe, 42 is Workplace, 46 is Ready, 47 is Border Load and 48 is
+    // Green Desk.
     assert_eq!(Style::of(Treatment::new(41).unwrap()), Style::Professional);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
@@ -828,5 +829,6 @@ fn professional_is_style_forty_one_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(42).unwrap()), Style::Workplace);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
+    assert_eq!(Style::of(Treatment::new(48).unwrap()), Style::GreenDesk);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

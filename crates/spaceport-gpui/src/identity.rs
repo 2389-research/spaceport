@@ -299,6 +299,14 @@
 //!   four-band rainbow corner, the 8 × 8 PET glyph at `(F + 3) mod 5`, the
 //!   oversized host and the `TAB ` line; its folded tab is the reverse-polarity
 //!   pet, the reserved rainbow corner and the shared line over the black strip.
+//! - [`greendesk`] is treatment 48's drawing (PRD §73, Atlas `vintageArt`
+//!   `i = 12`): a 361 × 108 px Atari ST GEM file window offset over its desktop
+//!   dye, with a title hatch, a pale clearing, two square gadgets, the centred
+//!   pixel title, a rule, a divider and stippled scroll track with its pale
+//!   thumb, the bank-1 desktop object at 2.25×, the oversized host, the `DISK `
+//!   line and a stepping drive light; its folded tab is the white strip with
+//!   the object box at 0.8×, the clearing, the trailing gadget and the shared
+//!   line.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -383,6 +391,10 @@ pub(crate) mod gesture;
 /// speckles, the repair network, the diagonal glint and the folded tab's
 /// cracks (#1993).
 pub(crate) mod goldseam;
+/// Treatment 48's Green Desk: the Atari ST file window over its desktop dye,
+/// the hatch, gadgets, stippled track, desktop object, pixel lettering, drive
+/// light and folded strip (#2077).
+pub(crate) mod greendesk;
 /// Treatment 12's gridline: the slanted number panel, livery, racing stripe
 /// and folded grid (#1844).
 pub(crate) mod gridline;
