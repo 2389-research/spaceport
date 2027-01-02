@@ -54,6 +54,7 @@ use super::herbarium;
 use super::inspector;
 use super::interchange;
 use super::international;
+use super::networkneighbor;
 use super::orrery;
 use super::palace;
 use super::patchbay;
@@ -576,6 +577,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     if style == Style::WindowShade {
         return windowshade::plate_height(text_size);
     }
+    if style == Style::NetworkNeighbor {
+        return networkneighbor::plate_height(text_size);
+    }
     if style == Style::Workbench {
         return workbench::plate_height(text_size);
     }
@@ -781,6 +785,8 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::RasterRush, Density::Tab) => rasterrush::tab_box(rect, metrics),
         (Style::WindowShade, Density::Expanded) => windowshade::art_box(rect),
         (Style::WindowShade, Density::Tab) => windowshade::tab_box(rect, metrics),
+        (Style::NetworkNeighbor, Density::Expanded) => networkneighbor::art_box(rect),
+        (Style::NetworkNeighbor, Density::Tab) => networkneighbor::tab_box(rect, metrics),
         (Style::Workbench, Density::Expanded) => workbench::art_box(rect),
         (Style::Workbench, Density::Tab) => workbench::tab_box(rect, metrics),
         (Style::Tracker, Density::Expanded) => tracker::art_box(rect),

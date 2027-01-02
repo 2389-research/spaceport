@@ -50,6 +50,7 @@ use super::herbarium;
 use super::inspector;
 use super::interchange;
 use super::international;
+use super::networkneighbor;
 use super::orrery;
 use super::palace;
 use super::patchbay;
@@ -281,6 +282,12 @@ pub(crate) enum Style {
     /// striped sun, star field, ridge, perspective grid, sheared chrome host,
     /// scrolling grid lines and glint, and the folded tab's striped sun.
     RasterRush,
+    /// Treatment 37, Network Neighbor: the raised gray Windows 95 frame with
+    /// its solid deep-dye title bar, primary icon, project in white and three
+    /// controls, the primary and companion desktop objects in the connection
+    /// diagram, the host, ordinal and 21-segment activity channel, the
+    /// travelling data block and the folded tab's light well, key and bevel.
+    NetworkNeighbor,
     /// Treatment 36, WindowShade: the striped platinum Mac OS 9 window with its
     /// centred title, two title squares and shade bar, raised sheet, desktop
     /// icon, host, ordinal, folder panel and blinking activity light, and the
@@ -378,6 +385,7 @@ impl Style {
             twopass::TREATMENT => Self::TwoPass,
             rasterrush::TREATMENT => Self::RasterRush,
             windowshade::TREATMENT => Self::WindowShade,
+            networkneighbor::TREATMENT => Self::NetworkNeighbor,
             workbench::TREATMENT => Self::Workbench,
             tracker::TREATMENT => Self::Tracker,
             pinstripe::TREATMENT => Self::Pinstripe,
@@ -437,6 +445,9 @@ impl Style {
             Self::TwoPass => Self::pick(density, twopass::EXPANDED, twopass::TAB),
             Self::RasterRush => Self::pick(density, rasterrush::EXPANDED, rasterrush::TAB),
             Self::WindowShade => Self::pick(density, windowshade::EXPANDED, windowshade::TAB),
+            Self::NetworkNeighbor => {
+                Self::pick(density, networkneighbor::EXPANDED, networkneighbor::TAB)
+            }
             Self::Workbench => Self::pick(density, workbench::EXPANDED, workbench::TAB),
             Self::Tracker => Self::pick(density, tracker::EXPANDED, tracker::TAB),
             Self::Pinstripe => Self::pick(density, pinstripe::EXPANDED, pinstripe::TAB),
@@ -527,6 +538,7 @@ impl Style {
             Self::TwoPass => text_size * twopass::PROJECT_SCALE,
             Self::RasterRush => text_size * rasterrush::PROJECT_SCALE,
             Self::WindowShade => text_size * windowshade::PROJECT_SCALE,
+            Self::NetworkNeighbor => text_size * networkneighbor::PROJECT_SCALE,
             Self::Workbench => text_size * workbench::PROJECT_SCALE,
             Self::Tracker => text_size * tracker::PROJECT_SCALE,
             Self::Pinstripe => text_size * pinstripe::PROJECT_SCALE,
@@ -583,6 +595,7 @@ impl Style {
             | Self::TwoPass
             | Self::RasterRush
             | Self::WindowShade
+            | Self::NetworkNeighbor
             | Self::Workbench
             | Self::Tracker
             | Self::Pinstripe
@@ -668,6 +681,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_LEAD,
             Self::RasterRush => rasterrush::TEXT_LEAD,
             Self::WindowShade => windowshade::TEXT_LEAD,
+            Self::NetworkNeighbor => networkneighbor::TEXT_LEAD,
             Self::Workbench => workbench::TEXT_LEAD,
             Self::Tracker => tracker::TEXT_LEAD,
             Self::Pinstripe => pinstripe::TEXT_LEAD,
@@ -749,6 +763,7 @@ impl Style {
             Self::TwoPass => twopass::TEXT_TRAIL,
             Self::RasterRush => rasterrush::TEXT_TRAIL,
             Self::WindowShade => windowshade::TEXT_TRAIL,
+            Self::NetworkNeighbor => networkneighbor::TEXT_TRAIL,
             Self::Workbench => workbench::TEXT_TRAIL,
             Self::Tracker => tracker::TEXT_TRAIL,
             Self::Pinstripe => pinstripe::TEXT_TRAIL,
@@ -808,6 +823,7 @@ impl Style {
             Self::TwoPass => twopass::V_PAD,
             Self::RasterRush => rasterrush::V_PAD,
             Self::WindowShade => windowshade::V_PAD,
+            Self::NetworkNeighbor => networkneighbor::V_PAD,
             Self::Workbench => workbench::V_PAD,
             Self::Tracker => tracker::V_PAD,
             Self::Pinstripe => pinstripe::V_PAD,

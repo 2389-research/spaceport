@@ -161,6 +161,9 @@ pub(crate) fn badge(
         Style::TwoPass => super::twopass::body(placement, metrics, reading, ink, plate),
         Style::RasterRush => super::rasterrush::body(placement, metrics, reading, ink, plate),
         Style::WindowShade => super::windowshade::body(placement, metrics, reading, ink, plate),
+        Style::NetworkNeighbor => {
+            super::networkneighbor::body(placement, metrics, reading, ink, plate)
+        }
         Style::Workbench => super::workbench::body(placement, metrics, reading, ink, plate),
         Style::Tracker => super::tracker::body(placement, metrics, reading, ink, plate),
         Style::Pinstripe => super::pinstripe::body(placement, metrics, reading, ink, plate),
@@ -400,6 +403,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::TwoPass
         | Style::Float
         | Style::WindowShade
+        | Style::NetworkNeighbor
         | Style::Tracker
         | Style::Pinstripe
         | Style::Professional
@@ -431,7 +435,11 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         ink.tint,
         ink.theme.primary(),
     )?;
-    Some(match Style::of(placement.display.commit.art.treatment) {
+    let style = Style::of(placement.display.commit.art.treatment);
+    if let Some(stocked) = vintage_stock(style, wash, ink) {
+        return Some(stocked);
+    }
+    Some(match style {
         Style::Punchcard => super::punchcard::stock(wash, ink.color_mode),
         Style::ExLibris => super::exlibris::stock(wash, ink.color_mode, field),
         Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
@@ -474,6 +482,21 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Palace => super::palace::stock(wash, ink.color_mode, field),
         Style::TwoPass => super::twopass::stock(wash, ink.color_mode, field),
         Style::RasterRush => super::rasterrush::stock(wash, ink.color_mode, field),
+        _ => wash,
+    })
+}
+
+/// The vintage studies' and the D4 treatments' `stock`: each maps the session's
+/// dye through its own branch's `hue` and mode, so a monochrome plate carries
+/// no hue and a tinted one stays on its hue (VS-06). Split from [`wash`] so
+/// neither match grows past the line ceiling as the treatments land.
+fn vintage_stock(style: Style, wash: Wash, ink: &Ink<'_>) -> Option<Wash> {
+    Some(match style {
+        Style::NetworkNeighbor => super::networkneighbor::stock(
+            wash,
+            ink.color_mode,
+            super::networkneighbor::hue(ink.tint, ink.theme),
+        ),
         Style::WindowShade => super::windowshade::stock(
             wash,
             ink.color_mode,
@@ -514,7 +537,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
             ink.color_mode,
             super::inspector::hue(ink.tint, ink.theme),
         ),
-        _ => wash,
+        _ => return None,
     })
 }
 

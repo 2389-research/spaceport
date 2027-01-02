@@ -32,6 +32,7 @@ mod herbarium;
 mod inspector;
 mod interchange;
 mod international;
+mod networkneighbor;
 mod palace;
 mod patchbay;
 mod phaseportrait;

@@ -137,6 +137,7 @@ impl SpaceportWindow {
             | Style::TwoPass
             | Style::RasterRush
             | Style::WindowShade
+            | Style::NetworkNeighbor
             | Style::Tracker
             | Style::Pinstripe
             | Style::Professional

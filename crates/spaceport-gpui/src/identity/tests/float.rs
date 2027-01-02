@@ -787,7 +787,10 @@ fn float_is_style_thirty_one_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
-    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
+    assert_eq!(
+        Style::of(Treatment::new(37).unwrap()),
+        Style::NetworkNeighbor
+    );
     assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);

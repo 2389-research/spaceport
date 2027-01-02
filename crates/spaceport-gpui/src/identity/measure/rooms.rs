@@ -178,6 +178,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             windowshade::host_size(inputs.text_size),
             windowshade::HOST_MAX_WIDTH,
         )),
+        Style::NetworkNeighbor => Some((
+            networkneighbor::host_size(inputs.text_size),
+            networkneighbor::HOST_MAX_WIDTH,
+        )),
         Style::Workbench => Some((
             workbench::host_size(inputs.text_size),
             workbench::HOST_MAX_WIDTH,
@@ -231,6 +235,7 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
     let base = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
     let (max_title, trail) = match style {
         Style::WindowShade => (windowshade::TAB_TITLE_MAX, windowshade::TAB_TRAIL),
+        Style::NetworkNeighbor => (networkneighbor::TAB_TITLE_MAX, networkneighbor::TAB_TRAIL),
         Style::Workbench => (f32::INFINITY, workbench::TAB_TRAIL),
         Style::Tracker => (tracker::TAB_TITLE_MAX, tracker::TAB_TRAIL),
         Style::Photon => (photon::TAB_TITLE_MAX, photon::TAB_TRAIL),

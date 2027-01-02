@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44).
+// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -64,6 +64,77 @@ fn a_windowshade_plate_blinks_only_expanded_with_art_under_a_working_agent(
     assert!(cx.debug_bounds("identity-ordinal").is_some());
     // Advancing the corner's clock never moves the words, window, controls,
     // icon or folder: only the 5 × 5 light inside the canvas blinks.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Network Neighbor plate moves its data block and channel sweep only while
+/// it is expanded and has an accepted dye: its folded tab draws its strip at
+/// rest, and a covered badge or a plate with no dye asks for no frames (ID-05,
+/// MT-02, D3.37).
+#[gpui::test]
+fn a_networkneighbor_plate_moves_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let networkneighbor = Treatment::new(37).unwrap();
+    let (view, cx) = window_with(141, 46, networkneighbor, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            networkneighbor,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Network Neighbor plate with a dye moves its block and sweep"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            networkneighbor,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its strip at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            networkneighbor,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no diagram to move"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            networkneighbor,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the block and sweep their next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(359.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-networkneighbor").is_some());
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    // Advancing the corner's clock never moves the words, frame, title bar,
+    // controls or icons: only the block and channel segments inside the canvas
+    // move.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")
@@ -141,6 +212,76 @@ fn a_workbench_plate_turns_its_wheel_only_expanded_with_art_under_a_working_agen
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
     assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Professional plate varies its signal bars only while it is expanded and
+/// has an accepted dye: its folded tab draws its rolled-up strip at rest with
+/// no bars, and a covered badge or a plate with no dye asks for no frames
+/// (ID-05, MT-02, D4.41).
+#[gpui::test]
+fn a_professional_plate_lights_its_bars_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let professional = Treatment::new(41).unwrap();
+    let (view, cx) = window_with(141, 46, professional, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            professional,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Professional plate with a dye varies its bars"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            professional,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its strip at rest with no bars"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            professional,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no document to meter"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            professional,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the bars their next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(373.));
+    assert_eq!(plate.size.height, px(111.));
+    assert!(cx.debug_bounds("identity-professional").is_some());
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    // Advancing the corner's clock never moves the words, chassis, title rail,
+    // machines or status rail: only the eight bars inside the canvas vary.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
     assert!(cx.debug_bounds("identity-ordinal").is_some());
 }
 
@@ -343,76 +484,6 @@ fn an_inspector_plate_steps_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert!(cx.debug_bounds("identity-ordinal").is_some());
     // Advancing the corner's clock never moves the words, panel, tile, icon or
     // recess: only the 6 × 3 light inside the canvas steps along the tile base.
-    advance(&view, std::time::Duration::from_secs(2), cx);
-    let moved = cx
-        .debug_bounds("identity-badge")
-        .expect("the plate stays drawn");
-    assert_eq!(moved, plate);
-    assert!(cx.debug_bounds("identity-project").is_some());
-    assert!(cx.debug_bounds("identity-ordinal").is_some());
-}
-
-/// A Professional plate varies its signal bars only while it is expanded and
-/// has an accepted dye: its folded tab draws its rolled-up strip at rest with
-/// no bars, and a covered badge or a plate with no dye asks for no frames
-/// (ID-05, MT-02, D4.41).
-#[gpui::test]
-fn a_professional_plate_lights_its_bars_only_expanded_with_art_under_a_working_agent(
-    cx: &mut TestAppContext,
-) {
-    let professional = Treatment::new(41).unwrap();
-    let (view, cx) = window_with(141, 46, professional, cx);
-    assert!(
-        view.read_with(cx, |view, _| view.identity_spinning(
-            professional,
-            Density::Expanded,
-            true,
-            false
-        )),
-        "a working agent's expanded Professional plate with a dye varies its bars"
-    );
-    assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(
-            professional,
-            Density::Tab,
-            true,
-            false
-        )),
-        "the folded tab draws its strip at rest with no bars"
-    );
-    assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(
-            professional,
-            Density::Expanded,
-            false,
-            false
-        )),
-        "a plate with no accepted dye draws no document to meter"
-    );
-    assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(
-            professional,
-            Density::Expanded,
-            true,
-            true
-        )),
-        "a covered badge asks for no frames"
-    );
-    assert!(
-        view.read_with(cx, |view, _| view.identity_waiting()),
-        "the corner owes the bars their next frame"
-    );
-    let plate = cx
-        .debug_bounds("identity-badge")
-        .expect("the plate stays drawn");
-    assert_eq!(plate.size.width, px(373.));
-    assert_eq!(plate.size.height, px(111.));
-    assert!(cx.debug_bounds("identity-professional").is_some());
-    assert!(cx.debug_bounds("identity-project").is_some());
-    assert!(cx.debug_bounds("identity-host").is_some());
-    assert!(cx.debug_bounds("identity-ordinal").is_some());
-    // Advancing the corner's clock never moves the words, chassis, title rail,
-    // machines or status rail: only the eight bars inside the canvas vary.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")
