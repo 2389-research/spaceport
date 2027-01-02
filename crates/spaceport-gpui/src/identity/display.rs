@@ -15,8 +15,8 @@
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
 //! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace,
 //! Raster Rush, WindowShade, Workbench, Tracker, Pinstripe, Professional,
-//! Workplace, Photon, Inspector and Ready differ in geometry and art (PRD §26–§55,
-//! §57–§58, §60–§61, §64–§66, §68, §71, D4.42) and
+//! Workplace, Photon, Inspector, Ready and Border Load differ in geometry and
+//! art (PRD §26–§55, §57–§58, §60–§61, §64–§66, §68, §71–§72, D4.42) and
 //! state the same facts in the same order, so the list a painter draws is
 //! composed here once.
 //!
@@ -32,6 +32,7 @@
 use spaceport_settings::Treatment;
 
 use super::afterimage;
+use super::borderload;
 use super::bower;
 use super::breakwater;
 use super::broadside;
@@ -76,6 +77,9 @@ use super::waybill;
 use super::windowshade;
 use super::workbench;
 use super::workplace;
+
+mod list;
+pub(crate) use list::*;
 
 /// The geometry the expanded plate draws at: 283 × 78, a 14 px inset, 13 px
 /// corners and a 49 px mark (PRD §26).
@@ -169,8 +173,8 @@ impl Density {
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
 /// 35 Raster Rush, 36 WindowShade, 38 Workbench, 39 Tracker, 40 Pinstripe,
-/// 41 Professional, 42 Workplace, 43 Photon, 44 Inspector, 46 Ready, and Callsign
-/// for 01 or any treatment this build does not draw.
+/// 41 Professional, 42 Workplace, 43 Photon, 44 Inspector, 46 Ready, 47 Border
+/// Load, and Callsign for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -339,6 +343,11 @@ pub(crate) enum Style {
     /// `TAB ` line, READY prompt and blinking cursor, and the folded tab's pet
     /// and shared line.
     Ready,
+    /// Treatment 47, Border Load: the ZX Spectrum plate with its black loading
+    /// border of shifted scanlines, white display paper, black project header,
+    /// diagonal rainbow corner, PET glyph, oversized host and `TAB ` line, and
+    /// the folded tab's reverse-polarity pet, rainbow corner and shared line.
+    BorderLoad,
 }
 
 impl Style {
@@ -352,8 +361,8 @@ impl Style {
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
     /// Raster Rush for 35, WindowShade for 36, Workbench for 38, Tracker for 39,
     /// Pinstripe for 40, Professional for 41, Workplace for 42, Photon for 43,
-    /// Inspector for 44, Ready for 46, and Callsign for every other treatment
-    /// (PRD EN-03).
+    /// Inspector for 44, Ready for 46, Border Load for 47, and Callsign for
+    /// every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -400,6 +409,7 @@ impl Style {
             photon::TREATMENT => Self::Photon,
             inspector::TREATMENT => Self::Inspector,
             ready::TREATMENT => Self::Ready,
+            borderload::TREATMENT => Self::BorderLoad,
             _ => Self::Callsign,
         }
     }
@@ -463,6 +473,7 @@ impl Style {
             Self::Photon => Self::pick(density, photon::EXPANDED, photon::TAB),
             Self::Inspector => Self::pick(density, inspector::EXPANDED, inspector::TAB),
             Self::Ready => Self::pick(density, ready::EXPANDED, ready::TAB),
+            Self::BorderLoad => Self::pick(density, borderload::EXPANDED, borderload::TAB),
         }
     }
 
@@ -509,7 +520,8 @@ impl Style {
     /// it at 1.1538× the body (Atlas `ctr(project, …, 15, 'UI', …)` against its
     /// 13 px folded line), Ready draws it at the body size (Atlas
     /// `pix('****  ' + prj + '  ****', …, 2, b, 2, 0, …)` at the 14 px line),
-    /// and Callsign draws it at the body size.
+    /// Border Load draws it at the body size (Atlas `pix(project, 19, 14, 2,
+    /// L)` at the 14 px line), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -557,6 +569,7 @@ impl Style {
             Self::Photon => text_size * photon::PROJECT_SCALE,
             Self::Inspector => text_size * inspector::PROJECT_SCALE,
             Self::Ready => text_size * ready::PROJECT_SCALE,
+            Self::BorderLoad => text_size * borderload::PROJECT_SCALE,
         }
     }
 
@@ -568,7 +581,7 @@ impl Style {
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Isle, Cut & Paste, Palace, Raster Rush, WindowShade, Pinstripe,
-    /// Professional, Workplace, Inspector and Ready.
+    /// Professional, Workplace, Inspector, Ready and Border Load.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -614,7 +627,8 @@ impl Style {
             | Self::Workplace
             | Self::Photon
             | Self::Inspector
-            | Self::Ready => 0.,
+            | Self::Ready
+            | Self::BorderLoad => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -655,8 +669,9 @@ impl Style {
     /// 31, 20, 15, …)`), Workplace's 32 px title lead of its 250-unit project
     /// column, Photon's 14 px project lead (Atlas `txt(project, 14, 17, …)`) or
     /// Inspector's 130 px lead of its 180-unit centred project column at
-    /// x = 220, or Ready's 12 px screen-inset title lead of its 331-unit
-    /// centred title column.
+    /// x = 220, Ready's 12 px screen-inset title lead of its 331-unit
+    /// centred title column, or Border Load's 9 px paper-inset title lead of
+    /// its 348-unit display paper.
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -703,6 +718,7 @@ impl Style {
             Self::Photon => photon::TEXT_LEAD,
             Self::Inspector => inspector::TEXT_LEAD,
             Self::Ready => ready::TEXT_LEAD,
+            Self::BorderLoad => borderload::TEXT_LEAD,
         }
     }
 
@@ -737,8 +753,9 @@ impl Style {
     /// beside its 273-unit title column, Workplace's 88 px trailing margin
     /// beside its 250-unit project column, Photon's 100 px trailing margin past
     /// its 260-unit project column or Inspector's 35 px trailing margin beside
-    /// its centred 180-unit project column, or Ready's 12 px trailing screen
-    /// inset beside its centred title column.
+    /// its centred 180-unit project column, Ready's 12 px trailing screen
+    /// inset beside its centred title column, or Border Load's 9 px trailing
+    /// paper inset beside its project column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -787,6 +804,7 @@ impl Style {
             Self::Photon => photon::TEXT_TRAIL,
             Self::Inspector => inspector::TEXT_TRAIL,
             Self::Ready => ready::TEXT_TRAIL,
+            Self::BorderLoad => borderload::TEXT_TRAIL,
         }
     }
 
@@ -800,9 +818,9 @@ impl Style {
     /// 10 px sheet pad, Pinstripe's 16 px host pad, Workbench's 17 px lead
     /// above its host column, Tracker's 17 px document pad, Professional's 5 px
     /// document pad, Workplace's 10 px paper pad, Photon's 10 px host-field pad
-    /// and Inspector's 8 px host pad, Ready's 9 px screen inset, whose insets
-    /// are their text leads (PRD §28–§55, §57–§58, §60–§61, §63–§66, §68, §71,
-    /// D4.42).
+    /// and Inspector's 8 px host pad, Ready's 9 px screen inset, Border Load's
+    /// 10 px loading border, whose insets are their text leads (PRD §28–§55,
+    /// §57–§58, §60–§61, §63–§66, §68, §71–§72, D4.42).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -849,128 +867,7 @@ impl Style {
             Self::Photon => photon::V_PAD,
             Self::Inspector => inspector::HOST_PAD,
             Self::Ready => ready::V_PAD,
+            Self::BorderLoad => borderload::V_PAD,
         }
-    }
-}
-
-/// Which fact a part of a display list states, so a painter draws the word the
-/// list meant rather than the word at a position (PRD VS-02). The project line
-/// above the parts carries its own role so the measure step reads it in the
-/// face the painter draws it in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Role {
-    /// The unique pane code ID-02 allocated, which no elision drops.
-    Code,
-    /// The host the pane runs on.
-    Host,
-    /// Two initials of the project line, which only the folded tab draws and
-    /// which are the first thing to go when the tab has no room.
-    Initials,
-    /// The number of the tab the sidebar shows, whose digits no elision clips.
-    Ordinal,
-    /// The project line above the parts, drawn in its own face; the display
-    /// holds it whole in `Display::project` rather than as a [`Part`].
-    Project,
-}
-
-/// One part of a display list: one fact, and the text that states it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Part {
-    /// Which fact the text states.
-    pub(crate) role: Role,
-    /// The text, already cut to fit when the list was fitted.
-    pub(crate) text: String,
-}
-
-impl Part {
-    /// The text as the painter shapes it (AX-02): external values keep their
-    /// own direction, so a host or ordinal never reorders the line it sits in.
-    pub(crate) fn shaped(&self) -> String {
-        match self.role {
-            Role::Host | Role::Ordinal => isolate(&self.text),
-            Role::Code | Role::Initials | Role::Project => self.text.clone(),
-        }
-    }
-}
-
-/// `text` wrapped in a first-strong isolate (AX-02), so a host or ordinal in a
-/// mixed or right-to-left line keeps its own direction. An empty value stays
-/// empty rather than becoming an invisible pair of controls.
-pub(crate) fn isolate(text: &str) -> String {
-    if text.is_empty() {
-        return String::new();
-    }
-    format!("\u{2068}{text}\u{2069}")
-}
-
-/// One identity composed at one size: the facts it was composed from, and the
-/// words it paints, in painting order (PRD VS-02).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Display {
-    /// The identity every part belongs to, as A3 committed it.
-    pub(crate) commit: Commit,
-    /// Which size this list composes.
-    pub(crate) density: Density,
-    /// The parts of the line under the project line, in painting order: the
-    /// host, its ordinal and the code; the folded tab puts its initials first.
-    pub(crate) line: Vec<Part>,
-    /// The project line the expanded plate draws, `None` in the folded tab,
-    /// which keeps initials and never shrinks a whole title card into its tab.
-    pub(crate) project: Option<String>,
-    /// Waybill's stub text: the two-digit ordinal centred above the barcode,
-    /// `None` in Callsign and Orrery, in the folded tab, and where the label has
-    /// no tab.
-    pub(crate) stub: Option<Part>,
-    /// Whether the interface reads right to left, so the mark leads from the
-    /// right of the plate. The plate itself stays at the physical upper right
-    /// in every locale (LY-01).
-    pub(crate) rtl: bool,
-}
-
-impl Display {
-    /// The list `density` composes for `commit`, before anything is measured.
-    pub(crate) fn of(commit: &Commit, density: Density, rtl: bool) -> Self {
-        let style = Style::of(commit.art.treatment);
-        let mut line = Vec::new();
-        let mut stub = None;
-        let project = match density {
-            Density::Expanded => Some(commit.label.headline.clone()),
-            Density::Tab => {
-                push(&mut line, Role::Initials, &commit.label.compact);
-                None
-            }
-        };
-        push(&mut line, Role::Host, &commit.label.host);
-        if let Some(tab) = commit.label.tab {
-            if style == Style::Waybill && density == Density::Expanded {
-                stub = Some(Part {
-                    role: Role::Ordinal,
-                    text: format!("{tab:02}"),
-                });
-            } else {
-                push(&mut line, Role::Ordinal, &format!("#{tab}"));
-            }
-        }
-        if let Some(code) = &commit.suffix {
-            push(&mut line, Role::Code, code);
-        }
-        Self {
-            commit: commit.clone(),
-            density,
-            line,
-            project,
-            rtl,
-            stub,
-        }
-    }
-}
-
-/// `text` as a part stating `role`, unless it says nothing at all.
-fn push(line: &mut Vec<Part>, role: Role, text: &str) {
-    if !text.is_empty() {
-        line.push(Part {
-            role,
-            text: text.to_owned(),
-        });
     }
 }

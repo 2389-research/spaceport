@@ -776,7 +776,8 @@ fn the_primitive_bound_covers_every_plate() {
 fn networkneighbor_is_style_thirty_seven_and_pins_the_sibling_fallbacks() {
     // Treatment 37 is Network Neighbor; 36 is WindowShade, 35 is Raster Rush,
     // 38 is Workbench, 39 is Tracker, 40 is Pinstripe, 42 is Workplace, 44 is
-    // Inspector and 46 is Ready; 45 still falls back to Callsign at this head.
+    // Inspector, 46 is Ready and 47 is Border Load; 45 still falls back to
+    // Callsign at this head.
     assert_eq!(
         Style::of(Treatment::new(37).unwrap()),
         Style::NetworkNeighbor
@@ -790,5 +791,6 @@ fn networkneighbor_is_style_thirty_seven_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(42).unwrap()), Style::Workplace);
     assert_eq!(Style::of(Treatment::new(44).unwrap()), Style::Inspector);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
+    assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

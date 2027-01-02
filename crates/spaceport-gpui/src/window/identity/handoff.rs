@@ -92,9 +92,9 @@ impl SpaceportWindow {
     /// underline, Palace's chasing bulbs, Raster Rush's scrolling grid lines
     /// and glint, WindowShade's activity light, Workbench's busy wheel, Tracker's
     /// three-bar meter, Pinstripe's barber pole, Professional's signal bars,
-    /// Photon's activity bars, Workplace's pointer, Inspector's status light and
-    /// Ready's block cursor do so only on the expanded plate, their folded tabs
-    /// drawing no motion.
+    /// Photon's activity bars, Workplace's pointer, Inspector's status light,
+    /// Ready's block cursor and Border Load's loading border do so only on the
+    /// expanded plate, their folded tabs drawing no motion.
     /// They ask for the corner's frames as a travel does (ID-05, MT-02,
     /// PRD §28–§35, §38–§40, §43–§54, §55, §57, §58, §60). Ex Libris holds its
     /// engraving still and Gridline its livery: neither asks for frames
@@ -146,7 +146,8 @@ impl SpaceportWindow {
             | Style::Workplace
             | Style::Photon
             | Style::Inspector
-            | Style::Ready => density == Density::Expanded,
+            | Style::Ready
+            | Style::BorderLoad => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves

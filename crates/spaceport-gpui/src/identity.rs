@@ -293,6 +293,12 @@
 //!   Atlas figures or ROM rows, the oversized host, the `TAB ` line, the `READY.`
 //!   prompt and its blinking block cursor; its folded tab is the 26 px pet box
 //!   and the shared line over the dark inset strip.
+//! - [`borderload`] is treatment 47's drawing (PRD §72, Atlas `vintageArt`
+//!   `i = 11`): a 366 × 104 px ZX Spectrum plate with a black loading border of
+//!   shifted scanlines, white display paper, a black project header, a diagonal
+//!   four-band rainbow corner, the 8 × 8 PET glyph at `(F + 3) mod 5`, the
+//!   oversized host and the `TAB ` line; its folded tab is the reverse-polarity
+//!   pet, the reserved rainbow corner and the shared line over the black strip.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -318,6 +324,10 @@ pub(crate) mod allocator;
 /// foreground sea and folded sun with sine lines (#1991).
 pub(crate) mod breakwater;
 
+/// Treatment 47's Border Load: the loading border's shifted scanlines, the
+/// display paper, the rainbow corner, the PET glyph, the pixel lettering and
+/// the folded strip (#2075).
+pub(crate) mod borderload;
 /// Treatment 28's bower: the 60-tile botanical field, the paper label, its
 /// double gold border, the two swinging medallions and the folded flower
 /// (#1992).
@@ -445,6 +455,9 @@ pub(crate) mod photon;
 /// lamps, the bead housing and arrangements, and the moving barber pole
 /// (#2023).
 pub(crate) mod pinstripe;
+/// The Atlas inkfont pixel face and the PET glyph tables shared by Ready and
+/// Border Load (#2058, #2075).
+pub(crate) mod pixfont;
 pub(crate) mod primary;
 /// Treatment 41's Professional: the warm gray chassis, graduated title rail,
 /// primary machine, separator rules, signal bars and three-part status rail

@@ -167,6 +167,9 @@ mod inks;
 mod paint;
 mod shapes;
 
+/// The Atlas pixel face and the PET tables Ready draws in, shared with Border
+/// Load: re-exported here so the study reads them as its own.
+pub(crate) use super::pixfont::*;
 pub(crate) use inks::*;
 pub(crate) use paint::body;
 pub(crate) use shapes::*;
@@ -352,70 +355,12 @@ pub(crate) const MINI_KEY_WIDTH: f32 = 1.45;
 pub(crate) const MINI_KEY_HEAVY: f32 = 1.;
 pub(crate) const TAB_TITLE_LEAD: f32 = TAB.inset + TAB.mark + TAB.mark_gap;
 
-/// The Atlas `pix` glyph face at `text_size`: the pixel unit (a 7-row glyph is
-/// seven units tall), the column width and the heavy width. The Atlas draws the
-/// title at `w = h = 2, heavy = 0`, the host at `h = 4, w = 3, heavy = 1` and
-/// the `TAB ` line at `w = h = 2, heavy = 1`, which are these faces at the
-/// body's 14 px (`unit = 2`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct PixFace {
-    /// One pixel cell down.
-    pub(crate) h: f32,
-    /// One column across.
-    pub(crate) w: f32,
-    /// Extra width for the bold `heavy` weight.
-    pub(crate) heavy: f32,
-}
-
-/// The whole pixel unit at `text_size`: one glyph row, rounded to whole pixels
-/// so the bitmap stays crisp, never less than one.
-pub(crate) fn bitmap_unit(text_size: f32) -> f32 {
-    (text_size / 7.).round().max(1.)
-}
-
-/// One 7-row line's height at `text_size`, in whole pixel cells.
-pub(crate) fn row_height(text_size: f32) -> f32 {
-    7. * bitmap_unit(text_size)
-}
-
-/// The title's face (`h = w = unit, heavy = 0`): `pix(…, 17, 2, b, 2, 0, …)`.
-pub(crate) fn title_face(text_size: f32) -> PixFace {
-    let unit = bitmap_unit(text_size);
-    PixFace {
-        h: unit,
-        w: unit,
-        heavy: 0.,
-    }
-}
-
-/// The body face (`h = w = unit, heavy = unit / 2`): `pix('TAB ' + code, 239,
-/// 51, 2, b, 2, 1)`; the same face with `heavy = 0` draws the READY prompt.
-pub(crate) fn body_face(text_size: f32) -> PixFace {
-    let unit = bitmap_unit(text_size);
-    PixFace {
-        h: unit,
-        w: unit,
-        heavy: (unit / 2.).floor(),
-    }
-}
-
 /// The prompt's face (`h = w = unit, heavy = 0`): `pix('READY.', 28, 80, 2,
 /// b)`.
 pub(crate) fn prompt_face(text_size: f32) -> PixFace {
     PixFace {
         heavy: 0.,
         ..title_face(text_size)
-    }
-}
-
-/// The host's face (`h = 2 · unit, w = 1.5 · unit, heavy = unit / 2`):
-/// `pix(upper, 65, 43, 4, b, 3, 1)`.
-pub(crate) fn host_face(text_size: f32) -> PixFace {
-    let unit = bitmap_unit(text_size);
-    PixFace {
-        h: 2. * unit,
-        w: 1.5 * unit,
-        heavy: (unit / 2.).floor(),
     }
 }
 
@@ -619,15 +564,6 @@ pub(crate) fn host_fallback_box(text_size: f32) -> (f32, f32, f32, f32) {
     )
 }
 
-/// Strip the bidi isolates the display list wraps a host in: the pixel path
-/// draws the glyphs themselves, and no pixel glyph exists for U+2068 or
-/// U+2069, so the run's support and advance read the bare text.
-pub(crate) fn strip_isolates(text: &str) -> String {
-    text.chars()
-        .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
-        .collect()
-}
-
 /// The Atlas `'TAB ' + code` line the app prints: the static `TAB ` label and
 /// the model's literal `#n` ordinal.
 pub(crate) fn tab_line_string(ordinal: &str) -> String {
@@ -687,18 +623,6 @@ pub(crate) fn prompt_box(text_size: f32) -> (f32, f32, f32, f32) {
 /// 8 px trailing inset.
 pub(crate) fn tab_title_box(width: f32) -> (f32, f32) {
     (TAB_TITLE_LEAD, (width - TAB_TITLE_LEAD - TAB.inset).max(0.))
-}
-
-/// `form` clamped to the five pet masks, as Professional and Workbench clamp
-/// their study's finite tables: past the fifth, the first is read.
-pub(crate) fn clamped_form(form: u8) -> u8 {
-    if form < 5 { form } else { 0 }
-}
-
-/// `cut` clamped to the four mask families: `0` the five original figures and
-/// `1..=3` the ROM rows; past the fourth, the first is read.
-pub(crate) fn clamped_cut(cut: u8) -> u8 {
-    if cut < 4 { cut } else { 0 }
 }
 
 /// When this process first drew a Ready plate: one clock across every window
