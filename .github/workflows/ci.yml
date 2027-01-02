@@ -69,7 +69,7 @@ jobs:
       code: ${{ steps.changes.outputs.code }}
       macos_release: ${{ steps.changes.outputs.macos_release }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -130,6 +130,31 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: bash scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
+      # Run platform-independent static checks here once so formatting,
+      # convention, file-size, sorted-region and i18n failures stop before
+      # booting the multi-platform Rust matrix.
+      - name: Check source file sizes
+        if: steps.changes.outputs.code == 'true'
+        run: bash scripts/check-file-size.sh
+      - name: Check keep-sorted regions
+        if: steps.changes.outputs.code == 'true'
+        run: python3 scripts/check-sorted.py
+      - name: Check crate conventions
+        if: steps.changes.outputs.code == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 scripts/check-conventions.py
+      - name: Check Fluent messages
+        if: steps.changes.outputs.code == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 scripts/check-i18n.py
+      - name: Install pinned Rust toolchain
+        if: steps.changes.outputs.code == 'true'
+        run: rustup show
+      - name: Check formatting
+        if: steps.changes.outputs.code == 'true'
+        run: cargo fmt --all -- --check
 
   checks:
     if: >-
@@ -148,13 +173,15 @@ jobs:
         # macOS 14, the oldest supported release, is off: every macOS job
         # shares one account-wide runner limit with the release. Add it back
         # if a macOS 14 regression shows up, as one more entry here.
+        # Linux ARM64 runs in `linux-arm` on main with `--all-features`: on
+        # pull requests the 4-vCPU ARM runner doubled wait time and took nearly
+        # half of all CI minutes while x86_64 Linux + arm64 macOS already cover
+        # both axes. Releases still require the main ARM64 job and build.
         platform:
           - name: macos-15
             runner: blacksmith-6vcpu-macos-15
           - name: ubuntu-24.04
             runner: blacksmith-4vcpu-ubuntu-2404
-          - name: ubuntu-24.04-arm
-            runner: blacksmith-4vcpu-ubuntu-2404-arm
         # The two test passes each take most of the job, so they run side by
         # side, each with one of the lints; the script checks ride with the
         # default-features pass.
@@ -186,8 +213,14 @@ jobs:
           {
             echo "SPACEPORT_OPENSSL=$(brew --prefix openssl@3)/bin/openssl"
           } >> "$GITHUB_ENV"
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: checks-${{ matrix.features }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Test release scripts and security contracts without credentials
-        if: matrix.features == 'default'
+        if: matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'default'
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
@@ -196,31 +229,25 @@ jobs:
           python3 -m unittest discover -s scripts/release/tests -v
           python3 scripts/release/test-release-security.py
           python3 -m unittest discover -s assets/icons -p 'test_*.py'
-      - name: Install pinned Rust toolchain
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          key: checks-${{ matrix.features }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Check formatting
-        if: matrix.features == 'default'
-        run: cargo fmt --all -- --check
-      - name: Check source file sizes
-        if: matrix.features == 'default'
-        run: bash scripts/check-file-size.sh
-      - name: Check keep-sorted regions
-        if: matrix.features == 'default'
-        run: python3 scripts/check-sorted.py
-      - name: Check crate conventions
-        if: matrix.features == 'default'
+      # Cross-platform release tests run once on Ubuntu above; macOS runs only
+      # the suites that require Darwin tools or the pinned Sparkle SDK.
+      - name: Test macOS-native release contracts without credentials
+        if: runner.os == 'macOS' && matrix.features == 'default'
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-        run: python3 scripts/check-conventions.py
-      - name: Check Fluent messages
-        if: matrix.features == 'default'
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: python3 scripts/check-i18n.py
+          PYTHONPATH: scripts/release/tests
+        run: |
+          python3 -m unittest -v \
+            test_app_name \
+            test_ios_sharing \
+            test_prepare_sparkle_sdk \
+            test_preview_binary_identity \
+            test_sparkle \
+            test_sparkle_feed \
+            test_sparkle_fixture_startup \
+            test_sparkle_native_cache \
+            test_sparkle_native_census \
+            test_sparkle_native_regressions
       - name: Lint every target and feature
         if: matrix.features == 'all'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
@@ -301,6 +328,47 @@ jobs:
         if: runner.os == 'macOS' && matrix.features == 'all'
         run: cargo test --locked -p spaceport-gpui --features integration-test --test live_gui sidebar_routing::native_host_routing -- --ignored --exact --nocapture --test-threads=1
 
+  # Linux ARM64 check on main, keeping the release gate's job name while
+  # avoiding the 4-vCPU ARM bottleneck on every pull request. One all-features
+  # pass covers every target and crate on native aarch64 Linux.
+  linux-arm:
+    if: >-
+      needs.commits.outputs.code == 'true' &&
+      github.repository == '2389-research/spaceport' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    name: Format, lint, and test (${{ matrix.platform.name }}, ${{ matrix.features }})
+    needs: [zizmor, commits]
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - name: ubuntu-24.04-arm
+            runner: blacksmith-4vcpu-ubuntu-2404-arm
+        features: [all]
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        env:
+          SPACEPORT_CI_APT_MIRROR: '1'
+        run: bash scripts/install-linux-deps.sh
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: checks-${{ matrix.features }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Lint every target and feature
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Test integration-feature build and executable CLI
+        run: cargo test --locked --workspace --all-features --no-fail-fast
+
   # One compile-and-test leg keeps the parked Windows code building (#1508).
   # No Windows job gates a release; the native GUI and packaging/installer
   # jobs were dropped with the park.
@@ -347,7 +415,7 @@ jobs:
   # The parked Windows compile leg must pass when code changes, as `checks` must.
   checks-passed:
     name: Format, lint, and test
-    needs: [checks, windows, build-macos, commits]
+    needs: [checks, linux-arm, windows, build-macos, commits]
     if: >-
       always() &&
       github.repository == '2389-research/spaceport' &&
@@ -361,6 +429,7 @@ jobs:
       - name: Require all platform checks
         env:
           RESULT: ${{ needs.checks.result }}
+          LINUX_ARM: ${{ needs.linux-arm.result }}
           WINDOWS: ${{ needs.windows.result }}
           MACOS_RELEASE: ${{ needs.build-macos.result }}
           EVENT: ${{ github.event_name }}
@@ -373,6 +442,12 @@ jobs:
             test "$RESULT" = success || exit 1
           else
             test "$CODE" = false && test "$RESULT" = skipped || exit 1
+          fi
+          # Linux ARM64 runs on main only, where it gates releases.
+          if [ "$CODE" = true ] && [ "$EVENT" != pull_request ]; then
+            test "$LINUX_ARM" = success || exit 1
+          else
+            test "$LINUX_ARM" = skipped || exit 1
           fi
           # The macOS release builds run on pull requests only, and only
           # when their inputs change.

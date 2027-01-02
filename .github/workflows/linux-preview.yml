@@ -21,13 +21,21 @@ on:
   pull_request:
     paths:
       - '.github/workflows/linux-preview.yml'
-      - 'scripts/**'
-      - 'crates/**'
+      - 'scripts/release/**'
+      - 'scripts/install-linux-deps.sh'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - '.cargo/**'
-      - 'assets/**'
+      - 'crates/*/Cargo.toml'
+      - 'crates/*/build.rs'
+      - 'crates/spaceport-gpui/src/main.rs'
+      - 'crates/spaceport-gpui/src/cli.rs'
+      - 'crates/spaceport-gpui/src/cli/**'
+      - 'crates/spaceport-gpui/macos-preview-app-id'
+      - 'crates/spaceport-gpui/development-app-id'
+      - 'crates/spaceport-acp/**'
+      - 'assets/icons/**'
 
 permissions:
   contents: read

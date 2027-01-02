@@ -24,7 +24,8 @@ LOGIN = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"
 REQUIRED_JOBS = frozenset({
     "Workflow Security", "Commit messages",
     *(f"Format, lint, and test ({runner}, {features})" for runner in
-      ("macos-15", "ubuntu-24.04", "ubuntu-24.04-arm") for features in ("default", "all")),
+      ("macos-15", "ubuntu-24.04") for features in ("default", "all")),
+    "Format, lint, and test (ubuntu-24.04-arm, all)",
     *(f"Release ({target})" for target in
       ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu")),
 })

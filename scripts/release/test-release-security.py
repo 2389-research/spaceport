@@ -43,22 +43,27 @@ class ReleaseTargets(unittest.TestCase):
             self.assertNotIn("secrets.", job, name)
         # Keeps every main cache inside the repository's 10 GB cache budget.
         self.assertIn("\nenv:\n  CARGO_PROFILE_DEV_DEBUG: '0'\n\njobs:\n", workflow)
-        self.assertIn("    needs: [checks, windows, build-macos, commits]\n",
+        self.assertIn("    needs: [checks, linux-arm, windows, build-macos, commits]\n",
                       jobs["checks-passed"])
         self.assertIn('test "$COMMITS" = success || exit 1', jobs["checks-passed"])
         self.assertIn('test "$RESULT" = success || exit 1', jobs["checks-passed"])
         self.assertIn('test "$CODE" = false && test "$RESULT" = skipped || exit 1', jobs["checks-passed"])
-        for name in ("checks", "windows", "build", "build-macos"):
+        for name in ("checks", "linux-arm", "windows", "build", "build-macos"):
             self.assertIn("needs.commits.outputs.code == 'true'", jobs[name])
             self.assertIn("needs: [zizmor, commits]", jobs[name])
+        self.assertIn("LINUX_ARM: ${{ needs.linux-arm.result }}", jobs["checks-passed"])
         self.assertIn("WINDOWS: ${{ needs.windows.result }}", jobs["checks-passed"])
         self.assertIn("          fetch-depth: 0\n", jobs["commits"])
         self.assertIn("python3 scripts/release/check-commit-messages.py range", jobs["commits"])
         # Each platform keeps the name the release gate requires and runs it on
         # a fixed provider label; the mapping itself is test_ci_policy's.
-        for name in ("macos-15", "ubuntu-24.04", "ubuntu-24.04-arm"):
+        for name in ("macos-15", "ubuntu-24.04"):
             self.assertIn(f"          - name: {name}\n", jobs["checks"])
         self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", jobs["checks"])
+        self.assertIn("          - name: ubuntu-24.04-arm\n", jobs["linux-arm"])
+        self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", jobs["linux-arm"])
+        self.assertIn("github.ref == 'refs/heads/main'", jobs["linux-arm"])
+        self.assertNotIn("github.event_name == 'pull_request'", jobs["linux-arm"])
         self.assertIn("    name: Format, lint, and test\n", jobs["checks-passed"])
         self.assertIn("always()", jobs["checks-passed"])
         self.assertIn('test "$RESULT" = success', jobs["checks-passed"])
@@ -96,21 +101,28 @@ class ReleaseTargets(unittest.TestCase):
             self.assertIn(command, jobs["build"])
         self.assertIn("MACOS_RELEASE: ${{ needs.build-macos.result }}", jobs["checks-passed"])
         self.assertIn('test "$MACOS_RELEASE" = success', jobs["checks-passed"])
-        for name in ("checks", "build"):
+        for name in ("checks", "linux-arm", "build"):
             self.assertIn("bash scripts/install-linux-deps.sh", jobs[name])
         self.assertNotIn("nfpm", workflow)
-        # The required gate includes retained packaging and removed-feature
-        # absence checks.
+        # Fast platform-independent static checks gate the matrix in `commits`;
+        # release-script and security contracts run once on Ubuntu, with
+        # Darwin/Sparkle-SDK suites on macOS.
+        for command in ("bash scripts/check-file-size.sh", "python3 scripts/check-sorted.py",
+                        "python3 scripts/check-conventions.py", "python3 scripts/check-i18n.py",
+                        "cargo fmt --all -- --check"):
+            self.assertEqual(jobs["commits"].count(command), 1, command)
+            self.assertNotIn(command, jobs["checks"], command)
         self.assertIn("python3 -m unittest discover -s scripts/release/tests -v", jobs["checks"])
+        self.assertIn("Test macOS-native release contracts without credentials", jobs["checks"])
         windows = jobs["windows"]
         self.assertIn("          - name: windows-2025\n", windows)
         self.assertNotIn("windows-11-arm", windows)
         self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", windows)
         # The checks job splits into a default-features and an all-features
         # leg that run side by side; every check runs in exactly one of them.
-        # The parked Windows leg (#1508) keeps only the all-features pass.
-        legs = {"cargo fmt --all -- --check": "default",
-                "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings": "all",
+        # The parked Windows leg (#1508) and main-only ARM64 leg keep only the
+        # all-features pass.
+        legs = {"cargo clippy --locked --workspace --all-targets --all-features -- -D warnings": "all",
                 "cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings": "default",
                 "cargo test --locked --workspace --no-fail-fast": "default",
                 "cargo test --locked --workspace --all-features --no-fail-fast": "all"}
@@ -120,15 +132,15 @@ class ReleaseTargets(unittest.TestCase):
         self.assertIn("${{ matrix.features }}\n          save-if:", checks)
         for command, leg in legs.items():
             self.assertIn(f"        if: matrix.features == '{leg}'\n        run: {command}\n", checks)
-        self.assertIn("        features: [all]\n", windows)
-        self.assertIn("${{ matrix.features }})\n", re.search(r"^    name: .+\n", windows, re.M)[0])
-        self.assertIn("${{ matrix.features }}\n          save-if:", windows)
-        for command in ("cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
-                        "cargo test --locked --workspace --all-features --no-fail-fast"):
-            self.assertIn(f"        run: {command}\n", windows)
-        self.assertNotIn("matrix.features == 'default'", windows)
+        for single_leg in (windows, jobs["linux-arm"]):
+            self.assertIn("        features: [all]\n", single_leg)
+            self.assertIn("${{ matrix.features }})\n", re.search(r"^    name: .+\n", single_leg, re.M)[0])
+            self.assertIn("${{ matrix.features }}\n          save-if:", single_leg)
+            for command in ("cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+                            "cargo test --locked --workspace --all-features --no-fail-fast"):
+                self.assertIn(f"        run: {command}\n", single_leg)
+            self.assertNotIn("matrix.features == 'default'", single_leg)
         for command in ("python3 -m unittest discover -s scripts/release/tests -v",
-                        "bash scripts/check-file-size.sh", "python3 scripts/check-sorted.py",
                         "python3 scripts/release/test-release-security.py"):
             self.assertEqual(jobs["checks"].count(command), 1, command)
         self.assertNotIn("--release", windows)

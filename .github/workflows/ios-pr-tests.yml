@@ -49,6 +49,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: mobile/rust -> target
+          key: ios-pr-tests
+      - name: Cache pinned uniffi-bindgen tool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: mobile/.build/tools
+          key: ios-uniffi-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/rust/Cargo.lock') }}
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Build the optimized Rust libraries and the Xcode project

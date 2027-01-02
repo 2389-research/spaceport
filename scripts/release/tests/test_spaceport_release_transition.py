@@ -27,7 +27,7 @@ class SpaceportReleaseTransition(unittest.TestCase):
                 "github.ref": "refs/heads/main", "github.actor": actor,
                 "github.triggering_actor": actor,
             })
-            for job in ("zizmor", "commits", "checks", "checks-passed", "build"):
+            for job in ("zizmor", "commits", "checks", "linux-arm", "checks-passed", "build"):
                 self.assertTrue(condition_matches(job, context), (job, actor))
             for event in ("push", "pull_request", "workflow_dispatch"):
                 self.assertTrue(condition_matches("windows", {**context, "github.event_name": event}),
@@ -38,15 +38,19 @@ class SpaceportReleaseTransition(unittest.TestCase):
     def test_aggregate_gate_requires_the_parked_windows_leg_and_preserves_other_failures(self):
         context = policy.CiPolicy().context(**{
             "github.event_name": "push", "needs.commits.outputs.code": "true",
-            "needs.checks.result": "success", "needs.commits.result": "success",
+            "needs.checks.result": "success", "needs.linux-arm.result": "success",
+            "needs.commits.result": "success",
             "needs.windows.result": "success", "needs.build-macos.result": "skipped",
         })
         for changes, expected in (({}, True), ({"needs.checks.result": "failure"}, False),
+                                  ({"needs.linux-arm.result": "failure"}, False),
+                                  ({"needs.linux-arm.result": "skipped"}, False),
                                   ({"needs.commits.result": "failure"}, False),
                                   ({"needs.commits.outputs.code": ""}, False),
                                   ({"needs.windows.result": "skipped"}, False),
                                   ({"needs.windows.result": "failure"}, False),
                                   ({"github.event_name": "pull_request",
+                                    "needs.linux-arm.result": "skipped",
                                     "needs.build-macos.result": "failure"}, False)):
             with self.subTest(changes=changes):
                 self.assertEqual(policy.aggregate_succeeds({**context, **changes}), expected)
