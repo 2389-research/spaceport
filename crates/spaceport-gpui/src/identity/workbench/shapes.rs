@@ -577,8 +577,9 @@ fn rawpalm(out: &mut Vec<Shape>, x: f32, y: f32, r: f32, who: u8) {
 }
 
 /// The Atlas `desktopIcon(f = 1, x, y, z)` bank: `kind = (1 + C) % 4` selects
-/// the class and `who = F` the object.
-fn desktop_icon(out: &mut Vec<Shape>, form: u8, cut: u8, x: f32, y: f32, z: f32) {
+/// the class and `who = F` the object. Green Desk draws the same bank through
+/// this emitter over its own dyed paper.
+pub(crate) fn desktop_icon(out: &mut Vec<Shape>, form: u8, cut: u8, x: f32, y: f32, z: f32) {
     let who = icon_object(form);
     match icon_class(cut) {
         0 => rawcomputer(out, x - 10.8 * z, y - 10.8 * z, z * 0.9, who),

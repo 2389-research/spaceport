@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46, Border Load 47).
+// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46, Border Load 47, Green Desk 48).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -626,6 +626,78 @@ fn a_borderload_plate_shifts_its_border_only_expanded_with_art_under_a_working_a
     // Advancing the corner's clock never moves the words, paper, header,
     // rainbow corner or pet: only the loading border's scanlines inside the
     // canvas shift.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Green Desk plate steps its drive light only while it is expanded and has
+/// an accepted dye: its folded tab draws the white strip, object box and
+/// shared line at rest with no light, and a covered badge or a plate with no
+/// dye asks for no frames (ID-05, MT-02, D5.48).
+#[gpui::test]
+fn a_greendesk_plate_steps_its_light_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let greendesk = Treatment::new(48).unwrap();
+    let (view, cx) = window_with(141, 46, greendesk, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            greendesk,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Green Desk plate with a dye steps its drive light"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            greendesk,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its strip, object and gadget at rest with no light"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            greendesk,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no window to light"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            greendesk,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the drive light its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(361.));
+    assert_eq!(plate.size.height, px(108.));
+    assert!(cx.debug_bounds("identity-greendesk").is_some());
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    // Advancing the corner's clock never moves the words, window, hatch,
+    // gadgets, track or object: only the 6 × 3 drive light inside the canvas
+    // steps along the window's foot.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

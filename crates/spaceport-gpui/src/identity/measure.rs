@@ -52,6 +52,7 @@ use super::exlibris;
 use super::fairisle;
 use super::flyback;
 use super::goldseam;
+use super::greendesk;
 use super::gridline;
 use super::herbarium;
 use super::inspector;
@@ -320,6 +321,46 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
         && rect.top < obstacle.bottom
 }
 
+/// Whether the treatment sets its title and host in the Atlas `pix` face:
+/// Ready, Border Load and Green Desk draw the runs as pixel cells where the
+/// table carries them, so the measure step fits whole cells too.
+fn sets_pix_title(style: Style) -> bool {
+    matches!(style, Style::Ready | Style::BorderLoad | Style::GreenDesk)
+}
+
+/// The pixel advance of the title `text` at `at` in the treatment's title
+/// face; `None` when the run keeps the shared shaped advance.
+fn pix_title_advance(style: Style, text: &str, at: f32) -> Option<f32> {
+    match style {
+        Style::Ready => ready::title_project_advance(text, at),
+        Style::BorderLoad => borderload::project_bitmap_advance(text, at),
+        Style::GreenDesk => greendesk::project_bitmap_advance(text, at),
+        _ => None,
+    }
+}
+
+/// The pixel advance of the host `text` at `at` in the treatment's host face;
+/// `None` when the run keeps the shared shaped advance.
+fn pix_host_advance(style: Style, text: &str, at: f32) -> Option<f32> {
+    match style {
+        Style::Ready => ready::host_bitmap_advance(text, at),
+        Style::BorderLoad => borderload::host_bitmap_advance(text, at),
+        Style::GreenDesk => greendesk::host_bitmap_advance(text, at),
+        _ => None,
+    }
+}
+
+/// The host's shaped size against the body's basic line, for the treatments
+/// that set their host in the Atlas `pix` face.
+fn pix_host_scale(style: Style) -> f32 {
+    match style {
+        Style::Ready => ready::HOST_SCALE,
+        Style::BorderLoad => borderload::HOST_SCALE,
+        Style::GreenDesk => greendesk::HOST_SCALE,
+        _ => 1.,
+    }
+}
+
 /// The expanded plate at the anchor: Callsign's 283 × 78 with the project line
 /// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
@@ -416,20 +457,15 @@ fn fit_project(display: &mut Display, style: Style, project_room: f32, inputs: &
             Role::Project,
             project_size,
         )
-    } else if style == Style::Ready || style == Style::BorderLoad {
-        // Ready and Border Load set the title in their Atlas pixel face where
-        // the run is in the glyph table; the run's advance is then whole pixel
-        // cells, as Sprite measures its bitmap project.
+    } else if sets_pix_title(style) {
+        // Ready, Border Load and Green Desk set the title in their Atlas pixel
+        // face where the run is in the glyph table; the run's advance is then
+        // whole pixel cells, as Sprite measures its bitmap project.
         let pixel_advance = |role: Role, text: &str, at: f32| -> f32 {
-            if role == Role::Project {
-                let width = if style == Style::Ready {
-                    ready::title_project_advance(text, at)
-                } else {
-                    borderload::project_bitmap_advance(text, at)
-                };
-                if let Some(width) = width {
-                    return width;
-                }
+            if role == Role::Project
+                && let Some(width) = pix_title_advance(style, text, at)
+            {
+                return width;
             }
             (inputs.advance)(role, text, at)
         };
@@ -491,25 +527,16 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         _ => room,
     };
     if let Some((size, host_room)) = oversized_host(style, inputs, room) {
-        if style == Style::Ready || style == Style::BorderLoad {
-            // The host draws in the Atlas pixel face where its uppercased run
-            // is in the table, so the fit measures whole pixel cells too; a
-            // native fallback carries the bidi isolate pair the shared list
-            // wraps a host in, which only `shaped()` counts.
+        if sets_pix_title(style) {
+            // The host draws in the Atlas pixel face where its run is in the
+            // table, so the fit measures whole pixel cells too; a native
+            // fallback carries the bidi isolate pair the shared list wraps a
+            // host in, which only `shaped()` counts.
             let overhead = isolate_overhead(Role::Host, inputs, size);
-            let scale = if style == Style::Ready {
-                ready::HOST_SCALE
-            } else {
-                borderload::HOST_SCALE
-            };
+            let scale = pix_host_scale(style);
             let pixel_advance = |role: Role, text: &str, at: f32| -> f32 {
                 if role == Role::Host {
-                    let width = if style == Style::Ready {
-                        ready::host_bitmap_advance(text, at / scale)
-                    } else {
-                        borderload::host_bitmap_advance(text, at / scale)
-                    };
-                    if let Some(width) = width {
+                    if let Some(width) = pix_host_advance(style, text, at / scale) {
                         return width;
                     }
                     let width = (inputs.advance)(role, text, at);
@@ -634,8 +661,9 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// title, host and body lines they carry (AX-02). Inspector measures its 15/13
 /// project, 28/13 host and 22/13 ordinal lines so its recess, white host plate
 /// and 98 px plate grow with them (AX-02). Ready grows its dark screen, title,
-/// pet and host band and READY band with the pixel lines they carry, and Border
-/// Load its paper, header and loading border (AX-02).
+/// pet and host band and READY band with the pixel lines they carry, Border
+/// Load its paper, header and loading border, and Green Desk its file window,
+/// rule, stippled track and desktop band (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if let Some(height) = grown_plate(style, text_size) {
@@ -701,8 +729,8 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
 /// The grown height of a treatment that paints its own whole plate and grows
 /// it with the lines it carries: Confetti, Bower, Cut & Paste, Raster Rush,
 /// WindowShade, Network Neighbor, Workbench, Tracker, Photon, Pinstripe,
-/// Professional, Workplace, Inspector, Ready and Border Load. Every other
-/// style answers `None` and is measured from its content.
+/// Professional, Workplace, Inspector, Ready, Border Load and Green Desk.
+/// Every other style answers `None` and is measured from its content.
 fn grown_plate(style: Style, text_size: f32) -> Option<f32> {
     Some(match style {
         Style::Confetti => confetti::plate_height(text_size),
@@ -720,6 +748,7 @@ fn grown_plate(style: Style, text_size: f32) -> Option<f32> {
         Style::Inspector => inspector::plate_height(text_size),
         Style::Ready => ready::plate_height(text_size),
         Style::BorderLoad => borderload::plate_height(text_size),
+        Style::GreenDesk => greendesk::plate_height(text_size),
         _ => return None,
     })
 }
