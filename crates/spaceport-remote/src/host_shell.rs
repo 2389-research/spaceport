@@ -72,7 +72,15 @@ pub struct Shell {
 }
 
 impl Drop for Shell {
+    /// Stops the shell and every step it started: a step that timed out leaves
+    /// its own pipeline running otherwise, reparented to init.
     fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Ok(pid) = i32::try_from(self.child.id())
+            && let Some(group) = rustix::process::Pid::from_raw(pid)
+        {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -114,6 +122,13 @@ impl Shell {
             operation: START,
             source,
         };
+        // The shell owns its process group, so dropping it can stop the steps
+        // it started (a `top | grep` pipeline, say) and not just the shell.
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
         let mut child = command.spawn().map_err(process)?;
         let (Some(stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();
