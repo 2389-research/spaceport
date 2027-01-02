@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44).
+// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -491,4 +491,75 @@ fn an_inspector_plate_steps_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
     assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Ready plate blinks its block cursor only while it is expanded and has an
+/// accepted dye: its folded tab draws the strip and pet at rest with no
+/// cursor, and a covered badge or a plate with no dye asks for no frames
+/// (ID-05, MT-02, D5.46).
+#[gpui::test]
+fn a_ready_plate_blinks_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let ready = Treatment::new(46).unwrap();
+    let (view, cx) = window_with(141, 46, ready, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            ready,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Ready plate with a dye blinks its cursor"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            ready,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its strip and pet at rest with no cursor"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            ready,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no screen to prompt on"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            ready,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the cursor its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(355.));
+    assert_eq!(plate.size.height, px(110.));
+    assert!(cx.debug_bounds("identity-ready").is_some());
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    assert!(cx.debug_bounds("identity-ready-prompt").is_some());
+    // Advancing the corner's clock never moves the words, surround, screen or
+    // pet: only the 6 × 8-cell block cursor inside the canvas blinks.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    assert!(cx.debug_bounds("identity-ready-prompt").is_some());
 }

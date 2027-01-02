@@ -95,9 +95,8 @@ pub(crate) struct Ink<'a> {
     /// Raster Rush's scrolling grid and glint, WindowShade's activity light,
     /// Workbench's busy wheel, Tracker's three-bar meter, Professional's signal
     /// bars, Pinstripe's barber pole, Workplace's pointer, Photon's activity
-    /// bars and Inspector's status light read it; Callsign, Waybill, Ex Libris
-    /// and
-    /// Gridline are frozen.
+    /// bars, Inspector's status light and Ready's block cursor read it;
+    /// Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -171,6 +170,7 @@ pub(crate) fn badge(
         Style::Workplace => super::workplace::body(placement, metrics, reading, ink, plate),
         Style::Photon => super::photon::body(placement, metrics, reading, ink, plate),
         Style::Inspector => super::inspector::body(placement, metrics, reading, ink, plate),
+        Style::Ready => super::ready::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the plain rounded box draws its own
     // outline and fill in its body: Sprite's stepped chassis, Pennant's
@@ -364,7 +364,9 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// themes); Photon its pale console field (D4.43; the Atlas `vintageArt`
 /// `i = 7` remaps its `#d6d8de` through a light body in both themes); Inspector
 /// always draws its black inspector panel (Atlas `vintageArt` `i = 8` paints
-/// `#101010` in both themes); and
+/// `#101010` in both themes); Ready always draws its dark BASIC screen (PRD
+/// §71; the Atlas `vintageArt` `i = 10` screen `a = #3933a5` maps below 0.5
+/// luminance for every dye in every mode and tint); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
@@ -388,7 +390,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Palace
         | Style::RasterRush
         | Style::Workbench
-        | Style::Inspector => Field::Deep,
+        | Style::Inspector
+        | Style::Ready => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -537,6 +540,9 @@ fn vintage_stock(style: Style, wash: Wash, ink: &Ink<'_>) -> Option<Wash> {
             ink.color_mode,
             super::inspector::hue(ink.tint, ink.theme),
         ),
+        Style::Ready => {
+            super::ready::stock(wash, ink.color_mode, super::ready::hue(ink.tint, ink.theme))
+        }
         _ => return None,
     })
 }

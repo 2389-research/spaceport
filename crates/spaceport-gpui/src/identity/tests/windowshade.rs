@@ -753,7 +753,7 @@ fn the_primitive_bound_covers_every_plate() {
 fn windowshade_is_style_thirty_six_and_pins_the_sibling_fallbacks() {
     // Treatment 36 is WindowShade; 34 is Two Pass, 35 is Raster Rush, 39 is
     // Tracker, 40 is Pinstripe, 41 is Professional, 42 is Workplace, 44 is
-    // Inspector, and 37, 38, 43, 45 and 46 onward remain Callsign.
+    // Inspector, 46 is Ready, and 37, 38, 43 and 45 remain Callsign.
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
@@ -763,6 +763,6 @@ fn windowshade_is_style_thirty_six_and_pins_the_sibling_fallbacks() {
         Style::NetworkNeighbor
     );
     assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
-    assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

@@ -53,6 +53,19 @@ pub(super) fn expanded_project_room(
             line_project_room(display, room, inputs, professional::SEPARATOR, size)
                 .map(|room| room.min(professional::STATUS_ROOM))
         }
+        Style::Ready => {
+            // Ready centres the project inside two six-character asterisk runs
+            // at the title's pixel advance; an unsupported run falls back to
+            // native shaping and reserves the asterisks in the shaped face.
+            let size = ready::project_size(inputs.text_size);
+            let project = display.project.as_deref().unwrap_or("");
+            let reserved =
+                ready::title_decor_advance(project, inputs.text_size).unwrap_or_else(|| {
+                    (inputs.advance)(Role::Project, ready::TITLE_LEAD_DECOR, size)
+                        + (inputs.advance)(Role::Project, ready::TITLE_TRAIL_DECOR, size)
+                });
+            (reserved <= room).then(|| (room - reserved).max(0.))
+        }
         Style::Interchange => {
             let mono = interchange::mono_room();
             let code = display
@@ -207,6 +220,7 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             inspector::host_size(inputs.text_size),
             inspector::HOST_MAX_WIDTH,
         )),
+        Style::Ready => Some((ready::host_size(inputs.text_size), ready::HOST_MAX_WIDTH)),
         _ => None,
     }
 }
