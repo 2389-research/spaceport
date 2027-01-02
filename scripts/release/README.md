@@ -858,7 +858,9 @@ dispatch of `main` runs the full CI, and `check-ci.py` accepts whoever ran it.
 The final **Format, lint, and test** gate requires successful platform checks
 (including the parked Windows compile leg) for code changes, and the macOS
 optimized builds on pull requests, and permits skipped platform jobs only for
-confirmed non-code edits. Releases read the release-required Linux/macOS jobs
+confirmed non-code edits. Linux ARM64 is the exception: it runs only on main, with
+all features, and must pass there. Pull requests also compile the shipped binaries
+without test-only features, as a release build does. Releases read the release-required Linux/macOS jobs
 directly, so a pending or failed Windows leg neither delays nor rejects them.
 
 Approved fork PRs run with read-only permissions on Blacksmith runners. The `xcode-27` PR job excludes forks. GitHub

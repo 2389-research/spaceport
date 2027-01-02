@@ -212,7 +212,7 @@ class CheckCi(unittest.TestCase):
         # The parked Windows compile leg runs for code changes, not releases.
         # The PR aggregate (checks-passed) includes the parked Windows leg and
         # is not a release requirement; releases read the platform jobs directly.
-        for key in ("zizmor", "commits", "checks", "build"):
+        for key in ("zizmor", "commits", "checks", "linux-arm", "build"):
             definition = definitions[key]
             names = [re.search(r"^    name: (.+)$", definition, re.M)[1]]
             # Job names carry the logical platform and never the machine, so a

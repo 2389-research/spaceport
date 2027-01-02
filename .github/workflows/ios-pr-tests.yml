@@ -6,9 +6,19 @@
 # fifteen captures of Home's own alerts and the three captures of its saved-host
 # removal card, so a reviewer can see them without a Mac; the test log and the
 # result bundle stay on the runner.
+# On main it only builds, to save the dependency caches: GitHub shares main's
+# caches with every pull request, but never one pull request's with another.
 name: iOS PR tests
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-pr-tests.yml'
+      - 'mobile/build-apple'
+      - 'mobile/rust/Cargo.lock'
+      - 'mobile/rust/Cargo.toml'
+      - 'rust-toolchain.toml'
   pull_request:
     paths:
       - '.github/workflows/ios-pr-tests.yml'
@@ -39,16 +49,30 @@ defaults:
 
 jobs:
   test:
-    # Run the Xcode tests only for branches in this repository, never forks.
+    # Run only for main and branches in this repository, never forks.
     if: >-
       github.repository == '2389-research/spaceport' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: mobile/rust -> target
+          key: ios-pr-tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Cache pinned uniffi-bindgen tool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: mobile/.build/tools
+          key: ios-uniffi-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/rust/Cargo.lock') }}
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Build the optimized Rust libraries and the Xcode project
@@ -59,6 +83,7 @@ jobs:
       # host or saved session is needed. Live suites still need the separate
       # fixtures in mobile/README.md.
       - name: Run the hermetic tests on a simulator
+        if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           udid=$(xcrun simctl list devices available | sed -n '/-- iOS/,/^--/p' | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
@@ -162,6 +187,7 @@ jobs:
       # fixtures name; scripts/ios-fixture-images.py rejects anything else, so no
       # log, no result bundle and no other test's attachment is handed on.
       - name: Export the synthetic fixture images
+        if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           xcrun xcresulttool export attachments \
@@ -175,6 +201,7 @@ jobs:
           printf '\nThe Home-row, roster, alert and host-removal card PNGs are in the `ios-fixture-images-%s` artifact.\n' \
             "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain the fixture images
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-fixture-images-${{ github.run_id }}

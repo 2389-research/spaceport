@@ -57,25 +57,30 @@ fn at_once(fleet: Fleet) -> Fleet {
 
 /// Every crowd in every panel, all of it changing at once.
 fn keep_to_the_budget(of: impl Fn(Scene) -> bool) {
+    let fleets: Vec<(&[AgentStatus], usize, Fleet)> = MIXES
+        .iter()
+        .flat_map(|&mix| {
+            CROWDS
+                .iter()
+                .map(move |&count| (mix, count, at_once(crowd(mix, count))))
+        })
+        .collect();
     let mut over = Vec::new();
     for &style in Ambient::ALL {
         let Some(scene) = study::scene(style).filter(|&scene| of(scene)) else {
             continue;
         };
         for (w, h, most) in PANELS {
-            for mix in MIXES {
-                for count in CROWDS {
-                    let fleet = at_once(crowd(mix, count));
-                    let (peak, at) = SECONDS
-                        .iter()
-                        .map(|&s| (study::frame(scene, w, h, s, &[], &fleet).draws.len(), s))
-                        .max_by_key(|&(drawn, _)| drawn)
-                        .unwrap();
-                    if peak > most {
-                        over.push(format!(
-                            "{style:?} {w}x{h}, {count} {mix:?} at {at} s: {peak}"
-                        ));
-                    }
+            for (mix, count, fleet) in &fleets {
+                let (peak, at) = SECONDS
+                    .iter()
+                    .map(|&s| (study::frame(scene, w, h, s, &[], fleet).draws.len(), s))
+                    .max_by_key(|&(drawn, _)| drawn)
+                    .unwrap();
+                if peak > most {
+                    over.push(format!(
+                        "{style:?} {w}x{h}, {count} {mix:?} at {at} s: {peak}"
+                    ));
                 }
             }
         }
@@ -88,8 +93,23 @@ fn keep_to_the_budget(of: impl Fn(Scene) -> bool) {
 const SECONDS: [f32; 6] = [1., 2.3, 5.5, 6., 8.2, 9.4];
 
 #[test]
-fn a_crowd_in_far_reach_keeps_to_the_budget() {
-    keep_to_the_budget(|scene| matches!(scene, Scene::Study(Study::FarReach(_))));
+fn a_crowd_in_far_reach_habitats_keeps_to_the_budget() {
+    keep_to_the_budget(|scene| matches!(scene, Scene::Study(Study::FarReach(0..5))));
+}
+
+#[test]
+fn a_crowd_in_far_reach_workshop_keeps_to_the_budget() {
+    keep_to_the_budget(|scene| matches!(scene, Scene::Study(Study::FarReach(5..10))));
+}
+
+#[test]
+fn a_crowd_in_far_reach_commons_keeps_to_the_budget() {
+    keep_to_the_budget(|scene| matches!(scene, Scene::Study(Study::FarReach(10..15))));
+}
+
+#[test]
+fn a_crowd_in_far_reach_exterior_keeps_to_the_budget() {
+    keep_to_the_budget(|scene| matches!(scene, Scene::Study(Study::FarReach(15..))));
 }
 
 #[test]

@@ -19,15 +19,31 @@ on:
         required: false
         type: string
   pull_request:
+    # Packaging inputs only: ci.yml compiles the shipped binaries on every code
+    # pull request. Every file package-linux.sh copies must match a path here
+    # (test_ci_policy.py).
     paths:
       - '.github/workflows/linux-preview.yml'
-      - 'scripts/**'
-      - 'crates/**'
+      - 'scripts/release/**'
+      - 'scripts/install-linux-deps.sh'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - '.cargo/**'
-      - 'assets/**'
+      - 'crates/*/Cargo.toml'
+      - 'crates/*/build.rs'
+      - 'crates/spaceport-gpui/src/main.rs'
+      - 'crates/spaceport-gpui/src/cli.rs'
+      - 'crates/spaceport-gpui/src/cli/**'
+      - 'crates/spaceport-gpui/macos-preview-app-id'
+      - 'crates/spaceport-gpui/development-app-id'
+      - 'crates/spaceport-acp/**'
+      - 'assets/icons/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'crates/spaceport-protocol/LICENSE-APACHE'
+      - 'crates/spaceport-protocol/NOTICE.md'
+      - 'crates/spaceport-sound/SOUND-NOTICE.md'
 
 permissions:
   contents: read

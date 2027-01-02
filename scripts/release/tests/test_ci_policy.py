@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = (ROOT / ".github/workflows/ci.yml").read_text()
 SECTIONS = re.split(r"^  ([a-z-]+):\n", WORKFLOW.split("\njobs:\n", 1)[1], flags=re.M)
 JOBS = dict(zip(SECTIONS[1::2], SECTIONS[2::2]))
-PR_JOBS = tuple(job for job in JOBS if job != "build")
+PR_JOBS = tuple(job for job in JOBS if job not in ("build", "linux-arm"))
+MAIN_ONLY_JOBS = ("linux-arm", "build")
 REPOSITORY = "2389-research/spaceport"
 OWNER = "harperreed"
 # The repositories this was forked from, and one stranger's fork: none may run a job.
@@ -115,7 +116,8 @@ class CiPolicy(unittest.TestCase):
             for job in PR_JOBS:
                 with self.subTest(actor=actor, job=job):
                     self.assertTrue(self.runs(job, context))
-            self.assertFalse(self.runs("build", context))
+            for job in MAIN_ONLY_JOBS:
+                self.assertFalse(self.runs(job, context), job)
 
     def test_owner_pr_still_runs_checks_but_not_release_build(self):
         context = self.context(**{
@@ -125,7 +127,8 @@ class CiPolicy(unittest.TestCase):
         })
         for job in PR_JOBS:
             self.assertTrue(self.runs(job, context), job)
-        self.assertFalse(self.runs("build", context))
+        for job in MAIN_ONLY_JOBS:
+            self.assertFalse(self.runs(job, context), job)
 
     def test_parked_windows_job_is_one_compile_and_test_leg(self):
         # Windows is parked (#1504, #1508): the compile-and-test leg runs for
@@ -211,8 +214,13 @@ class CiPolicy(unittest.TestCase):
             context = self.context(**{"needs.commits.outputs.code": code})
             for job in PR_JOBS:
                 self.assertEqual(condition_matches(job, context),
-                                 job not in ("checks", "build-macos", "windows"),
+                                 job not in ("checks", "linux-arm", "build-macos", "windows"),
                                  (job, code))
+            main_context = self.context(**{
+                "github.event_name": "push", "github.ref": "refs/heads/main",
+                "needs.commits.outputs.code": code,
+            })
+            self.assertFalse(condition_matches("linux-arm", main_context), code)
 
     def test_macos_release_builds_run_only_for_their_inputs(self):
         for inputs, expected in (("true", True), ("false", False), ("", False)):
@@ -224,12 +232,16 @@ class CiPolicy(unittest.TestCase):
 
     def test_required_gate_rejects_failures_skips_and_missing_detection(self):
         # Run the actual shell gate, including the docs-only exception.
-        def gate(code, checks, windows, commits, event="push", macos=None, macos_inputs="true"):
+        def gate(code, checks, windows, commits, event="push", macos=None,
+                 macos_inputs="true", linux_arm=None):
             if macos is None:
                 macos = "success" if code == "true" and event == "pull_request" else "skipped"
+            if linux_arm is None:
+                linux_arm = "success" if code == "true" and event != "pull_request" else "skipped"
             context = self.context(**{
                 "github.event_name": event,
                 "needs.checks.result": checks,
+                "needs.linux-arm.result": linux_arm,
                 "needs.windows.result": windows,
                 "needs.build-macos.result": macos,
                 "needs.commits.result": commits,
@@ -246,6 +258,17 @@ class CiPolicy(unittest.TestCase):
                 or (code == "false" and checks == windows == "skipped"))
             self.assertEqual(gate(code, checks, windows, commits), expected,
                              (code, checks, windows, commits))
+        # Linux ARM64 runs, and must pass, on main code runs; on pull requests
+        # and docs-only runs it must have been skipped.
+        for code, event, linux_arm in itertools.product(
+                ("true", "false"), ("pull_request", "push", "workflow_dispatch"),
+                ("success", "failure", "cancelled", "skipped")):
+            platform = "success" if code == "true" else "skipped"
+            expected = ((code == "true" and event != "pull_request" and linux_arm == "success")
+                        or ((code == "false" or event == "pull_request") and linux_arm == "skipped"))
+            self.assertEqual(gate(code, platform, platform, "success", event=event,
+                                  linux_arm=linux_arm),
+                             expected, (code, event, linux_arm))
         # The macOS release builds run, and must pass, on pull requests that
         # change their inputs; anywhere else they must have been skipped.
         # Missing detection on a pull request fails rather than skipping.
@@ -281,6 +304,7 @@ class CiPolicy(unittest.TestCase):
         self.assertEqual(re.findall(r"^    runs-on: (.+)$", WORKFLOW, re.M), [
             "blacksmith-4vcpu-ubuntu-2604", "blacksmith-4vcpu-ubuntu-2404",
             "${{ matrix.platform.runner }}", "${{ matrix.platform.runner }}",
+            "${{ matrix.platform.runner }}",
             "blacksmith-4vcpu-ubuntu-2404", "${{ matrix.runner }}",
             "blacksmith-6vcpu-macos-15",
         ])
@@ -296,7 +320,71 @@ class CiPolicy(unittest.TestCase):
         self.assertEqual(platform_runners(JOBS["checks"]), {
             "macos-15": "blacksmith-6vcpu-macos-15",
             "ubuntu-24.04": "blacksmith-4vcpu-ubuntu-2404",
+        })
+        self.assertEqual(platform_runners(JOBS["linux-arm"]), {
             "ubuntu-24.04-arm": "blacksmith-4vcpu-ubuntu-2404-arm",
+        })
+
+    def test_macos_native_release_step_covers_every_test_that_needs_a_mac(self):
+        # Cross-platform release tests run once on Ubuntu; macOS must run every
+        # suite that gates on Darwin tools or the pinned Sparkle SDK, and every
+        # suite for a script releases run there: macOS has bash 3.2 and BSD
+        # tools, so a pass on Ubuntu says little about them.
+        mac_scripts = ("build-macos.sh", "generate-changelog.sh", "package-macos.sh",
+                       "sign-ios.sh", "sign-macos.sh", "verify-ios-app.sh",
+                       "verify-macos-preview.sh")
+        for script in mac_scripts:
+            self.assertTrue((ROOT / "scripts/release" / script).is_file(), script)
+        step = JOBS["checks"].split(
+            "      - name: Test macOS-native release contracts without credentials\n", 1
+        )[1].split("      - name:", 1)[0]
+        listed = set(re.findall(r"\b(test_[a-z0-9_]+)\b", step))
+        expected = set()
+        for path in sorted((ROOT / "scripts/release/tests").glob("test_*.py")):
+            if path.resolve() == Path(__file__).resolve():
+                continue
+            text = path.read_text()
+            if ("sys.platform == 'darwin'" in text
+                    or 'sys.platform == "darwin"' in text
+                    or "SPARKLE_TEST_SDK" in text
+                    or any(script in text for script in mac_scripts)):
+                expected.add(path.stem)
+        self.assertEqual(listed, expected)
+
+    def test_pull_requests_compile_the_shipped_binaries_without_test_features(self):
+        # Every workspace pass builds dev-dependencies, which turn on
+        # `test-support`, so shipped code calling a test-only function compiles
+        # there and breaks only the release build (#1421, #1422).
+        self.assertIn(
+            "        if: matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'default'\n"
+            "        run: cargo check --locked -p spaceport-gpui -p spaceport-acp\n",
+            JOBS["checks"])
+
+    def test_linux_package_check_runs_for_every_file_the_archive_copies(self):
+        workflow = (ROOT / ".github/workflows/linux-preview.yml").read_text()
+        paths = workflow.split("\n  pull_request:\n", 1)[1].split("\n\n", 1)[0]
+        filters = [re.compile(re.escape(path).replace(r"\*\*", ".*").replace(r"\*", "[^/]*"))
+                   for path in re.findall(r"^      - '(.+)'$", paths, re.M)]
+        script = (ROOT / "scripts/release/package-linux.sh").read_text()
+        copied = set(re.findall(r'"\$release_root/([^"$]+)"', script))
+        self.assertIn("LICENSE", copied)
+        for path in sorted(copied):
+            with self.subTest(path=path):
+                self.assertTrue(any(pattern.fullmatch(path) for pattern in filters))
+
+    def test_ios_dependency_cache_is_saved_on_main_for_every_pull_request(self):
+        # GitHub shares main's caches with pull requests, never one pull
+        # request's cache with another.
+        workflow = (ROOT / ".github/workflows/ios-pr-tests.yml").read_text()
+        self.assertIn("  push:\n    branches: [main]\n", workflow)
+        self.assertIn("save-if: ${{ github.ref == 'refs/heads/main' }}", workflow)
+        steps = workflow.split("\n    steps:\n", 1)[1].split("      - name: ")[1:]
+        pull_request_only = {step.split("\n", 1)[0] for step in steps
+                             if "        if: github.event_name == 'pull_request'\n" in step}
+        self.assertEqual(pull_request_only, {
+            "Run the hermetic tests on a simulator",
+            "Export the synthetic fixture images",
+            "Retain the fixture images",
         })
 
     def test_native_linux_qualification_selects_the_logical_platform(self):
