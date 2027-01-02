@@ -115,11 +115,12 @@
 //! - **Field and contrast floors.** The Atlas paints the desktop dye as the
 //!   plate's ground and the pale window over it. The app makes the dyed white
 //!   window the plate's ground, because that is the surface every word is
-//!   painted on, and holds the desktop dye, the icon strokes and the track to
-//!   the branch's mapping (decoration) rather than to the reading's ground. The
-//!   dark ink `K` — the host, the `DISK ` line, the drive light, the divider
-//!   and the object's dark strokes — is held to
-//!   [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the paper. Where the
+//!   painted on, and holds the desktop dye and the track to the branch's
+//!   mapping (decoration) rather than to the reading's ground. The dark ink `K`
+//!   — the host, the `DISK ` line, the drive light and the divider — is held
+//!   to [`TEXT_CONTRAST`](palette::TEXT_CONTRAST) over the paper, and the
+//!   object bank's frame and rail strokes hold to
+//!   [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over it. Where the
 //!   workspace holds every slot and no dye draws the window (H-06) the words
 //!   take the reading's own `text` and `muted` over the theme's plate, as
 //!   every treatment's fallback does, and no canvas is painted.
@@ -156,13 +157,23 @@
 //! - **Tab mapping.** The Atlas mini is 172 × 32; the app's tab is the shared
 //!   148 × 32 geometry (112..240 wide) whose 26 px mark box leads on the
 //!   physical left. The strip, mark box, object, clearing, trailing gadget and
-//!   shared line sit as the module doc records above, and the gadget's 21 px
-//!   plus its gap are reserved in [`TAB_TRAIL`] while the tab keeps its
-//!   preferred width, so the shared measure step fits the line in the column
-//!   the painter actually draws. PRD §73's "trim the middle decoration first"
-//!   is honored by [`tab_keeps_gadget`]: a pane that squeezes the tab narrower
-//!   drops the gadget and gives the line the whole column rather than hiding
-//!   the badge. The mini's pixel key text is the shared mono line.
+//!   shared line sit exactly at the Atlas mini's coordinates on a 32 px tab,
+//!   and the gadget's 21 px are reserved in [`TAB_TRAIL`], ending flush with
+//!   the title column's trailing inset, while the tab keeps its preferred
+//!   width, so the shared measure step fits the line in the column the painter
+//!   actually draws. PRD §73's "trim the middle decoration first" is honored
+//!   by [`tab_keeps_gadget`]: a pane that squeezes the tab narrower drops the
+//!   gadget and gives the line the whole column rather than hiding the badge.
+//!   The mini's pixel key text is the shared mono line.
+//! - **Tab growth (AX-02).** The shared measure grows the folded tab taller
+//!   than its 32 px Atlas strip when the body line does (`body_height + 2 ·
+//!   inset`: 36 px at the 14 px body, 56 px at 200% text). The strip paints
+//!   the desktop dye and the window paper over the whole height; the object box
+//!   and the trailing gadget centre on the actual height, as Ready's and
+//!   Border Load's mark boxes do; the hatch rows run down both 3 px margins and
+//!   the clearing spans the height between them, so the shared line — centred
+//!   on the tab by the painter — always stands on pale paper. At the 32 px
+//!   strip every one of those lands on the Atlas mini's own coordinate.
 //! - **Plate outline and shadow.** The Atlas's `.badge.retro` carries
 //!   `box-shadow: 0 4px 10px #12131d33` and the branch paints the window's own
 //!   2 px black edge; as with the other vintage studies that drop shadow is not
@@ -356,8 +367,13 @@ pub(crate) const THUMB_DROP: f32 = 14.;
 pub(crate) const THUMB_HEIGHT: f32 = 25.;
 
 /// The desktop object `diskette(41, 61, 2.25)`: its centre on the standard
-/// plate, its 2.25× scale and the 10-unit radius the scale turns into the
-/// 22.5-unit half-extent every bank-1 object is drawn within.
+/// plate, its 2.25× scale and the 10-unit radius the diskette's boxes keep,
+/// which the scale turns into the 22.5-unit half-extent the band is laid out
+/// on. The bank's other silhouettes reach past that radius — the palm's and the
+/// diskette's 22z boxes reach 11z (24.75 px), the computer's origin sits 10.8z
+/// (24.3 px) above the centre and the program clock's crown 12z (27 px) — all
+/// still inside the file window at the standard plate, the lowest being the
+/// palm's foot at 85.75, well inside the window's 8 px foot pad.
 pub(crate) const OBJECT_X: f32 = 41.;
 pub(crate) const OBJECT_Y: f32 = 61.;
 pub(crate) const OBJECT_SCALE: f32 = 2.25;
@@ -425,7 +441,9 @@ pub(crate) const MINI_STRIP_HEIGHT: f32 = 32.;
 #[cfg(test)]
 pub(crate) const MINI_CLEAR: (f32, f32, f32, f32) = (22., 3., 128., 26.);
 
-/// The mini's hatch `hatch(2, 3, w − 4, 26, Z)`: its rows' top and height.
+/// The mini's hatch `hatch(2, 3, w − 4, 26, Z)`: its rows' 3 px top margin and
+/// the 26-unit height they fill on a 32 px strip. A taller tab fills the inner
+/// band between the 3 px margins ([`tab_inner_height`]).
 pub(crate) const TAB_HATCH_TOP: f32 = 3.;
 pub(crate) const TAB_HATCH_HEIGHT: f32 = 26.;
 
@@ -446,18 +464,23 @@ pub(crate) const MINI_OBJECT: (f32, f32) = (11., 16.);
 pub(crate) const MINI_OBJECT_SCALE: f32 = 0.8;
 
 /// The mini's left title square `rect(3, 4, 17, 24, L)`, which the app's 26 px
-/// mark box at the 8 px leading inset stands in for, and the object's local
-/// origin inside that box: the Atlas object's centre at `(11, 16)` maps to the
-/// box's own centre `(13, 13)`.
+/// mark box at the 8 px leading inset stands in for: its 3-unit top on the
+/// 32 px strip, and the object's local origin inside the box — the Atlas
+/// object's centre at `(11, 16)` maps to the box's own centre `(13, 13)`.
+#[cfg(test)]
 pub(crate) const TAB_MARK_TOP: f32 = 3.;
 pub(crate) const TAB_OBJECT: (f32, f32) = (13., 13.);
 
-/// The mini's right gadget `rect(150, 2, 21, 28, L)` and its edges: its top and
-/// height at the strip's 32 px height, its 21-unit width and its inner edge at
-/// `(x + 5, 10)`.
+/// The mini's right gadget `rect(150, 2, 21, 28, L)` and its edges: its 2-unit
+/// top and 28-unit height on the 32 px strip, its 21-unit width, and its
+/// inner edge `edge(x + 5, 10, 11, 11, Z, 2)` — an absolute `y = 10` in the
+/// branch (7 on the expanded plate), which is [`TAB_GADGET_INNER_DROP`] below
+/// the gadget's own top. A taller tab centres the gadget and carries its inner
+/// edge with it.
 pub(crate) const TAB_GADGET_TOP: f32 = 2.;
 pub(crate) const TAB_GADGET_HEIGHT: f32 = 28.;
 pub(crate) const TAB_GADGET_INNER_TOP: f32 = 10.;
+pub(crate) const TAB_GADGET_INNER_DROP: f32 = TAB_GADGET_INNER_TOP - TAB_GADGET_TOP;
 
 /// The folded tab's title column starts after the 26 px object box and the 4 px
 /// mark gap at x = 38; the trailing gadget takes the column's last 21 px and
@@ -548,9 +571,10 @@ pub(crate) fn light_top(text_size: f32) -> f32 {
     disk_top(text_size) + body_row_height(text_size) - LIGHT_HEIGHT
 }
 
-/// The lowest ink the bands reach at `text_size`: the object's foot, the host's
-/// foot, the `DISK ` line's foot or the drive light's foot, whichever is
-/// lowest.
+/// The lowest ink the bands reach at `text_size`: the object band's foot at its
+/// 10-unit radius, the host's foot, the `DISK ` line's foot or the drive
+/// light's foot, whichever is lowest. (The palm's 11z square reaches 2.25 px
+/// lower and still clears the window's 8 px foot pad.)
 pub(crate) fn content_bottom(text_size: f32) -> f32 {
     let object = object_centre_y(text_size) + OBJECT_HALF;
     let host = host_top(text_size) + host_row_height(text_size);
@@ -773,29 +797,40 @@ pub(crate) fn tab_column_box(width: f32) -> (f32, f32) {
     (TAB_TITLE_LEAD, (right - TAB_TITLE_LEAD).max(0.))
 }
 
-/// The folded tab's clearing: the title column the shared line stands on, from
-/// the column's lead to its trailing inset, 26 units tall at `y = 3`.
-pub(crate) fn tab_clear_box(width: f32) -> (f32, f32, f32, f32) {
-    let (left, column) = tab_column_box(width);
-    (left, TAB_HATCH_TOP, column, TAB_HATCH_HEIGHT)
+/// The folded tab's inner band at `height`: the strip less the 3 px hatch
+/// margin above and below, and never less than the Atlas mini's 26 units, so a
+/// 32 px strip keeps the mini's own hatch and clearing and a taller one grows
+/// them.
+pub(crate) fn tab_inner_height(height: f32) -> f32 {
+    (height - 2. * TAB_HATCH_TOP).max(TAB_HATCH_HEIGHT)
 }
 
-/// The folded tab's trailing gadget, anchored at the trailing inset: the Atlas
-/// mini's `rect(w − 22, 2, 21, 28, L)` with its 1 px edge and its 11 × 11 inner
-/// edge.
-pub(crate) fn tab_gadget_box(width: f32) -> (f32, f32, f32, f32) {
+/// The folded tab's clearing: the title column the shared line stands on, from
+/// the column's lead to its trailing inset, filling the inner band from `y = 3`
+/// down (26 units on the 32 px strip, 30 on the 36 px one and 50 at 200%).
+pub(crate) fn tab_clear_box(width: f32, height: f32) -> (f32, f32, f32, f32) {
+    let (left, column) = tab_column_box(width);
+    (left, TAB_HATCH_TOP, column, tab_inner_height(height))
+}
+
+/// The folded tab's trailing gadget, anchored at the trailing inset and centred
+/// on the actual tab height: the Atlas mini's `rect(w − 22, 2, 21, 28, L)` on
+/// the 32 px strip, with its 1 px edge and its 11 × 11 inner edge
+/// [`TAB_GADGET_INNER_DROP`] below the gadget's top.
+pub(crate) fn tab_gadget_box(width: f32, height: f32) -> (f32, f32, f32, f32) {
     (
         width - TAB.inset - GADGET_WIDTH,
-        TAB_GADGET_TOP,
+        (height - TAB_GADGET_HEIGHT) / 2.,
         GADGET_WIDTH,
         TAB_GADGET_HEIGHT,
     )
 }
 
 /// The folded tab's object box: the 26 px mark box at the leading 8 px inset,
-/// centred on the 32 px tab, on the physical left in every locale (D3.36).
-pub(crate) fn tab_mark_box() -> (f32, f32, f32, f32) {
-    (TAB.inset, TAB_MARK_TOP, TAB.mark, TAB.mark)
+/// centred on the actual tab height (`y = 3` on the 32 px strip), on the
+/// physical left in every locale (D3.36).
+pub(crate) fn tab_mark_box(height: f32) -> (f32, f32, f32, f32) {
+    (TAB.inset, (height - TAB.mark) / 2., TAB.mark, TAB.mark)
 }
 
 /// When this process first drew a Green Desk plate: one clock across every
@@ -881,11 +916,12 @@ pub(crate) fn art_box(rect: Rect) -> Rect {
 }
 
 /// The art box in the folded tab: the 26 px object box at the tab's leading
-/// inset and `y = 3`, on the physical left in every locale (D3.36).
+/// inset, centred on the tab's actual height as Ready's and Border Load's are,
+/// on the physical left in every locale (D3.36).
 pub(crate) fn tab_box(rect: Rect, metrics: Metrics) -> Rect {
     Rect::new(
         rect.left + metrics.inset,
-        rect.top + TAB_MARK_TOP,
+        rect.top + (rect.height() - metrics.mark) / 2.,
         metrics.mark,
         metrics.mark,
     )

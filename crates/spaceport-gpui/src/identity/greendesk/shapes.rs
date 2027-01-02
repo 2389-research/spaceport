@@ -450,9 +450,11 @@ pub(crate) fn disk_line_shapes(ordinal: &str, text_size: f32, ox: f32, oy: f32) 
 }
 
 /// The folded tab's strip shapes on a `width × height` tab: the desktop dye
-/// under the white window paper, the Atlas mini's hatch rows, the object's
-/// 26 px mark box with its 1 px edge, the pale clearing across the title column
-/// and — while the tab keeps its preferred width — the trailing gadget.
+/// under the white window paper, the hatch rows down both 3 px margins, the
+/// 26 px object box with its 1 px edge centred on the height, the pale
+/// clearing across the title column between those margins and — while the tab
+/// keeps its preferred width — the trailing gadget, centred on the height too.
+/// At the 32 px strip every shape lands on the Atlas mini's own coordinate.
 pub(crate) fn tab_shapes(width: f32, height: f32) -> Vec<Shape> {
     let mut out = Vec::new();
     rect(&mut out, 0., 0., width, height, Tone::Raw(DESK));
@@ -462,10 +464,10 @@ pub(crate) fn tab_shapes(width: f32, height: f32) -> Vec<Shape> {
         HATCH_LEAD,
         TAB_HATCH_TOP,
         (width - 2. * HATCH_LEAD).max(0.),
-        TAB_HATCH_HEIGHT,
+        tab_inner_height(height),
         Tone::Raw(BLACK),
     );
-    let (left, top, box_width, box_height) = tab_mark_box();
+    let (left, top, box_width, box_height) = tab_mark_box(height);
     rect(&mut out, left, top, box_width, box_height, Tone::Raw(PAPER));
     edge(
         &mut out,
@@ -476,7 +478,7 @@ pub(crate) fn tab_shapes(width: f32, height: f32) -> Vec<Shape> {
         Tone::Raw(BLACK),
         1.,
     );
-    let (clear_left, clear_top, clear_width, clear_height) = tab_clear_box(width);
+    let (clear_left, clear_top, clear_width, clear_height) = tab_clear_box(width, height);
     if clear_width > 0. {
         rect(
             &mut out,
@@ -488,7 +490,7 @@ pub(crate) fn tab_shapes(width: f32, height: f32) -> Vec<Shape> {
         );
     }
     if tab_keeps_gadget(width) {
-        let (x, y, gadget_width, gadget_height) = tab_gadget_box(width);
+        let (x, y, gadget_width, gadget_height) = tab_gadget_box(width, height);
         rect(
             &mut out,
             x,
@@ -509,7 +511,7 @@ pub(crate) fn tab_shapes(width: f32, height: f32) -> Vec<Shape> {
         edge(
             &mut out,
             x + GADGET_INNER_INSET,
-            y + TAB_GADGET_INNER_TOP,
+            y + TAB_GADGET_INNER_DROP,
             GADGET_INNER_SIZE,
             GADGET_INNER_SIZE,
             Tone::Raw(BLACK),
@@ -568,13 +570,14 @@ const SAMPLE_HOST: &str = "BBBBBBBBB";
 const SAMPLE_ORDINAL: &str = "#99";
 
 /// The drawing operations one expanded plate paints at most, at the standard
-/// text size and the longest fitted runs: the ground, window and its edge, the
-/// head's hatch and clearing, the two gadgets, the rule, the divider, the
-/// stippled track's 621 dots, the thumb, the largest of the twenty desktop
-/// objects and the drive light, plus the 375 cells of a 25-character project,
-/// the 198 cells of a 9-character host and the `DISK ` line's nine densest
-/// glyphs. An explicit bounded proxy, not a frame time — the native frame and
-/// GPU cost stays owed on #1384.
+/// text size and the longest fitted runs: the desktop dye, the window and its
+/// 2 px edge (6), the head's 11 hatch rows, clearing, 18 gadget bars and rule
+/// (31), the divider, the stippled track's 621 dots, the 5 thumb bars and the
+/// drive light (628), the largest of the twenty desktop objects (the second
+/// computer's 33 shapes) and the words — the 400 cells of a 25-character
+/// project, the 180 of a 9-character host and the 108 of `DISK #99` — 1386 in
+/// all. An explicit bounded proxy, not a frame time — the native frame and GPU
+/// cost stays owed on #1384.
 #[cfg(test)]
 pub(crate) const MAX_PRIMITIVES: usize = 1392;
 

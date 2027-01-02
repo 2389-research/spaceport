@@ -686,7 +686,7 @@ impl Style {
     /// Inspector's 130 px lead of its 180-unit centred project column at
     /// x = 220, Ready's 12 px screen-inset title lead of its 331-unit
     /// centred title column, Border Load's 9 px paper-inset title lead of its
-    /// 348-unit display paper, or Green Desk's 22 px lead inside its left
+    /// 348-unit display paper, or Green Desk's 22 px lead past its left
     /// gadget of the 308-unit title column between the gadgets.
     pub(crate) fn lead(self) -> f32 {
         match self {

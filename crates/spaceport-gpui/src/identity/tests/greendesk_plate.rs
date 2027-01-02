@@ -382,6 +382,10 @@ fn the_folded_tab_pins_its_metrics() {
     assert_eq!(greendesk::TAB_GADGET_TOP, 2.);
     assert_eq!(greendesk::TAB_GADGET_HEIGHT, 28.);
     assert_eq!(greendesk::TAB_GADGET_INNER_TOP, 10.);
+    assert_eq!(greendesk::TAB_GADGET_INNER_DROP, 8.);
+    // A 32 px strip is the Atlas mini's own height, so the inner band is its
+    // 26-unit clearing and hatch.
+    assert_eq!(greendesk::tab_inner_height(greendesk::TAB.height), 26.);
 }
 
 #[test]
@@ -396,14 +400,104 @@ fn the_folded_tab_pins_its_gadget_reservation_and_trim() {
         greendesk::tab_column_box(148.).0 + greendesk::tab_column_box(148.).1,
         119.
     );
-    assert_eq!(greendesk::tab_gadget_box(148.), (119., 2., 21., 28.));
-    assert_eq!(greendesk::tab_clear_box(148.), (38., 3., 81., 26.));
-    assert_eq!(greendesk::tab_mark_box(), (8., 3., 26., 26.));
+    assert_eq!(
+        greendesk::tab_gadget_box(148., greendesk::TAB.height),
+        (119., 2., 21., 28.)
+    );
+    assert_eq!(
+        greendesk::tab_clear_box(148., greendesk::TAB.height),
+        (38., 3., 81., 26.)
+    );
+    assert_eq!(
+        greendesk::tab_mark_box(greendesk::TAB.height),
+        (8., 3., 26., 26.)
+    );
     // A squeezed tab drops the gadget first and gives the line the whole column.
     assert_eq!(greendesk::tab_column_box(130.), (38., 84.));
-    assert_eq!(greendesk::tab_clear_box(130.), (38., 3., 84., 26.));
+    assert_eq!(
+        greendesk::tab_clear_box(130., greendesk::TAB.height),
+        (38., 3., 84., 26.)
+    );
     // A wider tab keeps the gadget at its trailing inset.
-    assert_eq!(greendesk::tab_gadget_box(200.), (171., 2., 21., 28.));
+    assert_eq!(
+        greendesk::tab_gadget_box(200., greendesk::TAB.height),
+        (171., 2., 21., 28.)
+    );
+}
+
+/// The hatch rows' y positions in `rects` on a `height`-tall strip: 1 px rows
+/// at x = 2 across `w − 4`, inside the 3 px margins.
+fn tab_hatch_rows(rects: &[(f32, f32, f32, f32, greendesk::Tone)], height: f32) -> Vec<f32> {
+    let black = greendesk::Tone::Raw(greendesk::BLACK);
+    rects
+        .iter()
+        .filter(|&&(x, y, width, row, ink)| {
+            x == greendesk::HATCH_LEAD
+                && width == greendesk::TAB.width - 2. * greendesk::HATCH_LEAD
+                && row == 1.
+                && ink == black
+                && (greendesk::TAB_HATCH_TOP..height - greendesk::TAB_HATCH_TOP).contains(&y)
+        })
+        .map(|&(_, y, ..)| y)
+        .collect()
+}
+
+#[test]
+fn the_folded_tab_boxes_follow_the_grown_tab_height() {
+    // The shared measure grows the folded tab taller than its 32 px Atlas strip
+    // when the body line does: 36 px at the 14 px body and 56 px at 200% text
+    // (AX-02). The object box and the trailing gadget centre on the actual
+    // height, the gadget's inner edge drops 8 below its own top, and the hatch
+    // and clearing fill the inner band between the 3 px margins.
+    assert_eq!(greendesk::tab_inner_height(36.), 30.);
+    assert_eq!(greendesk::tab_inner_height(56.), 50.);
+    assert_eq!(greendesk::tab_mark_box(36.), (8., 5., 26., 26.));
+    assert_eq!(greendesk::tab_mark_box(56.), (8., 15., 26., 26.));
+    assert_eq!(greendesk::tab_gadget_box(148., 36.), (119., 4., 21., 28.));
+    assert_eq!(greendesk::tab_gadget_box(148., 56.), (119., 14., 21., 28.));
+    assert_eq!(greendesk::tab_clear_box(148., 36.), (38., 3., 81., 30.));
+    assert_eq!(greendesk::tab_clear_box(148., 56.), (38., 3., 81., 50.));
+    // At 56 px the clearing spans y = 3..53, which holds the 40 px shared line
+    // the painter centres at y = 8..48, and the object box sits at 15..41.
+    let (_, clear_top, _, clear_height) = greendesk::tab_clear_box(148., 56.);
+    assert!(clear_top <= 8. && clear_top + clear_height >= 48.);
+}
+
+#[test]
+fn the_folded_strip_draws_the_grown_height_and_the_atlas_inner_edge() {
+    // The strip at 56 px draws the taller hatch, the centred object box, the
+    // taller clearing and the centred gadget with its inner edge carried down.
+    let rects = rect_list(&greendesk::tab_shapes(greendesk::TAB.width, 56.));
+    let black = greendesk::Tone::Raw(greendesk::BLACK);
+    let paper = greendesk::Tone::Raw(greendesk::PAPER);
+    let hatch = tab_hatch_rows(&rects, 56.);
+    assert_eq!(hatch.len(), 25, "25 hatch rows on the 56 px tab: {hatch:?}");
+    assert_eq!(hatch[0], 3.);
+    assert_eq!(hatch[24], 51.);
+    assert!(has_rect(&rects, (8., 15., 26., 26., paper)));
+    assert!(has_rect(&rects, (8., 15., 26., 1., black)));
+    assert!(has_rect(&rects, (8., 40., 26., 1., black)));
+    assert!(has_rect(&rects, (38., 3., 81., 50., paper)));
+    assert!(has_rect(&rects, (119., 14., 21., 28., paper)));
+    assert!(has_rect(&rects, (119., 14., 21., 1., black)));
+    assert!(has_rect(&rects, (119., 41., 21., 1., black)));
+    // The inner edge is 8 below the gadget's top, never the gadget's top plus
+    // the Atlas mini's absolute 10: 22 on the 56 px tab and 12 on the 36 px
+    // one, where the gadget sits at 4.
+    assert!(has_rect(&rects, (124., 22., 11., 2., black)));
+    assert!(has_rect(&rects, (124., 22., 2., 11., black)));
+    let grown = rect_list(&greendesk::tab_shapes(greendesk::TAB.width, 36.));
+    assert!(has_rect(&grown, (124., 12., 11., 2., black)));
+    assert!(has_rect(&grown, (124., 12., 2., 11., black)));
+    // The 32 px strip is the Atlas mini: its inner edge sits at the branch's
+    // absolute `edge(x + 5, 10, 11, 11, Z, 2)`, y = 10, not 12.
+    let atlas = rect_list(&greendesk::tab_shapes(
+        greendesk::TAB.width,
+        greendesk::TAB.height,
+    ));
+    assert!(has_rect(&atlas, (124., 10., 11., 2., black)));
+    assert!(has_rect(&atlas, (124., 10., 2., 11., black)));
+    assert!(!has_rect(&atlas, (124., 12., 11., 2., black)));
 }
 
 #[test]
@@ -453,7 +547,8 @@ fn the_folded_strip_pins_its_window_hatch_box_clearing_and_gadget() {
         (38., 3., 81., 26., greendesk::Tone::Raw(greendesk::PAPER))
     ));
     // The trailing gadget `rect(119, 2, 21, 28, L)` at the trailing inset with
-    // its 1 px edge and its 11 × 11 inner edge at (124, 12).
+    // its 1 px edge and its 11 × 11 inner edge at the Atlas mini's absolute
+    // `edge(x + 5, 10, 11, 11, Z, 2)` — y = 10, not the gadget's top plus 10.
     assert!(has_rect(
         &rects,
         (119., 2., 21., 28., greendesk::Tone::Raw(greendesk::PAPER))
@@ -468,12 +563,19 @@ fn the_folded_strip_pins_its_window_hatch_box_clearing_and_gadget() {
     ));
     assert!(has_rect(
         &rects,
-        (124., 12., 11., 2., greendesk::Tone::Raw(greendesk::BLACK))
+        (124., 10., 11., 2., greendesk::Tone::Raw(greendesk::BLACK))
     ));
     assert!(has_rect(
         &rects,
-        (124., 12., 2., 11., greendesk::Tone::Raw(greendesk::BLACK))
+        (124., 10., 2., 11., greendesk::Tone::Raw(greendesk::BLACK))
     ));
+    assert!(
+        !has_rect(
+            &rects,
+            (124., 12., 11., 2., greendesk::Tone::Raw(greendesk::BLACK))
+        ),
+        "the inner edge takes the branch's absolute y = 10"
+    );
     // A squeezed tab draws no gadget layer.
     let narrow = greendesk::tab_shapes(130., greendesk::TAB.height);
     let narrow_rects = rect_list(&narrow);
@@ -501,9 +603,22 @@ fn the_folded_strip_pins_its_window_hatch_box_clearing_and_gadget() {
 fn the_art_boxes_pin_the_plate_and_the_tab_box() {
     let rect = Rect::new(100., 50., 361., 108.);
     assert_eq!(greendesk::art_box(rect), Rect::new(101., 51., 359., 106.));
+    // The folded tab's object box centres on the tab's actual height, as
+    // Ready's and Border Load's do: 3 at the 32 px strip, 5 at 36 and 15 at 56.
+    let strip = Rect::new(100., 50., 148., 32.);
     assert_eq!(
-        greendesk::tab_box(rect, greendesk::TAB),
+        greendesk::tab_box(strip, greendesk::TAB),
         Rect::new(108., 53., 26., 26.)
+    );
+    let body = Rect::new(100., 50., 148., 36.);
+    assert_eq!(
+        greendesk::tab_box(body, greendesk::TAB),
+        Rect::new(108., 55., 26., 26.)
+    );
+    let big = Rect::new(100., 50., 148., 56.);
+    assert_eq!(
+        greendesk::tab_box(big, greendesk::TAB),
+        Rect::new(108., 65., 26., 26.)
     );
 }
 

@@ -547,3 +547,57 @@ fn the_greendesk_bands_pin_their_pixel_faces_and_growth() {
         (85., 78., 246., 14.)
     );
 }
+
+#[test]
+fn a_long_ordinal_falls_back_from_the_disks_pixel_line() {
+    // The `DISK ` line's room is the 246 units between x = 85 and the divider at
+    // x = 331. At the standard body an ordinal of up to fifteen characters
+    // (`#` and fourteen digits) still fits as pixel cells; at 200% text the
+    // scaled cells run out after five (`#` and four digits), so a longer ordinal
+    // keeps the lead and draws natively instead of overrunning the stippled
+    // track.
+    let big = TEXT_SIZE * 2.;
+    assert!(greendesk::disk_line_bitmap_supports("#12345"));
+    assert!(greendesk::disk_line_bitmap_supports("#12345678901234"));
+    assert!(greendesk::disk_line_bitmap_fits(
+        "#12345678901234",
+        TEXT_SIZE
+    ));
+    assert!(!greendesk::disk_line_bitmap_fits(
+        "#123456789012345",
+        TEXT_SIZE
+    ));
+    assert!(greendesk::disk_line_bitmap_fits("#1234", big));
+    assert!(!greendesk::disk_line_bitmap_fits("#12345", big));
+    // The fallback keeps the Atlas lead at x = 85 and the 246-unit room on the
+    // line's computed top, one grown body line tall.
+    let (left, top, width, height) = greendesk::disk_line_box("#12345", big);
+    assert_eq!((left, top, width), (85., 120., 260.));
+    assert_eq!(height, 28.);
+    assert!(width > greendesk::DISK_MAX_WIDTH);
+    assert_eq!(
+        greendesk::disk_line_fallback_box(big),
+        (85., 120., 246., 28.)
+    );
+    // An identity with a wide ordinal keeps it whole at 200% text: the ordinal
+    // is never elided, and the fallback's room stops clear of the divider.
+    let wide = commit(FIRST, PROJECT, HOST, Some(123_456), Some("KJ"))
+        .at_treatment(Treatment::new(greendesk::TREATMENT).unwrap());
+    let inputs = Inputs {
+        advance: &advance,
+        obstacles: &[],
+        rtl: false,
+        start: Density::Expanded,
+        text_size: big,
+        usable: Rect::new(0., 0., 1200., 720.),
+    };
+    let grown = place(&wide, &inputs).expect("the grown plate fits a 1200 × 720 pane");
+    assert_eq!(text(&grown.display, Role::Ordinal), Some("#123456"));
+    assert!(!greendesk::disk_line_bitmap_fits("#123456", big));
+    let (left, _, width, _) = greendesk::disk_line_fallback_box(big);
+    assert_eq!(left + width, greendesk::DIVIDER_LEFT);
+    // The standard body still draws the same seven-character ordinal as pixels.
+    let standard = placed(&wide, Density::Expanded);
+    assert_eq!(text(&standard.display, Role::Ordinal), Some("#123456"));
+    assert!(greendesk::disk_line_bitmap_fits("#123456", TEXT_SIZE));
+}

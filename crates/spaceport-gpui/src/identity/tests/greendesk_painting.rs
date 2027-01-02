@@ -378,7 +378,16 @@ fn greendesk_draws_the_folded_tab_with_the_object_box_and_gadget(cx: &mut TestAp
     assert!(close(mark.size.width, 26.));
     assert!(close(mark.size.height, 26.));
     assert!(close(mark.left(), placed.rect.left + greendesk::TAB.inset));
-    assert!(close(mark.top(), placed.rect.top + greendesk::TAB_MARK_TOP));
+    // The shared measure grows the tab to 36 px for the 14 px body line, and
+    // the object box centres on the actual height as Ready's and Border Load's
+    // do: (36 − 26) / 2 = 5.
+    assert!((placed.rect.height() - 36.).abs() < 0.01);
+    assert!(close(mark.top(), placed.rect.top + 5.));
+    assert_eq!(
+        greendesk::tab_box(placed.rect, greendesk::TAB),
+        placed.mask,
+        "the art box is the centred object box the measure step returned"
+    );
     let icon = cx
         .debug_bounds("identity-greendesk-icon")
         .expect("the folded tab draws its object");
@@ -413,7 +422,8 @@ fn greendesk_draws_the_folded_line_after_the_reserved_gadget(cx: &mut TestAppCon
     let (cx, placed, plate) =
         draw_greendesk(cx, identity(), Density::Tab, BODY, ColorMode::Full, false);
     check_plate(plate, &placed);
-    let (gadget_x, _, gadget_w, _) = greendesk::tab_gadget_box(placed.rect.width());
+    let (gadget_x, _, gadget_w, _) =
+        greendesk::tab_gadget_box(placed.rect.width(), placed.rect.height());
     let (line_x, line_w) = greendesk::tab_column_box(placed.rect.width());
     assert!(line_w > 0.);
     let gadget_left = placed.rect.left + gadget_x;
@@ -459,7 +469,7 @@ fn a_squeezed_folded_tab_drops_the_greendesk_gadget_and_keeps_its_line(cx: &mut 
     assert!(cx.debug_bounds("identity-greendesk-icon").is_some());
     // The line takes the room the gadget would have held: its column runs past
     // the gadget's reserved left edge.
-    let (gadget_x, ..) = greendesk::tab_gadget_box(placed.rect.width());
+    let (gadget_x, ..) = greendesk::tab_gadget_box(placed.rect.width(), placed.rect.height());
     let gadget_left = placed.rect.left + gadget_x;
     let (line_x, line_w) = greendesk::tab_column_box(placed.rect.width());
     assert!(line_w > 0.);
@@ -483,6 +493,113 @@ fn a_squeezed_folded_tab_drops_the_greendesk_gadget_and_keeps_its_line(cx: &mut 
             part.role
         );
     }
+}
+
+/// At 200% text the shared measure grows the folded tab to 56 px; the object
+/// box, the trailing gadget and its inner edge centre on the grown height and
+/// the clearing spans the inner band, so the 40 px shared line always stands on
+/// pale paper (AX-02).
+#[gpui::test]
+fn greendesk_grows_its_folded_tab_art_with_the_body_line(cx: &mut TestAppContext) {
+    let big = BODY * 2.;
+    let (cx, placed, plate) =
+        draw_greendesk(cx, identity(), Density::Tab, big, ColorMode::Full, false);
+    check_plate(plate, &placed);
+    assert_eq!(placed.rect.height(), 56.);
+    assert!(placed.rect.height() > greendesk::TAB.height);
+    // The object box centres on the 56 px tab: (56 − 26) / 2 = 15, and the
+    // measure step's mask is that same box.
+    assert_eq!(placed.mask, greendesk::tab_box(placed.rect, greendesk::TAB));
+    let mark = cx
+        .debug_bounds("identity-mark")
+        .expect("the grown tab draws its object box");
+    assert!(close(mark.size.height, 26.));
+    assert!(close(mark.top(), placed.rect.top + 15.));
+    assert!(close(mark.left(), placed.rect.left + greendesk::TAB.inset));
+    let icon = cx
+        .debug_bounds("identity-greendesk-icon")
+        .expect("the grown tab draws its object");
+    assert!(close(icon.top(), f32::from(mark.top())));
+    assert!(close(icon.size.height, 26.));
+    // The clearing spans the inner band from y = 3 to y = 53, which holds every
+    // part of the shared line the painter centres on the 56 px tab.
+    let (clear_left, clear_top, clear_width, clear_height) =
+        greendesk::tab_clear_box(placed.rect.width(), placed.rect.height());
+    assert!((clear_left - greendesk::TAB_TITLE_LEAD).abs() < 0.01);
+    assert!((clear_top - greendesk::TAB_HATCH_TOP).abs() < 0.01);
+    assert!((clear_height - 50.).abs() < 0.01);
+    let clear_bottom = placed.rect.top + clear_top + clear_height;
+    assert!(clear_bottom <= placed.rect.bottom - greendesk::TAB_HATCH_TOP + 0.01);
+    let clear_right = placed.rect.left + clear_left + clear_width;
+    let mut drawn_parts = 0;
+    for part in &placed.display.line {
+        let drawn = cx
+            .debug_bounds(selector(part.role))
+            .unwrap_or_else(|| panic!("{} is not drawn", selector(part.role)));
+        drawn_parts += 1;
+        assert!(
+            f32::from(drawn.top()) >= placed.rect.top + clear_top - 0.5,
+            "{:?} rose above the clearing: {drawn:?}",
+            part.role
+        );
+        assert!(
+            f32::from(drawn.bottom()) <= clear_bottom + 0.5,
+            "{:?} fell below the clearing: {drawn:?}",
+            part.role
+        );
+        assert!(
+            f32::from(drawn.right()) <= clear_right + 1.5,
+            "{:?} crossed the title column: {drawn:?}",
+            part.role
+        );
+    }
+    assert!(drawn_parts >= 2, "the grown tab still draws its line");
+    // The trailing gadget and its inner edge centre on the grown height too.
+    let strip = cx
+        .debug_bounds("identity-greendesk-tab")
+        .expect("the grown tab draws its strip");
+    assert!(close(strip.size.height, placed.rect.height() - 2.));
+    let (_, gadget_top, _, gadget_height) =
+        greendesk::tab_gadget_box(placed.rect.width(), placed.rect.height());
+    assert!((gadget_top - 14.).abs() < 0.01);
+    assert!((gadget_height - 28.).abs() < 0.01);
+    let shapes = greendesk::tab_shapes(placed.rect.width(), placed.rect.height());
+    let black = greendesk::Tone::Raw(greendesk::BLACK);
+    let rects: Vec<(f32, f32, f32, f32, greendesk::Tone)> = shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            greendesk::Shape::Rect {
+                x,
+                y,
+                width,
+                height,
+                ink,
+            } => Some((*x, *y, *width, *height, *ink)),
+            _ => None,
+        })
+        .collect();
+    let has = |want: (f32, f32, f32, f32, greendesk::Tone)| {
+        rects.iter().any(|&(x, y, width, height, ink)| {
+            (x - want.0).abs() < 0.01
+                && (y - want.1).abs() < 0.01
+                && (width - want.2).abs() < 0.01
+                && (height - want.3).abs() < 0.01
+                && ink == want.4
+        })
+    };
+    let gadget_x = placed.rect.width() - greendesk::TAB.inset - greendesk::GADGET_WIDTH;
+    assert!(has((
+        gadget_x,
+        14.,
+        21.,
+        28.,
+        greendesk::Tone::Raw(greendesk::PAPER)
+    )));
+    // The inner edge takes the 8-unit drop below the gadget's top: 14 + 8 = 22.
+    assert!(has((gadget_x + 5., 22., 11., 2., black)));
+    assert!(has((gadget_x + 5., 22., 2., 11., black)));
+    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(asked, 0, "the grown tab asks for no frame");
 }
 
 #[gpui::test]
@@ -669,6 +786,54 @@ fn greendesk_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundr
         .expect("the grown plate draws its window canvas");
     assert!(close(canvas.left(), placed.mask.left));
     assert!(close(canvas.size.height, placed.mask.height()));
+}
+
+/// The `DISK ` line's pixel cells run out at 200% text for a long ordinal: the
+/// line keeps its Atlas lead at x = 85 and draws in the configured mono face in
+/// the 246-unit fallback box, never reaching the divider at x = 331.
+#[gpui::test]
+fn greendesk_falls_back_to_the_native_disk_line_for_a_wide_ordinal_at_two_hundred_percent_text(
+    cx: &mut TestAppContext,
+) {
+    let big = BODY * 2.;
+    let identity = commit(
+        FIRST,
+        "Sidebar rewrite",
+        "tinyboi",
+        Some(123_456),
+        Some("KJ"),
+    )
+    .at_treatment(Treatment::new(greendesk::TREATMENT).unwrap());
+    let (cx, placed, plate) =
+        draw_greendesk(cx, identity, Density::Expanded, big, ColorMode::Full, false);
+    check_plate(plate, &placed);
+    let ordinal = placed
+        .display
+        .line
+        .iter()
+        .find(|part| part.role == Role::Ordinal)
+        .expect("the wide ordinal is kept whole");
+    assert_eq!(ordinal.text, "#123456");
+    assert!(!greendesk::disk_line_bitmap_fits(&ordinal.text, big));
+    let drawn = cx
+        .debug_bounds(selector(Role::Ordinal))
+        .expect("the grown plate draws its DISK line");
+    let (left, top, width, height) = greendesk::disk_line_fallback_box(big);
+    assert!(close(drawn.left(), placed.rect.left + left));
+    assert!(close(drawn.top(), placed.rect.top + top));
+    assert!(
+        close(drawn.size.width, width),
+        "the native fallback fills its 246-unit room: {:?}",
+        drawn.size.width
+    );
+    assert!(close(drawn.size.height, height));
+    assert!(
+        f32::from(drawn.right()) <= placed.rect.left + greendesk::DIVIDER_LEFT,
+        "the fallback line reaches the divider: {drawn:?}"
+    );
+    // The host and project are still drawn beside it.
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds(selector(Role::Host)).is_some());
 }
 
 /// During the reveal/fold travel the handoff cuts the badge to the moving clip
