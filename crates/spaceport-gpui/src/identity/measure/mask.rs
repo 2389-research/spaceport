@@ -33,9 +33,10 @@ use super::*;
 /// 26 px flower box, Fair Isle's knitted plate and its tab's 26 px canvas box,
 /// Inspector's 345 × 98 plate and 25 × 26 tile box, Border Load's 366 × 104
 /// plate inside its 1 px outline and 26 px pet box, Green Desk's 361 × 108
-/// plate inside its 1 px outline and 26 px object box, or Filer's 377 × 103
-/// plate inside its 1 px outline and 23 × 28 object bevel, which stay on the
-/// physical left in every locale (PRD §27–§55, §71–§74).
+/// plate inside its 1 px outline and 26 px object box, Filer's 377 × 103 plate
+/// inside its 1 px outline and 23 × 28 object bevel, or One Bit's 327 × 96 plate
+/// inside its 1 px outline and 23 × 20 title well, which stay on the physical
+/// left in every locale (PRD §27–§55, §71–§75).
 pub(super) fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let mask = mask_of(&display, metrics, rect, text_size);
     Placement {
@@ -137,6 +138,8 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::GreenDesk, Density::Tab) => greendesk::tab_box(rect, metrics),
         (Style::Filer, Density::Expanded) => filer::art_box(rect),
         (Style::Filer, Density::Tab) => filer::tab_box(rect, metrics),
+        (Style::OneBit, Density::Expanded) => onebit::art_box(rect),
+        (Style::OneBit, Density::Tab) => onebit::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),

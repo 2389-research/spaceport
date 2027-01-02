@@ -768,5 +768,6 @@ fn windowshade_is_style_thirty_six_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
     assert_eq!(Style::of(Treatment::new(48).unwrap()), Style::GreenDesk);
     assert_eq!(Style::of(Treatment::new(49).unwrap()), Style::Filer);
+    assert_eq!(Style::of(Treatment::new(50).unwrap()), Style::OneBit);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

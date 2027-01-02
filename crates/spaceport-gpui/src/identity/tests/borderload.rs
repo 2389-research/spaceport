@@ -973,12 +973,14 @@ fn the_primitive_bound_covers_every_plate() {
 #[test]
 fn borderload_is_style_forty_seven_and_pins_the_sibling_fallbacks() {
     // Treatment 47 is Border Load; 46 is Ready, 45 is still Callsign until its
-    // study lands, 48 is Green Desk, 49 is Filer, and 36 is WindowShade.
+    // study lands, 48 is Green Desk, 49 is Filer, 50 is One Bit, and 36 is
+    // WindowShade.
     assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::new(45).unwrap()), Style::Callsign);
     assert_eq!(Style::of(Treatment::new(48).unwrap()), Style::GreenDesk);
     assert_eq!(Style::of(Treatment::new(49).unwrap()), Style::Filer);
+    assert_eq!(Style::of(Treatment::new(50).unwrap()), Style::OneBit);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }
