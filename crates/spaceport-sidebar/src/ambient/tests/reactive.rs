@@ -184,8 +184,13 @@ fn the_weather_shows_each_change_on_the_system_it_added() {
 }
 
 #[test]
-fn far_reach_stays_inside_the_budget_with_everything_at_once() {
-    stays_inside_the_budget(family(|study| matches!(study, Study::FarReach(_))));
+fn far_reach_first_half_stays_inside_the_budget_with_everything_at_once() {
+    stays_inside_the_budget(family(|study| matches!(study, Study::FarReach(0..10))));
+}
+
+#[test]
+fn far_reach_second_half_stays_inside_the_budget_with_everything_at_once() {
+    stays_inside_the_budget(family(|study| matches!(study, Study::FarReach(10..))));
 }
 
 #[test]
@@ -211,8 +216,13 @@ fn the_duty_cycle_and_the_weather_stay_inside_the_budget_with_everything_at_once
 }
 
 #[test]
-fn the_exo_array_stays_inside_the_budget_with_everything_at_once() {
-    stays_inside_the_budget(family(|study| matches!(study, Study::Exo(_))));
+fn the_exo_array_first_half_stays_inside_the_budget_with_everything_at_once() {
+    stays_inside_the_budget(family(|study| matches!(study, Study::Exo(0..8))));
+}
+
+#[test]
+fn the_exo_array_second_half_stays_inside_the_budget_with_everything_at_once() {
+    stays_inside_the_budget(family(|study| matches!(study, Study::Exo(8..))));
 }
 
 /// A strained figure is a loop still: the frame it ends on is the one it began
@@ -251,6 +261,11 @@ fn a_strained_figure_closes_its_loop() {
 }
 
 fn stays_inside_the_budget(styles: impl Iterator<Item = Ambient>) {
+    let cases = [
+        (13, under(13, 1., turn(Some(AgentStatus::Working), 0.7))),
+        (40, under(40, 1., turn(Some(AgentStatus::Working), 0.7))),
+        (40, under(40, 1., turn(Some(AgentStatus::Working), 90_000.))),
+    ];
     let mut over = Vec::new();
     for style in styles {
         let scene = study::scene(style).unwrap();
@@ -261,7 +276,7 @@ fn stays_inside_the_budget(styles: impl Iterator<Item = Ambient>) {
             (380., 720., 3_000),
             (900., 900., 6_000),
         ] {
-            for (count, age) in [(13, 0.7), (40, 0.7), (40, 90_000.)] {
+            for (count, fleet) in &cases {
                 let peak = |fleet: &Fleet| {
                     (0..24)
                         .map(|n| study::frame(scene, w, h, n as f32 / 2., &[], fleet))
@@ -269,9 +284,9 @@ fn stays_inside_the_budget(styles: impl Iterator<Item = Ambient>) {
                         .max()
                         .unwrap()
                 };
-                let full = peak(&under(count, 1., turn(Some(AgentStatus::Working), age)));
+                let full = peak(fleet);
                 if full > most {
-                    let calm = peak(&agents(count));
+                    let calm = peak(&agents(*count));
                     over.push(format!(
                         "{style:?} {w}x{h}, {count} agents: {full}, {calm} calm"
                     ));
