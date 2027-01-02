@@ -278,6 +278,12 @@
 //!   the centred project, oversized host and fitted ordinal; its folded tab is
 //!   a 25 × 26 tile bevel with a close box and a title column capped at 123
 //!   units.
+//! - [`ready`] is treatment 46's drawing (PRD §71, Atlas `vintageArt` `i = 10`):
+//!   a 355 × 110 px Commodore 64 BASIC plate with a light surround, a dark
+//!   screen, a centred title inside asterisks, the 8 × 8 PET glyph from the
+//!   Atlas figures or ROM rows, the oversized host, the `TAB ` line, the `READY.`
+//!   prompt and its blinking block cursor; its folded tab is the 26 px pet box
+//!   and the shared line over the dark inset strip.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -438,6 +444,9 @@ pub(crate) mod punchcard;
 /// Treatment 35's Raster Rush: the dyed sunset, striped sun, seeded star field,
 /// ridge, perspective grid, sheared chrome host and folded sun (#1999).
 pub(crate) mod rasterrush;
+/// Treatment 46's Ready: the Commodore 64 BASIC screen, PET glyph, pixel
+/// lettering, blinking block cursor and folded strip (#2058).
+pub(crate) mod ready;
 /// Treatment 08's relief: the nested-contour map, its fade and the survey
 /// ring (#1840).
 pub(crate) mod relief;

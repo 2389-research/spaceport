@@ -65,6 +65,7 @@ use super::primary;
 use super::professional;
 use super::punchcard;
 use super::rasterrush;
+use super::ready;
 use super::relief;
 use super::rosewindow;
 use super::silk;
@@ -411,6 +412,33 @@ fn fit_project(display: &mut Display, style: Style, project_room: f32, inputs: &
             Role::Project,
             project_size,
         )
+    } else if style == Style::Ready {
+        // Ready sets the title in its Atlas pixel face where the decorated run
+        // is in the glyph table; the run's advance is then whole pixel cells,
+        // as Sprite measures its bitmap project.
+        let ready_advance = |role: Role, text: &str, at: f32| -> f32 {
+            if role == Role::Project
+                && let Some(width) = ready::title_project_advance(text, at)
+            {
+                return width;
+            }
+            (inputs.advance)(role, text, at)
+        };
+        let ready_inputs = Inputs {
+            advance: &ready_advance,
+            obstacles: inputs.obstacles,
+            rtl: inputs.rtl,
+            start: inputs.start,
+            text_size: inputs.text_size,
+            usable: inputs.usable,
+        };
+        elide(
+            project,
+            project_room,
+            &ready_inputs,
+            Role::Project,
+            project_size,
+        )
     } else {
         elide(project, project_room, inputs, Role::Project, project_size)
     };
@@ -454,7 +482,35 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         _ => room,
     };
     if let Some((size, host_room)) = oversized_host(style, inputs, room) {
-        if !fit_oversized_host(&mut display, inputs, size, host_room) {
+        if style == Style::Ready {
+            // The host draws in the Atlas pixel face where its uppercased run
+            // is in the table, so the fit measures whole pixel cells too; a
+            // native fallback carries the bidi isolate pair the shared list
+            // wraps a host in, which only `shaped()` counts.
+            let overhead = isolate_overhead(Role::Host, inputs, size);
+            let ready_advance = |role: Role, text: &str, at: f32| -> f32 {
+                if role == Role::Host {
+                    if let Some(width) = ready::host_bitmap_advance(text, at / ready::HOST_SCALE) {
+                        return width;
+                    }
+                    let width = (inputs.advance)(role, text, at);
+                    let wrapped = text.starts_with('\u{2068}') && text.ends_with('\u{2069}');
+                    return if wrapped { width } else { width + overhead };
+                }
+                (inputs.advance)(role, text, at)
+            };
+            let ready_inputs = Inputs {
+                advance: &ready_advance,
+                obstacles: inputs.obstacles,
+                rtl: inputs.rtl,
+                start: inputs.start,
+                text_size: inputs.text_size,
+                usable: inputs.usable,
+            };
+            if !fit_oversized_host(&mut display, &ready_inputs, size, host_room) {
+                return None;
+            }
+        } else if !fit_oversized_host(&mut display, inputs, size, host_room) {
             return None;
         }
     } else if style == Style::CutPaste {
@@ -558,7 +614,8 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// Professional grows its title rail, white document and status rail with the
 /// title, host and body lines they carry (AX-02). Inspector measures its 15/13
 /// project, 28/13 host and 22/13 ordinal lines so its recess, white host plate
-/// and 98 px plate grow with them (AX-02).
+/// and 98 px plate grow with them (AX-02). Ready grows its dark screen, title,
+/// pet and host band and READY band with the pixel lines they carry (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if style == Style::Confetti {
@@ -596,6 +653,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     }
     if style == Style::Inspector {
         return inspector::plate_height(text_size);
+    }
+    if style == Style::Ready {
+        return ready::plate_height(text_size);
     }
     if style == Style::Afterimage {
         return oversized_height(style, afterimage::host_size(text_size), text_size);
@@ -795,6 +855,8 @@ fn mask_of(display: &Display, metrics: Metrics, rect: Rect, text_size: f32) -> R
         (Style::Workplace, Density::Tab) => workplace::tab_box(rect, metrics),
         (Style::Inspector, Density::Expanded) => inspector::art_box(rect),
         (Style::Inspector, Density::Tab) => inspector::tab_box(rect, metrics),
+        (Style::Ready, Density::Expanded) => ready::art_box(rect),
+        (Style::Ready, Density::Tab) => ready::tab_box(rect, metrics),
         (Style::International, Density::Expanded) => international::art_box(rect),
         (Style::International, Density::Tab) => international::tab_box(rect, metrics),
         (Style::Bower, Density::Expanded) => bower::art_box(rect),

@@ -40,6 +40,7 @@ mod pinstripe;
 mod primary;
 mod professional;
 mod rasterrush;
+mod ready;
 mod rosewindow;
 mod sprite;
 mod support;

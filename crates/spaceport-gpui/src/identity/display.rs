@@ -15,8 +15,8 @@
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
 //! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace,
 //! Raster Rush, WindowShade, Workbench, Tracker, Pinstripe, Professional,
-//! Workplace, Photon and Inspector differ in geometry and art (PRD §26–§55,
-//! §57–§58, §60–§61, §64–§66, §68, D4.42) and
+//! Workplace, Photon, Inspector and Ready differ in geometry and art (PRD §26–§55,
+//! §57–§58, §60–§61, §64–§66, §68, §71, D4.42) and
 //! state the same facts in the same order, so the list a painter draws is
 //! composed here once.
 //!
@@ -61,6 +61,7 @@ use super::primary;
 use super::professional;
 use super::punchcard;
 use super::rasterrush;
+use super::ready;
 use super::relief;
 use super::rosewindow;
 use super::silk;
@@ -167,8 +168,8 @@ impl Density {
 /// 24 Patchbay, 25 Phase Portrait, 26 Herbarium, 27 Breakwater, 28 Bower,
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
 /// 35 Raster Rush, 36 WindowShade, 38 Workbench, 39 Tracker, 40 Pinstripe,
-/// 41 Professional, 42 Workplace, 43 Photon, 44 Inspector, and Callsign for 01 or any
-/// treatment this build does not draw.
+/// 41 Professional, 42 Workplace, 43 Photon, 44 Inspector, 46 Ready, and Callsign
+/// for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -326,6 +327,11 @@ pub(crate) enum Style {
     /// application tile, desktop icon, close box, right recess, white host
     /// plate, stepping status light and folded tile strip.
     Inspector,
+    /// Treatment 46, Ready: the Commodore 64 BASIC plate with its light
+    /// surround, dark screen, asterisked title, PET glyph, oversized host,
+    /// `TAB ` line, READY prompt and blinking cursor, and the folded tab's pet
+    /// and shared line.
+    Ready,
 }
 
 impl Style {
@@ -339,8 +345,8 @@ impl Style {
     /// Gold Seam for 29, Fair Isle for 30, Cut & Paste for 32, Palace for 33,
     /// Raster Rush for 35, WindowShade for 36, Workbench for 38, Tracker for 39,
     /// Pinstripe for 40, Professional for 41, Workplace for 42, Photon for 43,
-    /// Inspector for 44, and Callsign
-    /// for every other treatment (PRD EN-03).
+    /// Inspector for 44, Ready for 46, and Callsign for every other treatment
+    /// (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -385,6 +391,7 @@ impl Style {
             workplace::TREATMENT => Self::Workplace,
             photon::TREATMENT => Self::Photon,
             inspector::TREATMENT => Self::Inspector,
+            ready::TREATMENT => Self::Ready,
             _ => Self::Callsign,
         }
     }
@@ -444,6 +451,7 @@ impl Style {
             Self::Workplace => Self::pick(density, workplace::EXPANDED, workplace::TAB),
             Self::Photon => Self::pick(density, photon::EXPANDED, photon::TAB),
             Self::Inspector => Self::pick(density, inspector::EXPANDED, inspector::TAB),
+            Self::Ready => Self::pick(density, ready::EXPANDED, ready::TAB),
         }
     }
 
@@ -488,7 +496,9 @@ impl Style {
     /// line), Photon draws it at 1.0769× the body (Atlas `txt(project, 14, 17,
     /// 14, L, 'UI', 700, 260)` against its 13 px console line), Inspector draws
     /// it at 1.1538× the body (Atlas `ctr(project, …, 15, 'UI', …)` against its
-    /// 13 px folded line), and Callsign draws it at the body size.
+    /// 13 px folded line), Ready draws it at the body size (Atlas
+    /// `pix('****  ' + prj + '  ****', …, 2, b, 2, 0, …)` at the 14 px line),
+    /// and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -534,6 +544,7 @@ impl Style {
             Self::Workplace => text_size * workplace::PROJECT_SCALE,
             Self::Photon => text_size * photon::PROJECT_SCALE,
             Self::Inspector => text_size * inspector::PROJECT_SCALE,
+            Self::Ready => text_size * ready::PROJECT_SCALE,
         }
     }
 
@@ -545,7 +556,7 @@ impl Style {
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Isle, Cut & Paste, Palace, Raster Rush, WindowShade, Pinstripe,
-    /// Professional, Workplace and Inspector.
+    /// Professional, Workplace, Inspector and Ready.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -589,7 +600,8 @@ impl Style {
             | Self::Professional
             | Self::Workplace
             | Self::Photon
-            | Self::Inspector => 0.,
+            | Self::Inspector
+            | Self::Ready => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -630,7 +642,8 @@ impl Style {
     /// 31, 20, 15, …)`), Workplace's 32 px title lead of its 250-unit project
     /// column, Photon's 14 px project lead (Atlas `txt(project, 14, 17, …)`) or
     /// Inspector's 130 px lead of its 180-unit centred project column at
-    /// x = 220.
+    /// x = 220, or Ready's 12 px screen-inset title lead of its 331-unit
+    /// centred title column.
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -675,6 +688,7 @@ impl Style {
             Self::Workplace => workplace::TEXT_LEAD,
             Self::Photon => photon::TEXT_LEAD,
             Self::Inspector => inspector::TEXT_LEAD,
+            Self::Ready => ready::TEXT_LEAD,
         }
     }
 
@@ -709,7 +723,8 @@ impl Style {
     /// beside its 273-unit title column, Workplace's 88 px trailing margin
     /// beside its 250-unit project column, Photon's 100 px trailing margin past
     /// its 260-unit project column or Inspector's 35 px trailing margin beside
-    /// its centred 180-unit project column.
+    /// its centred 180-unit project column, or Ready's 12 px trailing screen
+    /// inset beside its centred title column.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -756,6 +771,7 @@ impl Style {
             Self::Workplace => workplace::TEXT_TRAIL,
             Self::Photon => photon::TEXT_TRAIL,
             Self::Inspector => inspector::TEXT_TRAIL,
+            Self::Ready => ready::TEXT_TRAIL,
         }
     }
 
@@ -769,8 +785,9 @@ impl Style {
     /// 10 px sheet pad, Pinstripe's 16 px host pad, Workbench's 17 px lead
     /// above its host column, Tracker's 17 px document pad, Professional's 5 px
     /// document pad, Workplace's 10 px paper pad, Photon's 10 px host-field pad
-    /// and Inspector's 8 px host pad, whose insets are their text leads
-    /// (PRD §28–§55, §57–§58, §60–§61, §63–§66, §68, D4.42).
+    /// and Inspector's 8 px host pad, Ready's 9 px screen inset, whose insets
+    /// are their text leads (PRD §28–§55, §57–§58, §60–§61, §63–§66, §68, §71,
+    /// D4.42).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -815,6 +832,7 @@ impl Style {
             Self::Workplace => workplace::V_PAD,
             Self::Photon => photon::V_PAD,
             Self::Inspector => inspector::HOST_PAD,
+            Self::Ready => ready::V_PAD,
         }
     }
 }

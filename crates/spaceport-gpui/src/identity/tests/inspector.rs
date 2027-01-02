@@ -749,11 +749,11 @@ fn the_primitive_bound_covers_every_plate() {
 #[test]
 fn inspector_is_style_forty_four_and_pins_the_sibling_fallbacks() {
     // Treatment 44 is Inspector; 36 is WindowShade, 43 is Photon, 45 is
-    // Callsign until its study lands, and 46 keeps Callsign.
+    // Callsign until its study lands, and 46 is Ready.
     assert_eq!(Style::of(Treatment::new(44).unwrap()), Style::Inspector);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(43).unwrap()), Style::Photon);
     assert_eq!(Style::of(Treatment::new(45).unwrap()), Style::Callsign);
-    assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
 }

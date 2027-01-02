@@ -53,6 +53,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::workplace::TREATMENT, "workplace"),
     (crate::identity::photon::TREATMENT, "photon"),
     (crate::identity::inspector::TREATMENT, "inspector"),
+    (crate::identity::ready::TREATMENT, "ready"),
 ];
 
 /// The declared list is the treatments `Style::of` draws something other than
