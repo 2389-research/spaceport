@@ -809,6 +809,7 @@ fn workplace_is_style_forty_two_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::new(47).unwrap()), Style::BorderLoad);
     assert_eq!(Style::of(Treatment::new(48).unwrap()), Style::GreenDesk);
+    assert_eq!(Style::of(Treatment::new(49).unwrap()), Style::Filer);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(34).unwrap()), Style::TwoPass);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);

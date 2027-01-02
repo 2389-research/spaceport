@@ -307,6 +307,13 @@
 //!   line and a stepping drive light; its folded tab is the white strip with
 //!   the object box at 0.8×, the clearing, the trailing gadget and the shared
 //!   line.
+//! - [`filer`] is treatment 49's drawing (PRD §74, Atlas `vintageArt`
+//!   `i = 13`): a 377 × 103 px RISC OS 3 stone window whose field carries `D`'s
+//!   stipple, with a warm bevel title bar, four bevel buttons, an `ADFS::` path
+//!   header, a deeply recessed white directory holding the bank-2 desktop
+//!   object, the project and the `#n` tag, and a scroll column whose thumb
+//!   rides its track; its folded tab is the stone strip with the 23 px object
+//!   bevel at 0.91×, the trailing depth bevel and the shared line.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -374,6 +381,10 @@ pub(crate) mod exlibris;
 /// Treatment 30's Fair Isle: the 62 × 18 stitch field, the bright travelling
 /// stitch and the folded star (#1994).
 pub(crate) mod fairisle;
+/// Treatment 49's Filer: the RISC OS 3 stone window with its stipple, warm
+/// bevel bar, path header, white directory, bank-2 desktop object, tag and
+/// scrolling thumb, and the folded strip (#2079).
+pub(crate) mod filer;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;

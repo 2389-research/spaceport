@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46, Border Load 47, Green Desk 48).
+// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46, Border Load 47, Green Desk 48, Filer 49).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -698,6 +698,78 @@ fn a_greendesk_plate_steps_its_light_only_expanded_with_art_under_a_working_agen
     // Advancing the corner's clock never moves the words, window, hatch,
     // gadgets, track or object: only the 6 × 3 drive light inside the canvas
     // steps along the window's foot.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A Filer plate rides its scroll thumb only while it is expanded and has an
+/// accepted dye: its folded tab draws the stone strip, object bevel and shared
+/// line at rest with no thumb, and a covered badge or a plate with no dye asks
+/// for no frames (ID-05, MT-02, D5.49).
+#[gpui::test]
+fn a_filer_plate_rides_its_thumb_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let filer = Treatment::new(49).unwrap();
+    let (view, cx) = window_with(141, 46, filer, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            filer,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Filer plate with a dye rides its thumb"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            filer,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its stone strip, object bevel and depth control at rest with no thumb"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            filer,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no directory to scroll"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            filer,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the scroll thumb its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(377.));
+    assert_eq!(plate.size.height, px(103.));
+    assert!(cx.debug_bounds("identity-filer").is_some());
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    // Advancing the corner's clock never moves the words, stone field, stipple,
+    // bar, buttons, directory or object: only the 21 × 18 scroll thumb rides
+    // its track.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

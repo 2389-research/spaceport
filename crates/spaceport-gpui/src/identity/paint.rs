@@ -96,8 +96,8 @@ pub(crate) struct Ink<'a> {
     /// Workbench's busy wheel, Tracker's three-bar meter, Professional's signal
     /// bars, Pinstripe's barber pole, Workplace's pointer, Photon's activity
     /// bars, Inspector's status light, Ready's block cursor, Border Load's
-    /// loading border and Green Desk's drive light read it; Callsign, Waybill,
-    /// Ex Libris and Gridline are frozen.
+    /// loading border, Green Desk's drive light and Filer's scroll thumb read
+    /// it; Callsign, Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -174,6 +174,7 @@ pub(crate) fn badge(
         Style::Ready => super::ready::body(placement, metrics, reading, ink, plate),
         Style::BorderLoad => super::borderload::body(placement, metrics, reading, ink, plate),
         Style::GreenDesk => super::greendesk::body(placement, metrics, reading, ink, plate),
+        Style::Filer => super::filer::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the plain rounded box draws its own
     // outline and fill in its body: Sprite's stepped chassis, Pennant's
@@ -421,7 +422,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Professional
         | Style::Workplace
         | Style::Photon
-        | Style::GreenDesk => Field::Pale,
+        | Style::GreenDesk
+        | Style::Filer => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -563,6 +565,9 @@ fn vintage_stock(style: Style, wash: Wash, ink: &Ink<'_>) -> Option<Wash> {
             ink.color_mode,
             super::greendesk::hue(ink.tint, ink.theme),
         ),
+        Style::Filer => {
+            super::filer::stock(wash, ink.color_mode, super::filer::hue(ink.tint, ink.theme))
+        }
         _ => return None,
     })
 }

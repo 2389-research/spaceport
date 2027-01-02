@@ -149,7 +149,8 @@ impl SpaceportWindow {
             | Style::Inspector
             | Style::Ready
             | Style::BorderLoad
-            | Style::GreenDesk => density == Density::Expanded,
+            | Style::GreenDesk
+            | Style::Filer => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves

@@ -18,8 +18,9 @@ use super::*;
 /// registration bar and the code beside it (PRD §42), Afterimage's, Gold
 /// Seam's and Palace's lower line clear of the ordinal beside the project,
 /// Bower's 208 px Atlas name maximum inside its 225 px centred column
-/// (PRD §53), Border Load's 267 px room clear of its rainbow corner, or every
-/// other treatment's host column.
+/// (PRD §53), Border Load's 267 px room clear of its rainbow corner, Filer's
+/// 193 px room clear of its tag at x = 284, or every other treatment's host
+/// column.
 pub(super) fn expanded_project_room(
     style: Style,
     metrics: Metrics,
@@ -59,6 +60,10 @@ pub(super) fn expanded_project_room(
             // app elides it to the 267 units clear of the rainbow corner.
             Some(borderload::PROJECT_MAX_WIDTH)
         }
+        // Filer sets the project at x = 91 with a 400-unit Atlas maximum that
+        // runs past the plate; the app elides it to the 193 units clear of the
+        // tag's lead at x = 284.
+        Style::Filer => Some(filer::PROJECT_MAX_WIDTH),
         Style::Ready => {
             // Ready centres the project inside two six-character asterisk runs
             // at the title's pixel advance; an unsupported run falls back to
@@ -172,8 +177,10 @@ pub(super) fn fit_oversized_host(
 /// the app's fallback face but paints as nothing, and at 200% text counting it
 /// would leave room for one glyph and its ellipsis. Workplace's 30/14 host is
 /// capped at its 186-unit maximum, which keeps it clear of its desktop icon,
-/// Inspector's 28/13 host at its 171-unit maximum, and Border Load's 28/14 host
-/// at its 174-unit maximum, which keeps it clear of the `TAB ` line.
+/// Inspector's 28/13 host at its 171-unit maximum, Border Load's 28/14 host at
+/// its 174-unit maximum, which keeps it clear of the `TAB ` line, and Filer's
+/// 15/15 header path at the Atlas's 236-unit centred maximum less its `ADFS::`
+/// prefix and `.$` suffix.
 pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, f32)> {
     match style {
         Style::Afterimage => Some((
@@ -236,6 +243,12 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             greendesk::host_size(inputs.text_size),
             greendesk::HOST_MAX_WIDTH,
         )),
+        Style::Filer => {
+            let size = filer::host_size(inputs.text_size);
+            let decoration = (inputs.advance)(Role::Host, filer::PATH_PREFIX, size)
+                + (inputs.advance)(Role::Host, filer::PATH_SUFFIX, size);
+            Some((size, filer::host_room(decoration)))
+        }
         _ => None,
     }
 }
@@ -254,11 +267,12 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// title at the Atlas 115 units, Inspector reserves its 16 px close box and
 /// caps its centred title at the Atlas 123 units, Border Load reserves its
 /// rainbow corner (the Atlas mini's 36 px at `v = 6` plus a 4 px gap) at the
-/// title column's lead while the tab keeps its preferred width, and Green Desk
-/// reserves its trailing 21-unit gadget while the tab keeps that width, both
+/// title column's lead while the tab keeps its preferred width, Green Desk
+/// reserves its trailing 21-unit gadget while the tab keeps that width, and
+/// Filer its trailing 23-unit depth bevel while it keeps that width, all three
 /// dropping that reservation to trim the decoration first once the pane
-/// squeezes the tab narrower, and both set no cap, so no line touches either
-/// control or margin; every other style keeps the full room and no extra
+/// squeezes the tab narrower, and all three set no cap, so no line touches
+/// either control or margin; every other style keeps the full room and no extra
 /// reservation.
 ///
 /// The room is what the painter's `tab_title_box` actually draws: the base
@@ -289,6 +303,14 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
             f32::INFINITY,
             if widest >= metrics.width {
                 greendesk::TAB_TRAIL
+            } else {
+                0.
+            },
+        ),
+        Style::Filer => (
+            f32::INFINITY,
+            if widest >= metrics.width {
+                filer::TAB_TRAIL
             } else {
                 0.
             },
