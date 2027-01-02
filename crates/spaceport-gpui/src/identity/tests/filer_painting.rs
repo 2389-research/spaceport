@@ -406,6 +406,20 @@ fn filer_draws_the_folded_tab_with_the_object_bevel_and_depth_control(cx: &mut T
     assert!(close(icon.top(), f32::from(mark.top())));
     assert!(close(icon.size.width, f32::from(mark.size.width)));
     assert!(close(icon.size.height, f32::from(mark.size.height)));
+    // The object sits on its bevel's centre: bevel-local y = 14 in the 28 px
+    // bevel at `rect.top + 2` is window y = 16, the Atlas mini's
+    // `program(13, 16, .91)`, not 2 px below it at 18.
+    let (_, centre_y) = filer::tab_object_centre(placed.rect.height());
+    let object_y = f32::from(icon.top()) + centre_y;
+    assert!(
+        close(px(object_y), placed.rect.top + filer::MINI_OBJECT.1),
+        "the object sits off its bevel's centre: {object_y} vs {}",
+        placed.rect.top + filer::MINI_OBJECT.1
+    );
+    assert!(
+        close(px(object_y), placed.rect.top + 16.),
+        "the bevel centre is not the Atlas mini's y = 16"
+    );
     let strip = cx
         .debug_bounds("identity-filer-tab")
         .expect("the folded tab draws its strip");

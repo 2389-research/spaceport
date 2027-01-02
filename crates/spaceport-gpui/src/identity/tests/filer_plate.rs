@@ -470,12 +470,43 @@ fn the_folded_object_bevel_carries_the_object_at_ninety_one_percent() {
             "the mini object leaves its bevel: {left}..{right}, {top}..{bottom}"
         );
     }
-    // At 2.6× the object reaches 26 px about its centre; at 0.91× its half
-    // extent is the same 10z radius scaled, and the bevel's centre is its own.
-    assert!(near(filer::tab_object_centre(28.), (11.5, 14.)));
+    // The envelope sits on the bevel's centre: its 20z × 14z white body centred
+    // at the bevel-local `(11.5, 14)`, which is the Atlas mini's
+    // `program(13, 16, .91)` at window y = 16.
+    let envelope = rect_list(&icon);
+    assert!(
+        has_rect(
+            &envelope,
+            (
+                11.5 - 9.1,
+                14. - 6.37,
+                18.2,
+                12.74,
+                filer::Tone::Raw(filer::WHITE)
+            )
+        ),
+        "the object does not sit on the bevel's centre: {envelope:?}"
+    );
+    assert_eq!(
+        filer::tab_mark_box(filer::TAB.height).1 + filer::tab_object_centre(filer::TAB.height).1,
+        filer::MINI_OBJECT.1
+    );
+    // The grown tab re-centres its object on the taller bevel: the 40 px bevel
+    // at 44 puts the envelope's centre at y = 20, not at 14 or 22.
     let grown = filer::tab_icon_shapes(2, 0, 44.);
     let upright = filer::tab_icon_shapes(2, 0, filer::TAB.height);
     assert_ne!(grown, upright, "the grown tab re-centres its object");
+    assert!(near(filer::tab_object_centre(44.), (11.5, 20.)));
+    assert!(has_rect(
+        &rect_list(&grown),
+        (
+            11.5 - 9.1,
+            20. - 6.37,
+            18.2,
+            12.74,
+            filer::Tone::Raw(filer::WHITE)
+        )
+    ));
 }
 
 #[test]

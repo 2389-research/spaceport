@@ -165,19 +165,21 @@
 //!   54 ± 3 swing stays between the two bevels at every height.
 //! - **The stipple's covered dots.** The Atlas scatters its `W·H / 3` dots over
 //!   the whole plate and then covers most of them with the opaque warm bar and
-//!   the white directory. The app skips the dots those two opaque rectangles
-//!   cover: the painted image is the same and the plate paints about a third of
-//!   the quads. The sample itself is cached by plate size and `D` (PRD §74:
-//!   "Cache stipple by size and D. Reject any speckle changes on idle
-//!   repaint"), and only the static rectangles are skipped, so the painted
+//!   the white directory. The bar and the directory cover 34,429 of the plate's
+//!   38,831 pixels, so the app skips the dots they hide: the painted image is
+//!   the same and the plate paints 1,458 of the 12,944 dots — about a ninth of
+//!   them rather than a third. The sample itself is cached by plate size and `D`
+//!   (PRD §74: "Cache stipple by size and D. Reject any speckle changes on
+//!   idle repaint"), and only the static rectangles are skipped, so the painted
 //!   stipple is identical on every frame of the thumb's travel.
 //! - **Tab mapping.** The Atlas mini is 172 × 32; the app's tab is the shared
 //!   148 × 32 geometry (112..240 wide) whose mark box leads on the physical
 //!   left. The leading bevel, the object at 0.91×, the warm bar and the
 //!   trailing depth bevel take the Atlas mini's own 23 × 28 boxes on a 32 px
 //!   tab, inset [`TAB_BEVEL_INSET`] from the plate's edges — 4 px rather than
-//!   the Atlas mini's 2, so the shared measure's `body_height + 2 · inset`
-//!   growth holds the 200% body line inside the tab (AX-02). The depth
+//!   the Atlas mini's 2 px leading (its trailing button runs from `W − 24`, one
+//!   pixel from the right edge), so the shared measure's `body_height + 2 ·
+//!   inset` growth holds the 200% body line inside the tab (AX-02). The depth
 //!   control's 23 px are reserved in [`TAB_TRAIL`] while the tab keeps its
 //!   preferred width, and the shared measure step fits the line in the column
 //!   the painter actually draws. PRD §74's "preserving a
@@ -463,9 +465,10 @@ pub(crate) const MINI_KEY_BASELINE: f32 = 21.;
 pub(crate) const MINI_KEY_SIZE: f32 = 13.;
 
 /// The mini's two bevel buttons `bevel(x, 2, 23, 28, G)`: their inset from the
-/// tab's leading and trailing edges (the Atlas mini's 2, widened to the shared
-/// tab's 4 px inset so the grown tab holds the 200% body line), their top,
-/// their width and their height on the 32 px strip.
+/// tab's leading and trailing edges (the Atlas mini sets the leading one 2 px in
+/// and the trailing one 1 px in, from `W − 24`; both take the shared tab's 4 px
+/// inset so the grown tab holds the 200% body line), their top, their width and
+/// their height on the 32 px strip.
 pub(crate) const TAB_BEVEL_INSET: f32 = TAB.inset;
 pub(crate) const TAB_BEVEL_TOP: f32 = 2.;
 pub(crate) const TAB_BEVEL_WIDTH: f32 = 23.;
@@ -681,7 +684,7 @@ pub(crate) const STIPPLE_DIVISOR: f32 = 3.;
 
 /// How many entries the stipple cache keeps before it is cleared: a handful of
 /// plate sizes at the standard body, two densities and a few text sizes.
-const STIPPLE_ENTRIES: usize = 16;
+pub(crate) const STIPPLE_ENTRIES: usize = 16;
 
 /// One stipple dot of the Atlas `for (j = 0; j < W·H / 3; j++)` loop: a 1 px
 /// square at a whole plate pixel in one of the branch's two stipple inks.
@@ -747,6 +750,21 @@ pub(crate) fn stipple(width: f32, height: f32, detail: u32) -> Rc<[Speckle]> {
         cache.insert(key, Rc::clone(&sampled));
     });
     sampled
+}
+
+/// How many samples the stipple cache holds right now: a test-only window onto
+/// the bounded cache.
+#[cfg(test)]
+pub(crate) fn stipple_cache_len() -> usize {
+    STIPPLE.with(|cache| cache.borrow().len())
+}
+
+/// The stipple `detail` scatters over a `width × height` surface drawn from a
+/// fresh stream, never the cache: the test-only reference [`stipple`] answers
+/// from.
+#[cfg(test)]
+pub(crate) fn sample_stipple(width: f32, height: f32, detail: u32) -> Vec<Speckle> {
+    draw_stipple(width, height, detail)
 }
 
 /// The stipple `detail` scatters over a `width × height` surface, drawn from a
@@ -820,10 +838,13 @@ pub(crate) fn tab_mark_box(height: f32) -> (f32, f32, f32, f32) {
 }
 
 /// The mini object's centre in the leading bevel's own coordinates at `height`:
-/// the bevel's centre across (`11.5`, the Atlas mini's 13 is its 11 in the
-/// box) and `height / 2` down.
+/// the bevel's own centre across and down — `(11.5, 14)` on the 32 px strip,
+/// which is the Atlas mini's `program(13, 16, .91)` at window y = 2 + 14 = 16,
+/// and `(11.5, 20)` on the 44 px grown one. The icon canvas starts at the
+/// bevel's top, so the centre is bevel-local: `height / 2` would put the object
+/// [`TAB_BEVEL_TOP`] below the bevel's centre.
 pub(crate) fn tab_object_centre(height: f32) -> (f32, f32) {
-    (TAB_BEVEL_WIDTH / 2., height / 2.)
+    (TAB_BEVEL_WIDTH / 2., tab_bevel_height(height) / 2.)
 }
 
 /// When this process first drew a Filer plate: one clock across every window

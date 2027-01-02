@@ -375,7 +375,9 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// `Z = #000000` maps to black in every dye, mode and tint); Green Desk always
 /// draws on its dyed white file window (PRD §73; the Atlas `vintageArt`
 /// `i = 12` dyed white `mix(dye, white, .83)` maps light for every dye in
-/// every mode and tint); and
+/// every mode and tint); Filer always draws on its white directory (PRD §74; the
+/// Atlas `vintageArt` `i = 13` is in neither special list, so its `L = #ffffff`
+/// keeps its own white in every dye, mode and tint); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the

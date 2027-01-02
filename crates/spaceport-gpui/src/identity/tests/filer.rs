@@ -2,6 +2,8 @@
 // ABOUTME: Headless: the placements are the measure step's and the geometry is the Atlas vintage study's own.
 use super::*;
 
+use std::rc::Rc;
+
 use crate::identity::filer;
 use display::{Density, Display, Role, Style};
 use fixtures::{FIRST, FIXTURES, SCOPE, commit};
@@ -567,6 +569,10 @@ fn the_filer_stipple_is_one_sample_per_three_pixels_cached_by_size_and_d() {
     // "Reject any speckle changes on idle repaint").
     let again = filer::stipple(filer::PLATE_WIDTH, filer::PLATE_HEIGHT, 2_355_164_898);
     assert_eq!(dots, again, "the cached stipple changed on a repaint");
+    assert!(
+        Rc::ptr_eq(&dots, &again),
+        "a second ask for the same size and D did not answer from the cache"
+    );
     // A different `D` draws a different scatter; a different size a different
     // count.
     let other = filer::stipple(filer::PLATE_WIDTH, filer::PLATE_HEIGHT, 7);
@@ -585,6 +591,42 @@ fn the_filer_stipple_is_one_sample_per_three_pixels_cached_by_size_and_d() {
         "the dark share is near 52%: {dark} of {}",
         dots.len()
     );
+}
+
+#[test]
+fn the_filer_stipple_cache_stays_bounded_and_keeps_its_samples() {
+    // More distinct `(width, height, D)` keys than the ceiling keeps the cache at
+    // `STIPPLE_ENTRIES` or below, and every answer — evicted or not — is still
+    // the sample the stream draws for that size and `D`.
+    let keys: Vec<(f32, f32, u32)> = (0..filer::STIPPLE_ENTRIES as u8 + 4)
+        .map(|index| {
+            (
+                40. + f32::from(index),
+                20. + f32::from(index),
+                700 + u32::from(index),
+            )
+        })
+        .collect();
+    assert!(keys.len() > filer::STIPPLE_ENTRIES);
+    for &(width, height, detail) in &keys {
+        let drawn = filer::stipple(width, height, detail);
+        assert!(
+            filer::stipple_cache_len() <= filer::STIPPLE_ENTRIES,
+            "the stipple cache grew past its ceiling"
+        );
+        assert_eq!(drawn.len(), filer::stipple_count(width, height));
+        assert_eq!(
+            *drawn,
+            filer::sample_stipple(width, height, detail),
+            "the cached sample for {width} × {height} at {detail} changed"
+        );
+        for dot in drawn.iter() {
+            assert!((0. ..width).contains(&dot.x), "{}", dot.x);
+            assert!((0. ..height).contains(&dot.y), "{}", dot.y);
+            assert_eq!(dot.x.fract(), 0.);
+            assert_eq!(dot.y.fract(), 0.);
+        }
+    }
 }
 
 #[test]
@@ -629,7 +671,32 @@ fn the_filer_folded_tab_pins_its_metrics() {
         (121., 2., 23., 28.)
     );
     assert_eq!(filer::tab_glyph_top(filer::TAB.height), 11.);
-    assert_eq!(filer::tab_object_centre(28.), (11.5, 14.));
+}
+
+#[test]
+fn the_filer_folded_tab_object_sits_on_its_bevel_centre() {
+    // The object sits on its leading bevel's centre: `(11.5, 14)` in the 23 × 28
+    // bevel whose top is `TAB_BEVEL_TOP` below the tab's, which is window
+    // y = 2 + 14 = 16 — the Atlas mini's `program(13, 16, .91)`, not 2 px below
+    // it at 18.
+    assert_eq!(filer::tab_bevel_height(filer::TAB.height), 28.);
+    assert_eq!(filer::tab_object_centre(filer::TAB.height), (11.5, 14.));
+    assert_eq!(
+        filer::tab_mark_box(filer::TAB.height).1,
+        filer::TAB_BEVEL_TOP
+    );
+    assert_eq!(
+        filer::tab_mark_box(filer::TAB.height).1 + filer::tab_object_centre(filer::TAB.height).1,
+        filer::MINI_OBJECT.1
+    );
+    assert_eq!(filer::MINI_OBJECT.1, 16.);
+    // The same holds on a grown tab: the object is centred in the bevel, never
+    // offset by the bevel's top.
+    for height in [32., 40., 44., 56.] {
+        let (_, centre) = filer::tab_object_centre(height);
+        assert_eq!(centre, filer::tab_bevel_height(height) / 2.);
+        assert_eq!(filer::tab_mark_box(height).1 + centre, height / 2.);
+    }
 }
 
 #[test]
@@ -665,7 +732,16 @@ fn the_filer_tab_boxes_follow_the_grown_tab_height() {
     assert_eq!(filer::tab_mark_box(44.), (4., 2., 23., 40.));
     assert_eq!(filer::tab_depth_box(148., 44.), (121., 2., 23., 40.));
     assert_eq!(filer::tab_glyph_top(44.), 17.);
-    assert_eq!(filer::tab_object_centre(40.), (11.5, 20.));
+    // The bevel-local centre of a 36 px bevel at a 40 px tab and of the 40 px
+    // one at 44: the object lands on the bevel's centre, never `TAB_BEVEL_TOP`
+    // below it.
+    assert_eq!(filer::tab_object_centre(40.), (11.5, 18.));
+    assert_eq!(filer::tab_object_centre(44.), (11.5, 20.));
+    assert_eq!(
+        filer::TAB_BEVEL_TOP + filer::tab_object_centre(44.).1,
+        22.,
+        "the object sits on the grown bevel's centre at y = 22"
+    );
     // The shared measure's own growth of the 148 px tab at both sizes.
     let body_line = |size: f32| size * 20. / 14.;
     assert_eq!(
