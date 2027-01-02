@@ -15,9 +15,9 @@
 //! Afterimage, Interchange, Flyback, Contact Sheet, Patchbay, Phase Portrait,
 //! Herbarium, Breakwater, Bower, Gold Seam, Fair Isle, Cut & Paste, Palace,
 //! Raster Rush, WindowShade, Workbench, Tracker, Pinstripe, Professional,
-//! Workplace, Photon, Inspector, Ready, Border Load, Green Desk and Filer
-//! differ in geometry and art (PRD §26–§55, §57–§58, §60–§61, §64–§66, §68,
-//! §71–§74, D4.42) and
+//! Workplace, Photon, Inspector, Ready, Border Load, Green Desk, Filer and One
+//! Bit differ in geometry and art (PRD §26–§55, §57–§58, §60–§61, §64–§66,
+//! §68, §71–§75, D4.42) and
 //! state the same facts in the same order, so the list a painter draws is
 //! composed here once.
 //!
@@ -55,6 +55,7 @@ use super::inspector;
 use super::interchange;
 use super::international;
 use super::networkneighbor;
+use super::onebit;
 use super::orrery;
 use super::palace;
 use super::patchbay;
@@ -177,8 +178,8 @@ impl Density {
 /// 29 Gold Seam, 30 Fair Isle, 31 Float, 32 Cut & Paste, 33 Palace, 34 Two Pass,
 /// 35 Raster Rush, 36 WindowShade, 38 Workbench, 39 Tracker, 40 Pinstripe,
 /// 41 Professional, 42 Workplace, 43 Photon, 44 Inspector, 46 Ready, 47 Border
-/// Load, 48 Green Desk, 49 Filer, and Callsign for 01 or any treatment this
-/// build does not draw.
+/// Load, 48 Green Desk, 49 Filer, 50 One Bit, and Callsign for 01 or any
+/// treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -364,6 +365,12 @@ pub(crate) enum Style {
     /// the `#n` tag, and the scroll column whose thumb rides its track, and the
     /// folded tab's object bevel, depth bevel and shared line.
     Filer,
+    /// Treatment 50, One Bit: the Macintosh System 1 white plate over its
+    /// dotted three-unit shadow, with its 2 px black outline, title hatch and
+    /// clearing, centred pixel project, bank-0 desktop object in its two-value
+    /// case, the host, `#n` tag, arrows and stepped watch hand, and the folded
+    /// tab's dotted strip, 23 px title well and shared line.
+    OneBit,
 }
 
 impl Style {
@@ -378,7 +385,8 @@ impl Style {
     /// Raster Rush for 35, WindowShade for 36, Workbench for 38, Tracker for 39,
     /// Pinstripe for 40, Professional for 41, Workplace for 42, Photon for 43,
     /// Inspector for 44, Ready for 46, Border Load for 47, Green Desk for 48,
-    /// Filer for 49, and Callsign for every other treatment (PRD EN-03).
+    /// Filer for 49, One Bit for 50, and Callsign for every other treatment
+    /// (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -428,6 +436,7 @@ impl Style {
             borderload::TREATMENT => Self::BorderLoad,
             greendesk::TREATMENT => Self::GreenDesk,
             filer::TREATMENT => Self::Filer,
+            onebit::TREATMENT => Self::OneBit,
             _ => Self::Callsign,
         }
     }
@@ -494,6 +503,7 @@ impl Style {
             Self::BorderLoad => Self::pick(density, borderload::EXPANDED, borderload::TAB),
             Self::GreenDesk => Self::pick(density, greendesk::EXPANDED, greendesk::TAB),
             Self::Filer => Self::pick(density, filer::EXPANDED, filer::TAB),
+            Self::OneBit => Self::pick(density, onebit::EXPANDED, onebit::TAB),
         }
     }
 
@@ -544,8 +554,9 @@ impl Style {
     /// L)` at the 14 px line), Green Desk draws it at the body size (Atlas
     /// `pix(project, w / 2, 6, 2, Z, 2, 0, true)` at the 14 px line), Filer
     /// draws it at 26/15 the body (Atlas `txt(project, 91, 68, 26, K, 'UI',
-    /// 400)` against its 15 px path header), and Callsign draws it at the body
-    /// size.
+    /// 400)` against its 15 px path header), One Bit draws it at the body size
+    /// (Atlas `pix(project, w / 2, 5, 2, Z, 2, 1, 0, true)` at the 14 px line),
+    /// and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -596,6 +607,7 @@ impl Style {
             Self::BorderLoad => text_size * borderload::PROJECT_SCALE,
             Self::GreenDesk => text_size * greendesk::PROJECT_SCALE,
             Self::Filer => text_size * filer::PROJECT_SCALE,
+            Self::OneBit => text_size * onebit::PROJECT_SCALE,
         }
     }
 
@@ -607,8 +619,8 @@ impl Style {
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Patchbay, Phase Portrait, Herbarium, Breakwater, Bower, Gold Seam, Fair
     /// Isle, Cut & Paste, Palace, Raster Rush, WindowShade, Pinstripe,
-    /// Professional, Workplace, Inspector, Ready, Border Load, Green Desk and
-    /// Filer.
+    /// Professional, Workplace, Inspector, Ready, Border Load, Green Desk,
+    /// Filer and One Bit.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -657,7 +669,8 @@ impl Style {
             | Self::Ready
             | Self::BorderLoad
             | Self::GreenDesk
-            | Self::Filer => 0.,
+            | Self::Filer
+            | Self::OneBit => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -701,8 +714,9 @@ impl Style {
     /// x = 220, Ready's 12 px screen-inset title lead of its 331-unit
     /// centred title column, Border Load's 9 px paper-inset title lead of its
     /// 348-unit display paper, Green Desk's 22 px lead past its left gadget of
-    /// the 308-unit title column between the gadgets, or Filer's 91 px project
-    /// lead inside its white directory.
+    /// the 308-unit title column between the gadgets, Filer's 91 px project
+    /// lead inside its white directory, or One Bit's 89 px lead to its 146-unit
+    /// title clearing's centre column.
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -752,6 +766,7 @@ impl Style {
             Self::BorderLoad => borderload::TEXT_LEAD,
             Self::GreenDesk => greendesk::TEXT_LEAD,
             Self::Filer => filer::TEXT_LEAD,
+            Self::OneBit => onebit::TEXT_LEAD,
         }
     }
 
@@ -790,7 +805,8 @@ impl Style {
     /// inset beside its centred title column, Border Load's 9 px trailing
     /// paper inset beside its project column, Green Desk's 31 px trailing
     /// margin past its right gadget (the 21 px gadget column, its 1 px edge and
-    /// the 9 px desktop band), or Filer's 23 px scroll column.
+    /// the 9 px desktop band), Filer's 23 px scroll column, or One Bit's 92 px
+    /// margin past its 146-unit title clearing.
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -842,6 +858,7 @@ impl Style {
             Self::BorderLoad => borderload::TEXT_TRAIL,
             Self::GreenDesk => greendesk::TEXT_TRAIL,
             Self::Filer => filer::TEXT_TRAIL,
+            Self::OneBit => onebit::TEXT_TRAIL,
         }
     }
 
@@ -857,8 +874,8 @@ impl Style {
     /// document pad, Workplace's 10 px paper pad, Photon's 10 px host-field pad
     /// and Inspector's 8 px host pad, Ready's 9 px screen inset, Border Load's
     /// 10 px loading border, Green Desk's 8 px desktop band, Filer's 3 px plate
-    /// band, whose insets are their text leads (PRD §28–§55, §57–§58, §60–§61,
-    /// §63–§66, §68, §71–§74, D4.42).
+    /// band and One Bit's 3 px dotted shadow band, whose insets are their text
+    /// leads (PRD §28–§55, §57–§58, §60–§61, §63–§66, §68, §71–§75, D4.42).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -908,6 +925,7 @@ impl Style {
             Self::BorderLoad => borderload::V_PAD,
             Self::GreenDesk => greendesk::V_PAD,
             Self::Filer => filer::V_PAD,
+            Self::OneBit => onebit::V_PAD,
         }
     }
 }

@@ -60,6 +60,7 @@ use super::inspector;
 use super::interchange;
 use super::international;
 use super::networkneighbor;
+use super::onebit;
 use super::orrery;
 use super::palace;
 use super::patchbay;
@@ -322,10 +323,20 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
         && rect.top < obstacle.bottom
 }
 
-/// Whether the treatment sets its title and host in the Atlas `pix` face:
-/// Ready, Border Load and Green Desk draw the runs as pixel cells where the
-/// table carries them, so the measure step fits whole cells too.
+/// Whether the treatment sets its title in the Atlas `pix` face: Ready, Border
+/// Load, Green Desk and One Bit draw the run as pixel cells where the table
+/// carries it, so the measure step fits whole cells too.
 fn sets_pix_title(style: Style) -> bool {
+    matches!(
+        style,
+        Style::Ready | Style::BorderLoad | Style::GreenDesk | Style::OneBit
+    )
+}
+
+/// Whether the treatment sets its oversized host in the Atlas `pix` face too:
+/// Ready, Border Load and Green Desk draw the host as pixel cells; One Bit sets
+/// only its title there and its host in the configured mono face.
+fn sets_pix_host(style: Style) -> bool {
     matches!(style, Style::Ready | Style::BorderLoad | Style::GreenDesk)
 }
 
@@ -336,6 +347,7 @@ fn pix_title_advance(style: Style, text: &str, at: f32) -> Option<f32> {
         Style::Ready => ready::title_project_advance(text, at),
         Style::BorderLoad => borderload::project_bitmap_advance(text, at),
         Style::GreenDesk => greendesk::project_bitmap_advance(text, at),
+        Style::OneBit => onebit::project_bitmap_advance(text, at),
         _ => None,
     }
 }
@@ -528,7 +540,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         _ => room,
     };
     if let Some((size, host_room)) = oversized_host(style, inputs, room) {
-        if sets_pix_title(style) {
+        if sets_pix_host(style) {
             // The host draws in the Atlas pixel face where its run is in the
             // table, so the fit measures whole pixel cells too; a native
             // fallback carries the bidi isolate pair the shared list wraps a
@@ -664,8 +676,9 @@ fn oversized_height(style: Style, host_size: f32, text_size: f32) -> f32 {
 /// and 98 px plate grow with them (AX-02). Ready grows its dark screen, title,
 /// pet and host band and READY band with the pixel lines they carry, Border
 /// Load its paper, header and loading border, Green Desk its file window,
-/// rule, stippled track and desktop band, and Filer its warm title bar, white
-/// directory and plate band (AX-02).
+/// rule, stippled track and desktop band, Filer its warm title bar, white
+/// directory and plate band, and One Bit its plate, watch column and dotted
+/// shadow band (AX-02).
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     if let Some(height) = grown_plate(style, text_size) {
@@ -731,8 +744,9 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
 /// The grown height of a treatment that paints its own whole plate and grows
 /// it with the lines it carries: Confetti, Bower, Cut & Paste, Raster Rush,
 /// WindowShade, Network Neighbor, Workbench, Tracker, Photon, Pinstripe,
-/// Professional, Workplace, Inspector, Ready, Border Load, Green Desk and
-/// Filer. Every other style answers `None` and is measured from its content.
+/// Professional, Workplace, Inspector, Ready, Border Load, Green Desk, Filer
+/// and One Bit. Every other style answers `None` and is measured from its
+/// content.
 fn grown_plate(style: Style, text_size: f32) -> Option<f32> {
     Some(match style {
         Style::Confetti => confetti::plate_height(text_size),
@@ -752,6 +766,7 @@ fn grown_plate(style: Style, text_size: f32) -> Option<f32> {
         Style::BorderLoad => borderload::plate_height(text_size),
         Style::GreenDesk => greendesk::plate_height(text_size),
         Style::Filer => filer::plate_height(text_size),
+        Style::OneBit => onebit::plate_height(text_size),
         _ => return None,
     })
 }

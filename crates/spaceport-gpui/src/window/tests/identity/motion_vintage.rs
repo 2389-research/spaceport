@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46, Border Load 47, Green Desk 48, Filer 49).
+// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46, Border Load 47, Green Desk 48, Filer 49, One Bit 50).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -770,6 +770,77 @@ fn a_filer_plate_rides_its_thumb_only_expanded_with_art_under_a_working_agent(
     // Advancing the corner's clock never moves the words, stone field, stipple,
     // bar, buttons, directory or object: only the 21 × 18 scroll thumb rides
     // its track.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+}
+
+/// A One Bit plate steps its watch hand only while it is expanded and has an
+/// accepted dye: its folded tab draws the dotted strip, title well and shared
+/// line at rest with no watch, and a covered badge or a plate with no dye asks
+/// for no frames (ID-05, MT-02, D5.50).
+#[gpui::test]
+fn a_onebit_plate_steps_its_hand_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let onebit = Treatment::new(50).unwrap();
+    let (view, cx) = window_with(141, 46, onebit, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            onebit,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded One Bit plate with a dye steps its watch hand"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            onebit,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its dotted strip, title well and line at rest with no watch"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            onebit,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no watch to step"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            onebit,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the watch hand its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(327.));
+    assert_eq!(plate.size.height, px(96.));
+    assert!(cx.debug_bounds("identity-onebit").is_some());
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    // Advancing the corner's clock never moves the words, plate, hatch, object,
+    // arrows or dial: only the watch hand rotates inside the dial.
     advance(&view, std::time::Duration::from_secs(2), cx);
     let moved = cx
         .debug_bounds("identity-badge")

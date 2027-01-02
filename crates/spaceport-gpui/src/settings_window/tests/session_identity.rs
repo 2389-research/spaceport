@@ -36,6 +36,7 @@ mod inspector;
 mod interchange;
 mod international;
 mod networkneighbor;
+mod onebit;
 mod palace;
 mod patchbay;
 mod phaseportrait;

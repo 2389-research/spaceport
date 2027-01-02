@@ -314,6 +314,13 @@
 //!   object, the project and the `#n` tag, and a scroll column whose thumb
 //!   rides its track; its folded tab is the stone strip with the 23 px object
 //!   bevel at 0.91×, the trailing depth bevel and the shared line.
+//! - [`onebit`] is treatment 50's drawing (PRD §75, Atlas `vintageArt`
+//!   `i = 14`): a 327 × 96 px Macintosh System 1 white plate over its dotted
+//!   three-unit shadow, with a 2 px black outline, a title hatch interrupted by
+//!   the centred pixel project, the bank-0 desktop object at 2.38× in its
+//!   two-value case, the host, the `#n` tag, arrows and a stepped watch hand;
+//!   its folded tab is the dotted strip with the 23 px title well at 0.84× and
+//!   the shared line.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -442,6 +449,10 @@ pub(crate) mod measure;
 /// Treatment 37's Network Neighbor: the raised frame, deep-dye title bar,
 /// connection diagram, segmented channel and folded strip (#2020).
 pub(crate) mod networkneighbor;
+/// Treatment 50's One Bit: the Macintosh System 1 white plate over its dotted
+/// shadow, the title hatch and pixel project, the bank-0 object, host, tag,
+/// watch and folded strip (#2081).
+pub(crate) mod onebit;
 pub(crate) mod orrery;
 #[allow(
     dead_code,

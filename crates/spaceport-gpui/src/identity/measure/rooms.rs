@@ -19,8 +19,8 @@ use super::*;
 /// Seam's and Palace's lower line clear of the ordinal beside the project,
 /// Bower's 208 px Atlas name maximum inside its 225 px centred column
 /// (PRD §53), Border Load's 267 px room clear of its rainbow corner, Filer's
-/// 193 px room clear of its tag at x = 284, or every other treatment's host
-/// column.
+/// 193 px room clear of its tag at x = 284, One Bit's 146-unit title clearing,
+/// or every other treatment's host column.
 pub(super) fn expanded_project_room(
     style: Style,
     metrics: Metrics,
@@ -249,6 +249,7 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
                 + (inputs.advance)(Role::Host, filer::PATH_SUFFIX, size);
             Some((size, filer::host_room(decoration)))
         }
+        Style::OneBit => Some((onebit::host_size(inputs.text_size), onebit::HOST_MAX_WIDTH)),
         _ => None,
     }
 }
@@ -272,8 +273,9 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// Filer its trailing 23-unit depth bevel while it keeps that width, all three
 /// dropping that reservation to trim the decoration first once the pane
 /// squeezes the tab narrower, and all three set no cap, so no line touches
-/// either control or margin; every other style keeps the full room and no extra
-/// reservation.
+/// either control or margin; One Bit reserves the 3 px dotted shadow band its
+/// plate leaves at the right, which is part of the plate at every width, and
+/// sets no cap; every other style keeps the full room and no extra reservation.
 ///
 /// The room is what the painter's `tab_title_box` actually draws: the base
 /// minus the reservation, capped at the title maximum. Subtracting it only
@@ -315,6 +317,7 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
                 0.
             },
         ),
+        Style::OneBit => (f32::INFINITY, onebit::TAB_TRAIL),
         _ => return (base, 0.),
     };
     ((base - trail).clamp(0., max_title), trail)

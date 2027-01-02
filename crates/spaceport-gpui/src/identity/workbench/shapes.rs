@@ -162,92 +162,205 @@ fn folder(out: &mut Vec<Shape>, x: f32, y: f32, s: f32, fill: Ink) {
     }
 }
 
+/// The Atlas `rawcomputer` palette for one object `who`, in the computer's own
+/// scale `s` at its origin `(x, y)`: the frame fill `a`, highlight `b`, shadow
+/// `d` and screen, or the Atlas `mono` two-value case (`a` and `d` in `INK`,
+/// `b` and the screen in `WHITE`).
+#[derive(Clone, Copy)]
+struct Computer {
+    /// The frame fill `a`.
+    a: u32,
+    /// The frame highlight `b`.
+    b: u32,
+    /// The frame shadow `d`.
+    d: u32,
+    /// The screen and window fill.
+    screen: u32,
+    /// Whether the two-value case is drawn.
+    mono: bool,
+    /// The object's origin across.
+    x: f32,
+    /// The object's origin down.
+    y: f32,
+    /// The object's own scale.
+    s: f32,
+}
+
+impl Computer {
+    /// The palette for `who` with or without the `mono` two-value case, at
+    /// `(x, y)` and scale `s`.
+    fn new(who: usize, mono: bool, x: f32, y: f32, s: f32) -> Self {
+        let a = if mono { INK } else { COMPUTER_BODY[who] };
+        Self {
+            a,
+            b: if mono {
+                WHITE
+            } else {
+                palette::blend(a, WHITE, COMPUTER_HIGHLIGHT_SHARE)
+            },
+            d: if mono {
+                INK
+            } else {
+                palette::blend(a, BLACK, COMPUTER_SHADOW_SHARE)
+            },
+            screen: if mono { WHITE } else { COMPUTER_SCREEN[who] },
+            mono,
+            x,
+            y,
+            s,
+        }
+    }
+
+    /// The frame fill the four rack bodies, tower and laptop draw: `a`, or the
+    /// pale `WHITE` in the two-value case.
+    fn lead(&self) -> u32 {
+        if self.mono { WHITE } else { self.a }
+    }
+
+    /// One rectangle `(u, v, width, height)` of the computer's own grid.
+    fn r(&self, out: &mut Vec<Shape>, u: f32, v: f32, width: f32, height: f32, ink: Ink) {
+        rect(
+            out,
+            self.x + u * self.s,
+            self.y + v * self.s,
+            width * self.s,
+            height * self.s,
+            ink,
+        );
+    }
+
+    /// The Atlas `frame(u, v, w, h, f)`: the two black outlines, the fill, the
+    /// pale highlight, the `b` and `d` rails.
+    fn frame(&self, out: &mut Vec<Shape>, u: f32, v: f32, width: f32, height: f32, fill: Ink) {
+        self.r(out, u, v + 1., width, height - 2., Ink::Outline(BLACK));
+        self.r(out, u + 1., v, width - 2., height, Ink::Outline(BLACK));
+        self.r(out, u + 1., v + 1., width - 2., height - 2., fill);
+        self.r(out, u + 1., v + 1., width - 2., 1., Ink::Raw(WHITE));
+        self.r(out, u + 1., v + 2., 1., height - 4., Ink::Raw(self.b));
+        self.r(
+            out,
+            u + width - 2.,
+            v + 2.,
+            1.,
+            height - 3.,
+            Ink::Raw(self.d),
+        );
+        self.r(
+            out,
+            u + 2.,
+            v + height - 2.,
+            width - 3.,
+            1.,
+            Ink::Raw(self.d),
+        );
+    }
+}
+
+/// `who == 4`: the three rack units with their dark slots and indicators.
+fn computer_racks(c: &Computer, out: &mut Vec<Shape>) {
+    for j in 0..3u32 {
+        c.frame(out, 2., 1. + 8. * j as f32, 20., 6., Ink::Raw(c.a));
+    }
+    for j in 0..3u32 {
+        let row = 3. + 8. * j as f32;
+        c.r(out, 4., row, 9., 2., Ink::Raw(INK));
+        let indicator = if c.mono { INK } else { LEAF };
+        c.r(out, 17., row, 3., 2., Ink::Raw(indicator));
+    }
+}
+
+/// `who == 0`: the compact monitor with its stand, face and pale LED.
+fn computer_desktop(c: &Computer, out: &mut Vec<Shape>) {
+    c.frame(out, 3., 1., 18., 21., Ink::Raw(c.lead()));
+    c.r(out, 5., 22., 14., 1., Ink::Outline(BLACK));
+    c.r(out, 6., 23., 12., 1., Ink::Outline(BLACK));
+    c.frame(out, 5., 3., 14., 12., Ink::Raw(c.d));
+    c.r(out, 7., 5., 10., 8., Ink::Raw(c.screen));
+    c.r(out, 9., 7., 1., 2., Ink::Raw(INK));
+    c.r(out, 14., 7., 1., 2., Ink::Raw(INK));
+    c.r(out, 10., 11., 4., 1., Ink::Raw(INK));
+    c.r(out, 9., 10., 1., 1., Ink::Raw(INK));
+    c.r(out, 14., 10., 1., 1., Ink::Raw(INK));
+    c.r(out, 12., 17., 6., 1., Ink::Raw(INK));
+    let led = if c.mono { INK } else { COMPUTER_LED };
+    c.r(out, 5., 17., 2., 2., Ink::Raw(led));
+}
+
+/// `who == 1`: the desktop tower beside its monitor.
+fn computer_tower(c: &Computer, out: &mut Vec<Shape>) {
+    c.frame(out, 0., 3., 17., 14., Ink::Raw(c.lead()));
+    c.r(out, 2., 5., 13., 10., Ink::Outline(INK));
+    c.r(out, 3., 6., 11., 8., Ink::Raw(c.screen));
+    c.r(out, 4., 7., 9., 2., Ink::Raw(c.d));
+    c.r(out, 5., 10., 4., 1., Ink::Raw(INK));
+    c.r(out, 5., 12., 6., 1., Ink::Raw(INK));
+    c.r(out, 6., 17., 5., 3., Ink::Outline(INK));
+    c.frame(out, 2., 19., 14., 4., Ink::Raw(c.lead()));
+    c.frame(out, 17., 1., 7., 22., Ink::Raw(c.lead()));
+    for j in [4., 6., 15., 17., 19.] {
+        c.r(out, 19., j, 3., 1., Ink::Raw(INK));
+    }
+    let lamp = if c.mono { INK } else { LEAF };
+    c.r(out, 19., 10., 2., 2., Ink::Raw(lamp));
+}
+
+/// `who == 2`: the wide screen on its pale base.
+fn computer_laptop(c: &Computer, out: &mut Vec<Shape>) {
+    c.frame(out, 2., 3., 20., 15., Ink::Raw(c.lead()));
+    c.r(out, 4., 5., 16., 11., Ink::Outline(INK));
+    c.r(out, 5., 6., 14., 9., Ink::Raw(c.screen));
+    c.r(out, 7., 8., 5., 1., Ink::Raw(INK));
+    c.frame(out, 0., 17., 24., 5., Ink::Raw(c.lead()));
+    c.r(out, 5., 19., 14., 1., Ink::Raw(INK));
+}
+
+/// `who == 3`: the three stacked terminals with their pale screens and silver
+/// bases.
+fn computer_terminals(c: &Computer, out: &mut Vec<Shape>) {
+    for j in 0..3u32 {
+        let shift = 2. * j as f32;
+        c.frame(
+            out,
+            6. - shift,
+            1. + 3. * j as f32,
+            17.,
+            17.,
+            Ink::Raw(c.lead()),
+        );
+        c.r(
+            out,
+            9. - shift,
+            2. + 3. * j as f32,
+            10.,
+            6.,
+            Ink::Raw(WHITE),
+        );
+        c.r(
+            out,
+            8. - shift,
+            10. + 3. * j as f32,
+            12.,
+            6.,
+            Ink::Raw(SILVER),
+        );
+        c.r(out, 10. - shift, 12. + 3. * j as f32, 7., 1., Ink::Raw(INK));
+    }
+}
+
 /// The Atlas `rawcomputer(x, y, s, mono = false, who)`: the five workstation
 /// silhouettes, their frames in `Z`, their fill `a`, highlight `b`, shadow `d`,
-/// screen and details, all in the computer's own scale `s`.
-fn rawcomputer(out: &mut Vec<Shape>, x: f32, y: f32, s: f32, who: u8) {
+/// screen and details, all in the computer's own scale `s`. With `mono` the
+/// Atlas draws the two-value case: `a` and `d` in the dark `INK`, `b` and the
+/// screen in `WHITE`, and the lead's and the tower's indicator in `INK`.
+fn rawcomputer(out: &mut Vec<Shape>, x: f32, y: f32, s: f32, who: u8, mono: bool) {
     let who = usize::from(clamped_form(who));
-    let a = COMPUTER_BODY[who];
-    let b = palette::blend(a, WHITE, COMPUTER_HIGHLIGHT_SHARE);
-    let d = palette::blend(a, BLACK, COMPUTER_SHADOW_SHARE);
-    let screen = COMPUTER_SCREEN[who];
-    let r = |out: &mut Vec<Shape>, u: f32, v: f32, width: f32, height: f32, ink: Ink| {
-        rect(out, x + u * s, y + v * s, width * s, height * s, ink);
-    };
-    let frame = |out: &mut Vec<Shape>, u: f32, v: f32, width: f32, height: f32, fill: Ink| {
-        r(out, u, v + 1., width, height - 2., Ink::Outline(BLACK));
-        r(out, u + 1., v, width - 2., height, Ink::Outline(BLACK));
-        r(out, u + 1., v + 1., width - 2., height - 2., fill);
-        r(out, u + 1., v + 1., width - 2., 1., Ink::Raw(WHITE));
-        r(out, u + 1., v + 2., 1., height - 4., Ink::Raw(b));
-        r(out, u + width - 2., v + 2., 1., height - 3., Ink::Raw(d));
-        r(out, u + 2., v + height - 2., width - 3., 1., Ink::Raw(d));
-    };
-    if who == 4 {
-        frame(out, 2., 1., 20., 6., Ink::Raw(a));
-        frame(out, 2., 9., 20., 6., Ink::Raw(a));
-        frame(out, 2., 17., 20., 6., Ink::Raw(a));
-        for j in 0..3 {
-            let row = 3. + 8. * j as f32;
-            r(out, 4., row, 9., 2., Ink::Raw(INK));
-            r(out, 17., row, 3., 2., Ink::Raw(LEAF));
-        }
-    } else if who == 0 {
-        frame(out, 3., 1., 18., 21., Ink::Raw(a));
-        r(out, 5., 22., 14., 1., Ink::Outline(BLACK));
-        r(out, 6., 23., 12., 1., Ink::Outline(BLACK));
-        frame(out, 5., 3., 14., 12., Ink::Raw(d));
-        r(out, 7., 5., 10., 8., Ink::Raw(screen));
-        r(out, 9., 7., 1., 2., Ink::Raw(INK));
-        r(out, 14., 7., 1., 2., Ink::Raw(INK));
-        r(out, 10., 11., 4., 1., Ink::Raw(INK));
-        r(out, 9., 10., 1., 1., Ink::Raw(INK));
-        r(out, 14., 10., 1., 1., Ink::Raw(INK));
-        r(out, 12., 17., 6., 1., Ink::Raw(INK));
-        r(out, 5., 17., 2., 2., Ink::Raw(COMPUTER_LED));
-    } else if who == 1 {
-        frame(out, 0., 3., 17., 14., Ink::Raw(a));
-        r(out, 2., 5., 13., 10., Ink::Outline(INK));
-        r(out, 3., 6., 11., 8., Ink::Raw(screen));
-        r(out, 4., 7., 9., 2., Ink::Raw(d));
-        r(out, 5., 10., 4., 1., Ink::Raw(INK));
-        r(out, 5., 12., 6., 1., Ink::Raw(INK));
-        r(out, 6., 17., 5., 3., Ink::Outline(INK));
-        frame(out, 2., 19., 14., 4., Ink::Raw(a));
-        frame(out, 17., 1., 7., 22., Ink::Raw(a));
-        for j in [4., 6., 15., 17., 19.] {
-            r(out, 19., j, 3., 1., Ink::Raw(INK));
-        }
-        r(out, 19., 10., 2., 2., Ink::Raw(LEAF));
-    } else if who == 2 {
-        frame(out, 2., 3., 20., 15., Ink::Raw(a));
-        r(out, 4., 5., 16., 11., Ink::Outline(INK));
-        r(out, 5., 6., 14., 9., Ink::Raw(screen));
-        r(out, 7., 8., 5., 1., Ink::Raw(INK));
-        frame(out, 0., 17., 24., 5., Ink::Raw(a));
-        r(out, 5., 19., 14., 1., Ink::Raw(INK));
-    } else {
-        for j in 0..3 {
-            let shift = 2. * j as f32;
-            frame(out, 6. - shift, 1. + 3. * j as f32, 17., 17., Ink::Raw(a));
-            r(
-                out,
-                9. - shift,
-                2. + 3. * j as f32,
-                10.,
-                6.,
-                Ink::Raw(WHITE),
-            );
-            r(
-                out,
-                8. - shift,
-                10. + 3. * j as f32,
-                12.,
-                6.,
-                Ink::Raw(SILVER),
-            );
-            r(out, 10. - shift, 12. + 3. * j as f32, 7., 1., Ink::Raw(INK));
-        }
+    let c = Computer::new(who, mono, x, y, s);
+    match who {
+        4 => computer_racks(&c, out),
+        0 => computer_desktop(&c, out),
+        1 => computer_tower(&c, out),
+        2 => computer_laptop(&c, out),
+        _ => computer_terminals(&c, out),
     }
 }
 
@@ -576,13 +689,22 @@ fn rawpalm(out: &mut Vec<Shape>, x: f32, y: f32, r: f32, who: u8) {
     }
 }
 
-/// The Atlas `desktopIcon(f = 1, x, y, z)` bank: `kind = (1 + C) % 4` selects
-/// the class and `who = F` the object. Green Desk draws the same bank through
-/// this emitter over its own dyed paper.
-pub(crate) fn desktop_icon(out: &mut Vec<Shape>, form: u8, cut: u8, x: f32, y: f32, z: f32) {
+/// The Atlas `desktopIcon(f = 1, x, y, z, mono = false)` bank: `kind = (1 + C)
+/// % 4` selects the class and `who = F` the object. Green Desk draws the same
+/// bank through this emitter over its own dyed paper, and One Bit the bank-0
+/// class with its `mono` two-value case.
+pub(crate) fn desktop_icon(
+    out: &mut Vec<Shape>,
+    form: u8,
+    cut: u8,
+    x: f32,
+    y: f32,
+    z: f32,
+    mono: bool,
+) {
     let who = icon_object(form);
     match icon_class(cut) {
-        0 => rawcomputer(out, x - 10.8 * z, y - 10.8 * z, z * 0.9, who),
+        0 => rawcomputer(out, x - 10.8 * z, y - 10.8 * z, z * 0.9, who, mono),
         1 => rawdiskette(out, x, y, z, who),
         2 => rawprogram(out, x, y, z, who),
         _ => {
@@ -610,6 +732,7 @@ pub(crate) fn icon_shapes(form: u8, cut: u8) -> Vec<Shape> {
         PRIMARY_ORIGIN.0,
         PRIMARY_ORIGIN.1,
         PRIMARY_SCALE,
+        false,
     );
     out
 }
@@ -625,6 +748,7 @@ pub(crate) fn tab_icon_shapes(form: u8, cut: u8) -> Vec<Shape> {
         MINI_ICON_CENTRE.0,
         MINI_ICON_CENTRE.1,
         MINI_ICON_SCALE,
+        false,
     );
     out
 }

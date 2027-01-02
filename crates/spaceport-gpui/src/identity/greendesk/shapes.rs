@@ -178,7 +178,7 @@ pub(crate) fn object_bank_uses_text_token() -> bool {
     for form in 0..5u8 {
         for cut in 0..4u8 {
             let mut source = Vec::new();
-            workbench::desktop_icon(&mut source, form, cut, 0., 0., 1.);
+            workbench::desktop_icon(&mut source, form, cut, 0., 0., 1., false);
             for shape in &source {
                 for ink in shape.inks() {
                     if matches!(
@@ -252,7 +252,7 @@ fn convert(shape: &workbench::Shape) -> Shape {
 /// study's tones over its dyed paper.
 pub(crate) fn object_shapes(form: u8, cut: u8, x: f32, y: f32, z: f32) -> Vec<Shape> {
     let mut source = Vec::new();
-    workbench::desktop_icon(&mut source, form, cut, x, y, z);
+    workbench::desktop_icon(&mut source, form, cut, x, y, z, false);
     source.iter().map(convert).collect()
 }
 
