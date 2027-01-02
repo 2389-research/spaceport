@@ -1,4 +1,4 @@
-// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46).
+// ABOUTME: Pins motion wiring for the vintage treatments (WindowShade 36, Network Neighbor 37, Workbench 38, Professional 41, Workplace 42, Photon 43, Inspector 44, Ready 46, Border Load 47).
 // ABOUTME: A GPUI test: geometry and colours stay headless in identity/tests/.
 
 use super::*;
@@ -562,4 +562,76 @@ fn a_ready_plate_blinks_only_expanded_with_art_under_a_working_agent(cx: &mut Te
     assert!(cx.debug_bounds("identity-host").is_some());
     assert!(cx.debug_bounds("identity-ordinal").is_some());
     assert!(cx.debug_bounds("identity-ready-prompt").is_some());
+}
+
+/// A Border Load plate shifts its loading border only while it is expanded and
+/// has an accepted dye: its folded tab draws the reversed pet, corner and
+/// shared line at rest with no border, and a covered badge or a plate with no
+/// dye asks for no frames (ID-05, MT-02, D5.47).
+#[gpui::test]
+fn a_borderload_plate_shifts_its_border_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let borderload = Treatment::new(47).unwrap();
+    let (view, cx) = window_with(141, 46, borderload, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            borderload,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Border Load plate with a dye shifts its border"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            borderload,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its strip, pet and corner at rest with no border"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            borderload,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no border to shift"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            borderload,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the loading border its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(366.));
+    assert_eq!(plate.size.height, px(104.));
+    assert!(cx.debug_bounds("identity-borderload").is_some());
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
+    // Advancing the corner's clock never moves the words, paper, header,
+    // rainbow corner or pet: only the loading border's scanlines inside the
+    // canvas shift.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+    assert!(cx.debug_bounds("identity-host").is_some());
+    assert!(cx.debug_bounds("identity-ordinal").is_some());
 }

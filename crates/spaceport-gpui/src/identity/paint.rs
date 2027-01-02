@@ -95,8 +95,9 @@ pub(crate) struct Ink<'a> {
     /// Raster Rush's scrolling grid and glint, WindowShade's activity light,
     /// Workbench's busy wheel, Tracker's three-bar meter, Professional's signal
     /// bars, Pinstripe's barber pole, Workplace's pointer, Photon's activity
-    /// bars, Inspector's status light and Ready's block cursor read it;
-    /// Callsign, Waybill, Ex Libris and Gridline are frozen.
+    /// bars, Inspector's status light, Ready's block cursor and Border Load's
+    /// loading border read it; Callsign, Waybill, Ex Libris and Gridline are
+    /// frozen.
     pub(crate) animates: bool,
 }
 
@@ -171,6 +172,7 @@ pub(crate) fn badge(
         Style::Photon => super::photon::body(placement, metrics, reading, ink, plate),
         Style::Inspector => super::inspector::body(placement, metrics, reading, ink, plate),
         Style::Ready => super::ready::body(placement, metrics, reading, ink, plate),
+        Style::BorderLoad => super::borderload::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the plain rounded box draws its own
     // outline and fill in its body: Sprite's stepped chassis, Pennant's
@@ -366,7 +368,9 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// always draws its black inspector panel (Atlas `vintageArt` `i = 8` paints
 /// `#101010` in both themes); Ready always draws its dark BASIC screen (PRD
 /// §71; the Atlas `vintageArt` `i = 10` screen `a = #3933a5` maps below 0.5
-/// luminance for every dye in every mode and tint); and
+/// luminance for every dye in every mode and tint); Border Load always draws on
+/// its black loading border (PRD §72; the Atlas `vintageArt` `i = 11` ground
+/// `Z = #000000` maps to black in every dye, mode and tint); and
 /// Callsign, Waybill, Silk, Pennant, Ex Libris and
 /// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
 /// paper in a light theme and on its deep ground in a dark one; PRD §38: the
@@ -391,7 +395,8 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::RasterRush
         | Style::Workbench
         | Style::Inspector
-        | Style::Ready => Field::Deep,
+        | Style::Ready
+        | Style::BorderLoad => Field::Deep,
         Style::Punchcard
         | Style::Gridline
         | Style::Cassette
@@ -543,6 +548,11 @@ fn vintage_stock(style: Style, wash: Wash, ink: &Ink<'_>) -> Option<Wash> {
         Style::Ready => {
             super::ready::stock(wash, ink.color_mode, super::ready::hue(ink.tint, ink.theme))
         }
+        Style::BorderLoad => super::borderload::stock(
+            wash,
+            ink.color_mode,
+            super::borderload::hue(ink.tint, ink.theme),
+        ),
         _ => return None,
     })
 }

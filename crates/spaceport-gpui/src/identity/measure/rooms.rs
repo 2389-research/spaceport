@@ -18,7 +18,8 @@ use super::*;
 /// registration bar and the code beside it (PRD §42), Afterimage's, Gold
 /// Seam's and Palace's lower line clear of the ordinal beside the project,
 /// Bower's 208 px Atlas name maximum inside its 225 px centred column
-/// (PRD §53), or every other treatment's host column.
+/// (PRD §53), Border Load's 267 px room clear of its rainbow corner, or every
+/// other treatment's host column.
 pub(super) fn expanded_project_room(
     style: Style,
     metrics: Metrics,
@@ -52,6 +53,11 @@ pub(super) fn expanded_project_room(
             let size = professional::project_size(inputs.text_size);
             line_project_room(display, room, inputs, professional::SEPARATOR, size)
                 .map(|room| room.min(professional::STATUS_ROOM))
+        }
+        Style::BorderLoad => {
+            // Border Load sets the project at x = 19 with no Atlas maximum; the
+            // app elides it to the 267 units clear of the rainbow corner.
+            Some(borderload::PROJECT_MAX_WIDTH)
         }
         Style::Ready => {
             // Ready centres the project inside two six-character asterisk runs
@@ -166,7 +172,8 @@ pub(super) fn fit_oversized_host(
 /// the app's fallback face but paints as nothing, and at 200% text counting it
 /// would leave room for one glyph and its ellipsis. Workplace's 30/14 host is
 /// capped at its 186-unit maximum, which keeps it clear of its desktop icon,
-/// and Inspector's 28/13 host at its 171-unit maximum.
+/// Inspector's 28/13 host at its 171-unit maximum, and Border Load's 28/14 host
+/// at its 174-unit maximum, which keeps it clear of the `TAB ` line.
 pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Option<(f32, f32)> {
     match style {
         Style::Afterimage => Some((
@@ -221,6 +228,10 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
             inspector::HOST_MAX_WIDTH,
         )),
         Style::Ready => Some((ready::host_size(inputs.text_size), ready::HOST_MAX_WIDTH)),
+        Style::BorderLoad => Some((
+            borderload::host_size(inputs.text_size),
+            borderload::HOST_MAX_WIDTH,
+        )),
         _ => None,
     }
 }
@@ -237,9 +248,12 @@ pub(super) fn oversized_host(style: Style, inputs: &Inputs<'_>, room: f32) -> Op
 /// plus a 5 px gap) and caps its centred title at the Atlas 111 units,
 /// Workplace reserves its right title button (21 px) and caps its centred
 /// title at the Atlas 115 units, and Inspector reserves its 16 px close box
-/// and caps its centred title at the Atlas 123 units, so no line touches
-/// either control or margin; every other style keeps the full room and no
-/// extra reservation.
+/// and caps its centred title at the Atlas 123 units, and Border Load reserves
+/// its rainbow corner (the Atlas mini's 36 px at `v = 6` plus a 4 px gap) at
+/// the title column's lead while the tab keeps its preferred width, dropping
+/// that reservation to trim the corner first once the pane squeezes the tab
+/// narrower, and sets no cap, so no line touches either control or margin;
+/// every other style keeps the full room and no extra reservation.
 ///
 /// The room is what the painter's `tab_title_box` actually draws: the base
 /// minus the reservation, capped at the title maximum. Subtracting it only
@@ -257,6 +271,14 @@ pub(super) fn tab_room(style: Style, metrics: Metrics, widest: f32) -> (f32, f32
         Style::Professional => (professional::TAB_TITLE_MAX, professional::TAB_TRAIL),
         Style::Workplace => (workplace::TAB_TITLE_MAX, workplace::TAB_TRAIL),
         Style::Inspector => (inspector::TAB_TITLE_MAX, inspector::TAB_TRAIL),
+        Style::BorderLoad => (
+            f32::INFINITY,
+            if widest >= metrics.width {
+                borderload::TAB_TRAIL
+            } else {
+                0.
+            },
+        ),
         _ => return (base, 0.),
     };
     ((base - trail).clamp(0., max_title), trail)

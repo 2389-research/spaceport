@@ -15,6 +15,7 @@ use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod afterimage;
+mod borderload;
 mod bower;
 mod breakwater;
 mod broadside;
