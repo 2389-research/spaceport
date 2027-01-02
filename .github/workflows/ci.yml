@@ -229,8 +229,9 @@ jobs:
           python3 -m unittest discover -s scripts/release/tests -v
           python3 scripts/release/test-release-security.py
           python3 -m unittest discover -s assets/icons -p 'test_*.py'
-      # Cross-platform release tests run once on Ubuntu above; macOS runs only
-      # the suites that require Darwin tools or the pinned Sparkle SDK.
+      # Cross-platform release tests run once on Ubuntu above; macOS runs the
+      # suites that require Darwin tools or the pinned Sparkle SDK, and those
+      # for the scripts releases run on macOS, under its bash 3.2 and BSD tools.
       - name: Test macOS-native release contracts without credentials
         if: runner.os == 'macOS' && matrix.features == 'default'
         env:
@@ -239,10 +240,18 @@ jobs:
         run: |
           python3 -m unittest -v \
             test_app_name \
+            test_build_macos \
+            test_changelog \
+            test_channels \
+            test_external_core \
             test_ios_sharing \
+            test_ios_testflight \
+            test_macos_preview \
             test_prepare_sparkle_sdk \
             test_preview_binary_identity \
+            test_release \
             test_sparkle \
+            test_sparkle_ci \
             test_sparkle_feed \
             test_sparkle_fixture_startup \
             test_sparkle_native_cache \
@@ -254,6 +263,13 @@ jobs:
       - name: Lint without default features
         if: matrix.features == 'default'
         run: cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings
+      # Every workspace pass builds dev-dependencies, which turn on
+      # `test-support`. Shipped code that calls a test-only function compiles
+      # there and breaks only the release build on main, so check the shipped
+      # binaries the way a release builds them.
+      - name: Check the shipped binaries without test-only features
+        if: matrix.platform.name == 'ubuntu-24.04' && matrix.features == 'default'
+        run: cargo check --locked -p spaceport-gpui -p spaceport-acp
       - name: Test default features and executable CLI
         if: matrix.features == 'default'
         run: cargo test --locked --workspace --no-fail-fast
