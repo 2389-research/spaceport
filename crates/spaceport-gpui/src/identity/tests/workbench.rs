@@ -740,7 +740,10 @@ fn workbench_is_style_thirty_eight_and_pins_the_sibling_fallbacks() {
     // remains Callsign until its study lands, and 46 is Ready.
     assert_eq!(Style::of(Treatment::new(38).unwrap()), Style::Workbench);
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
-    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
+    assert_eq!(
+        Style::of(Treatment::new(37).unwrap()),
+        Style::NetworkNeighbor
+    );
     assert_eq!(Style::of(Treatment::new(39).unwrap()), Style::Tracker);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);

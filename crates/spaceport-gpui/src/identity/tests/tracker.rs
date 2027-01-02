@@ -791,7 +791,10 @@ fn tracker_is_style_thirty_nine_and_pins_the_sibling_fallbacks() {
     assert_eq!(Style::of(Treatment::new(40).unwrap()), Style::Pinstripe);
     assert_eq!(Style::of(Treatment::new(41).unwrap()), Style::Professional);
     assert_eq!(Style::of(Treatment::new(38).unwrap()), Style::Workbench);
-    assert_eq!(Style::of(Treatment::new(37).unwrap()), Style::Callsign);
+    assert_eq!(
+        Style::of(Treatment::new(37).unwrap()),
+        Style::NetworkNeighbor
+    );
     assert_eq!(Style::of(Treatment::new(36).unwrap()), Style::WindowShade);
     assert_eq!(Style::of(Treatment::new(35).unwrap()), Style::RasterRush);
     assert_eq!(Style::of(Treatment::new(46).unwrap()), Style::Ready);
